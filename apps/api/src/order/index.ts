@@ -289,6 +289,24 @@ export const order = new Hono()
          error: null,
       });
    })
+   .get('/trouble', async (c) => {
+      const { orders } = await allegro.pullProcessingOrdersSince({
+         lastSyncUpdatedAt: new Date('2026-11-24T00:00:00.000Z'),
+      });
+
+      for (const order of orders) {
+         if (order.externalId === 'ceef2e60-d436-11f1-b488-454380226175') {
+            console.log(order);
+         }
+      }
+
+      console.log(orders.length);
+
+      return c.json<ApiResponse<typeof orders>>({
+         data: orders,
+         error: null,
+      });
+   })
    .get('/mock/orders/peinding', async (c) => {
       const orders = [
          {
