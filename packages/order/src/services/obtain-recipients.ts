@@ -21,7 +21,12 @@ export const obtainRecipients: (
    schema: obtainRecipientInputSchema,
    returnSchema: obtainRecipientReturnSchema,
    compare: (recipient1, recipient2) =>
-      recipient1.addressId === recipient2.addressId,
+      recipient1.addressId === recipient2.addressId &&
+      recipient1.email === recipient2.email &&
+      recipient1.phoneNumber === recipient2.phoneNumber &&
+      recipient1.firstName === recipient2.firstName &&
+      recipient1.lastName === recipient2.lastName &&
+      recipient1.companyName === recipient2.companyName,
    transform: (recipient, recipientInput) => ({
       ...recipient,
       clientTag: recipientInput.clientTag ?? null,
