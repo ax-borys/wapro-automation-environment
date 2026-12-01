@@ -48,7 +48,16 @@ export function useTestDb() {
       db?.$client.close();
 
       if (dir) {
-         rmSync(dir, { force: true, recursive: true });
+         try {
+            rmSync(dir, {
+               force: true,
+               recursive: true,
+               maxRetries: 10,
+               retryDelay: 200,
+            });
+         } catch (e) {
+            console.warn(`Could not remove ${dir}:`, e);
+         }
       }
    });
 }
