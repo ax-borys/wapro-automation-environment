@@ -66,7 +66,7 @@ describe('diff-products.ts: diffProducts()', () => {
 
       const anotherProduct: Product = {
          id: 2,
-         src: 'test',
+         src: 'test2',
          imgSrc: 'placeholder-2',
          stock: 2000,
          name: 'Name of another product',
