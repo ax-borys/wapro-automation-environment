@@ -1,4 +1,5 @@
 export * from './factories/create-obtain-entities';
+export * from './factories/create-compare-entity';
 
 export * from './offer';
 export * from './product';

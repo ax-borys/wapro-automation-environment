@@ -12,7 +12,7 @@ describe('createShallowCompareEntity()', () => {
       const entity1 = getEntity();
       const entity2 = getEntity();
 
-      const compareEntity = createShallowCompareEntity<typeof entity1>([
+      const compareEntity = createShallowCompareEntity([
          'age',
          'createdAt',
          'id',
@@ -30,7 +30,7 @@ describe('createShallowCompareEntity()', () => {
 
       entity2.id = 'another-id';
 
-      const compareEntity = createShallowCompareEntity<typeof entity1>([
+      const compareEntity = createShallowCompareEntity([
          'age',
          'createdAt',
          'id',
@@ -46,10 +46,7 @@ describe('createShallowCompareEntity()', () => {
       const entity1 = getEntity();
       const entity2 = getEntity();
 
-      const compareEntity = createShallowCompareEntity<typeof entity1>([
-         'age',
-         'createdAt',
-      ]);
+      const compareEntity = createShallowCompareEntity(['age', 'createdAt']);
 
       const result = compareEntity(entity1, entity2);
 
@@ -62,10 +59,7 @@ describe('createShallowCompareEntity()', () => {
 
       entity2.age += 1;
 
-      const compareEntity = createShallowCompareEntity<typeof entity1>([
-         'age',
-         'createdAt',
-      ]);
+      const compareEntity = createShallowCompareEntity(['age', 'createdAt']);
 
       const result = compareEntity(entity1, entity2);
 
