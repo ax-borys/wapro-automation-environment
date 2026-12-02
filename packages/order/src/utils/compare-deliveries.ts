@@ -1,4 +1,4 @@
-import { createShallowCompareEntity } from '@wae/kernel';
+import { CompareEntityKeys, createShallowCompareEntity } from '@wae/kernel';
 import { deliveryInputSchema } from '@wae/types';
 import * as v from 'valibot';
 
@@ -9,6 +9,9 @@ export type ComparableDelivery = Pick<
    'pointName' | 'pointId' | 'addressId' | 'pointDescription'
 >;
 
-export const compareDeliveries = createShallowCompareEntity<ComparableDelivery>(
-   ['addressId', 'pointDescription', 'pointId', 'pointName'],
-);
+export const compareDeliveries = createShallowCompareEntity([
+   'addressId',
+   'pointDescription',
+   'pointId',
+   'pointName',
+] satisfies CompareEntityKeys<ComparableDelivery>);

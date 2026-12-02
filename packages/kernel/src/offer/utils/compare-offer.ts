@@ -1,15 +1,10 @@
 import { Offer } from '@wae/types';
-import { normalizeText } from '../../utils/normalize-text';
+import {
+   CompareEntityKeys,
+   createShallowCompareEntity,
+} from '../../factories/create-compare-entity';
 
-type ComparableOffer = Pick<Offer, 'title' | 'imgSrc'>;
-
-export function compareOffer(
-   offerA: ComparableOffer,
-   offerB: ComparableOffer,
-): boolean {
-   const isSimilar =
-      offerA.imgSrc === offerB.imgSrc &&
-      normalizeText(offerA.title) === normalizeText(offerB.title);
-
-   return isSimilar;
-}
+export const compareOffer = createShallowCompareEntity([
+   'title',
+   'imgSrc',
+] satisfies CompareEntityKeys<Offer>);
