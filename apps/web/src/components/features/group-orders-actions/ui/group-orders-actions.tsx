@@ -26,6 +26,12 @@ export function GroupOrdersActions({
    );
 
    const cancelOrders = useCancelOrders();
+   const cancellableOrders = orders.filter(({ original }) =>
+      isCancellable(original),
+   );
+   const everyIsCancellable =
+      orders.length > 0 && orders.length === cancellableOrders.length;
+   const atLeastOneIsCancellable = cancellableOrders.length > 0;
 
    return (
       <DropdownMenu>
@@ -46,16 +52,8 @@ export function GroupOrdersActions({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
                <DropdownMenuItem
-                  disabled={
-                     !orders.length ||
-                     orders.every(({ original }) => !isCancellable(original))
-                  }
-                  variant={
-                     orders.length &&
-                     !orders.every(({ original }) => !isCancellable(original))
-                        ? 'destructive'
-                        : 'default'
-                  }
+                  disabled={!atLeastOneIsCancellable}
+                  variant={atLeastOneIsCancellable ? 'destructive' : 'default'}
                   onSelect={() =>
                      cancelOrders(
                         orders
