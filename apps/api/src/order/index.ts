@@ -25,6 +25,8 @@ import {
    obtainOrderInputSchema,
    obtainOrders,
    obtainRecipients,
+   cancelOrders,
+   cancelOrdersInputSchema,
 } from '@wae/order';
 import { db } from '@wae/db';
 import { obtainAddresses } from '@wae/address';
@@ -289,24 +291,22 @@ export const order = new Hono()
          error: null,
       });
    })
-   .get('/trouble', async (c) => {
-      const { orders } = await allegro.pullProcessingOrdersSince({
-         lastSyncUpdatedAt: new Date('2026-11-24T00:00:00.000Z'),
-      });
+   .post(
+      '/orders/cancel',
+      valibotJsonMiddleware(cancelOrdersInputSchema),
+      async (c) => {
+         const cancelOrdersInput = c.req.valid('json');
 
-      for (const order of orders) {
-         if (order.externalId === 'ceef2e60-d436-11f1-b488-454380226175') {
-            console.log(order);
-         }
-      }
+         const cancelledOrders = await db.transaction((tx) =>
+            cancelOrders(tx, cancelOrdersInput),
+         );
 
-      console.log(orders.length);
-
-      return c.json<ApiResponse<typeof orders>>({
-         data: orders,
-         error: null,
-      });
-   })
+         return c.json<ApiResponse<typeof cancelledOrders>>({
+            data: cancelledOrders,
+            error: null,
+         });
+      },
+   )
    .get('/mock/orders/peinding', async (c) => {
       const orders = [
          {
