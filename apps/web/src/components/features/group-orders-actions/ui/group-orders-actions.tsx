@@ -48,15 +48,21 @@ export function GroupOrdersActions({
                <DropdownMenuItem
                   disabled={
                      !orders.length ||
-                     !orders.every(({ original }) => isCancellable(original))
+                     orders.every(({ original }) => !isCancellable(original))
                   }
                   variant={
                      orders.length &&
-                     orders.every(({ original }) => isCancellable(original))
+                     !orders.every(({ original }) => !isCancellable(original))
                         ? 'destructive'
                         : 'default'
                   }
-                  onSelect={() => cancelOrders(orders.map((order) => order.id))}
+                  onSelect={() =>
+                     cancelOrders(
+                        orders
+                           .filter(({ original }) => isCancellable(original))
+                           .map((order) => order.id),
+                     )
+                  }
                >
                   <ProhibitIcon />
                   Cancel
