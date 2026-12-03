@@ -43,6 +43,7 @@ import {
 } from '@/components/ui/toolbar';
 import { Spinner } from '@/components/ui/spinner';
 import { ListOrderedIcon } from 'lucide-react';
+import { GroupOrdersActions } from '@/components/features/group-orders-actions';
 
 export function OrdersList() {
    const {
@@ -230,6 +231,7 @@ export function OrdersList() {
             </ToolbarGroup>
             <ToolbarGroup>
                <RequiredDocumentTypeFilterSelect />
+               <GroupOrdersActions orderIds={selectedOrdersIds} />
             </ToolbarGroup>
          </Toolbar>
          <CachedScrollWrapper

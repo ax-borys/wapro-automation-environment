@@ -14,7 +14,7 @@ import {
    useChangeRequiredDocumentType,
    useOrdersStore,
 } from '@/entities/order';
-import { InvoiceIcon, ReceiptIcon, TrashIcon } from '@phosphor-icons/react';
+import { InvoiceIcon, ReceiptIcon } from '@phosphor-icons/react';
 import { ProhibitIcon } from '@phosphor-icons/react/dist/ssr';
 import { isCancellable } from '@wae/kernel';
 import { EllipsisVerticalIcon } from 'lucide-react';
