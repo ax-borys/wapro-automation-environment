@@ -21,7 +21,12 @@ import {
    SidebarMenuSubButton,
    SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
-import { NotebookIcon, PlugsIcon, SunIcon } from '@phosphor-icons/react';
+import {
+   NotebookIcon,
+   PlugsIcon,
+   StorefrontIcon,
+   SunIcon,
+} from '@phosphor-icons/react';
 import { ChevronRight } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
@@ -96,15 +101,15 @@ export function AppSidebar() {
                </SidebarGroupContent>
             </SidebarGroup>
             <SidebarGroup>
-               <SidebarGroupLabel>Configuration</SidebarGroupLabel>
+               <SidebarGroupLabel>Integrations</SidebarGroupLabel>
                <SidebarGroupContent>
                   <SidebarMenu>
                      <Collapsible defaultOpen>
                         <SidebarMenuItem>
                            <CollapsibleTrigger asChild>
                               <SidebarMenuButton className="flex">
-                                 <PlugsIcon />
-                                 <span>Integrations</span>
+                                 <StorefrontIcon />
+                                 <span>Allegro</span>
                                  <ChevronRight className="ml-auto" />
                               </SidebarMenuButton>
                            </CollapsibleTrigger>
@@ -112,8 +117,17 @@ export function AppSidebar() {
                               <SidebarMenuSub>
                                  <SidebarMenuSubItem>
                                     <SidebarMenuSubButton asChild>
-                                       <Link href="/integrations/allegro">
-                                          Allegro
+                                       <Link href="/integrations/allegro/offers">
+                                          Offers
+                                       </Link>
+                                    </SidebarMenuSubButton>
+                                 </SidebarMenuSubItem>
+                              </SidebarMenuSub>
+                              <SidebarMenuSub>
+                                 <SidebarMenuSubItem>
+                                    <SidebarMenuSubButton asChild>
+                                       <Link href="/integrations/allegro/configuration">
+                                          Configuration
                                        </Link>
                                     </SidebarMenuSubButton>
                                  </SidebarMenuSubItem>
