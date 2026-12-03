@@ -36,6 +36,19 @@ type AppState = {
    setCursor: (name: keyof SyncCursors, cursor: SerializedSyncCursor) => void;
 };
 
+type User = {
+   name: string;
+   clientId: string;
+   clientSecret: string;
+   accessToken: string;
+   refreshToken: string;
+   deviceCode: {
+      value: string;
+      used: boolean;
+   };
+   cursors: SyncCursors;
+};
+
 export const createPersistentStore = ({
    name,
    storage,
