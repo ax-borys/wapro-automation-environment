@@ -1,9 +1,8 @@
 import { deliveriesTable } from '@wae/db';
-import { createObtainEntities } from '@wae/kernel';
+import { compareDelivery, createObtainEntities } from '@wae/kernel';
 import { deliveryInputSchema, deliverySchema, Tx } from '@wae/types';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
-import { compareDeliveries } from '../utils/compare-deliveries';
 
 export const obtainDeliveryInputSchema = v.omit(deliveryInputSchema, ['id']);
 export const obtainDeliveryReturnSchema = deliverySchema;
@@ -21,7 +20,7 @@ export const obtainDeliveries: (
    equal: (table, delivery) => [eq(table.addressId, delivery.addressId)],
    schema: obtainDeliveryInputSchema,
    returnSchema: obtainDeliveryReturnSchema,
-   compare: compareDeliveries,
+   compare: compareDelivery,
    transform: (delivery, deliveryInput) => ({
       ...delivery,
       clientTag: deliveryInput.clientTag || null,

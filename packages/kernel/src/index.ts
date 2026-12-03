@@ -4,6 +4,7 @@ export * from './factories/create-compare-entity';
 export * from './offer';
 export * from './product';
 export * from './recipient';
+export * from './delivery';
 
 export * from './utils/src-external-id-utils';
 export * from './utils/normalize-text';

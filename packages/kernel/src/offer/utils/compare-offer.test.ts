@@ -1,3 +1,4 @@
+import { normalizeText } from '../../utils/normalize-text';
 import { compareOffer } from './compare-offer';
 
 describe('compareOffers', () => {
@@ -27,6 +28,7 @@ describe('compareOffers', () => {
                title: 'Some kind of title',
                imgSrc: 'https://example.com/public/test.img',
             },
+            ({ value }) => normalizeText(value),
          ),
       ).toBe(true);
    });
