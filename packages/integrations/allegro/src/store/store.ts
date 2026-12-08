@@ -21,32 +21,33 @@ export type SyncCursors = {
    processingOrders: SerializedSyncCursor;
 };
 
-type AppState = {
-   refreshToken: Token | null;
-   accessToken: Token | null;
-   deviceId: Config['deviceCode'];
-   clientId: Config['clientId'];
-   clientSecret: Config['clientSecret'];
-   sellerId: Config['sellerId'];
-   userAgent: Config['userAgent'];
-   cursors: SyncCursors;
-   setAccessToken: (token: Token) => void;
-   setRefreshToken: (token: Token) => void;
-   setDeviceId: (id: string) => void;
-   setCursor: (name: keyof SyncCursors, cursor: SerializedSyncCursor) => void;
-};
-
 type User = {
    name: string;
-   clientId: string;
-   clientSecret: string;
-   accessToken: string;
-   refreshToken: string;
+   accessToken: string | null;
+   refreshToken: string | null;
    deviceCode: {
       value: string;
       used: boolean;
-   };
+   } | null;
    cursors: SyncCursors;
+};
+
+type AppState = {
+   clientId: Config['clientId'];
+   clientSecret: Config['clientSecret'];
+   _users: Record<User['name'], User>;
+   userAgent: Config['userAgent'];
+   getUserByName: (userName: User['name']) => User | undefined;
+   setUser: (user: User) => void;
+   setAccessToken: (userName: User['name'], token: Token) => void;
+   setRefreshToken: (userName: User['name'], token: Token) => void;
+   setDeviceCode: (userName: User['name'], code: User['deviceCode']) => void;
+   deactiveDeviceCode: (userName: User['name']) => void;
+   setCursor: (
+      userName: User['name'],
+      name: keyof SyncCursors,
+      cursor: SerializedSyncCursor,
+   ) => void;
 };
 
 export const createPersistentStore = ({
@@ -60,49 +61,64 @@ export const createPersistentStore = ({
 }) =>
    createStore<AppState>()(
       persist(
-         immer((set) => ({
-            cursors: {
-               readyForProcessingOrders: {
-                  lastSyncUpdatedAt: config.initialCursorUpdatedAtIsoDate,
-               },
-               processingOrders: {
-                  lastSyncUpdatedAt: config.initialCursorUpdatedAtIsoDate,
-               },
-            },
-            refreshToken: null,
-            accessToken: null,
+         immer((set, get) => ({
             clientId: config.clientId,
             clientSecret: config.clientSecret,
-            deviceId: config.deviceCode,
+            _users: {},
             userAgent: config.userAgent,
-            sellerId: config.sellerId,
-            setAccessToken: (token) =>
+            getUserByName: (userName) => get()._users[userName],
+            setUser: (user) =>
                set((draft) => {
-                  draft.accessToken = token;
+                  draft._users[user.name] = user;
                }),
-            setRefreshToken: (token) =>
+            setAccessToken: (userName, token) =>
                set((draft) => {
-                  draft.refreshToken = token;
+                  const user = draft._users[userName];
+
+                  if (!user) return;
+
+                  user.accessToken = token;
                }),
-            setDeviceId: (id) =>
+            setRefreshToken: (userName, token) =>
                set((draft) => {
-                  draft.deviceId = id;
+                  const user = draft._users[userName];
+
+                  if (!user) return;
+
+                  user.refreshToken = token;
                }),
-            setCursor: (name, cursor) =>
+            setDeviceCode: (userName, code) =>
                set((draft) => {
-                  draft.cursors[name] = cursor;
+                  const user = draft._users[userName];
+
+                  if (!user) return;
+
+                  user.deviceCode = code;
+               }),
+            deactiveDeviceCode: (userName) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user.deviceCode) return;
+
+                  user.deviceCode.used = true;
+               }),
+            setCursor: (userName, name, cursor) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user.deviceCode) return;
+
+                  user.cursors[name] = cursor;
                }),
          })),
          {
             name,
             storage: createJSONStorage(() => storage),
-            partialize: ({ accessToken, refreshToken, deviceId, cursors }) => ({
-               accessToken,
-               refreshToken,
-               deviceId,
-               cursors,
+            partialize: ({ _users }) => ({
+               _users,
             }),
-            version: 1,
+            version: 2,
          },
       ),
    );
