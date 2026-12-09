@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { fetchWithValidation } from '../../core';
+import { errorOccured } from '../../error';
 
 const allegroApiErrorSchema = v.object({
    error: v.union([v.picklist(['Invalid device code']), v.string()]),
@@ -24,11 +25,18 @@ export async function requestAuthTokens({
    clientSecret,
    deviceCode,
 }: {
-   refreshToken: string;
+   refreshToken?: string;
    clientId: string;
    clientSecret: string;
-   deviceCode: string;
+   deviceCode?: string;
 }): Promise<AllegroApiRefreshTokenResponse> {
+   if (!refreshToken && !deviceCode) {
+      throw errorOccured(
+         'VALIDATION',
+         'Either refreshToken or deviceCode must be provided',
+      );
+   }
+
    const request = new Request(`https://allegro.pl/auth/oauth/token`, {
       method: 'POST',
       headers: {
@@ -43,7 +51,7 @@ export async function requestAuthTokens({
               }
             : {
                  grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-                 device_code: deviceCode,
+                 device_code: deviceCode!,
               },
       ),
    });

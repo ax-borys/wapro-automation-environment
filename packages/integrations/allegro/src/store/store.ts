@@ -21,7 +21,7 @@ export type SyncCursors = {
    processingOrders: SerializedSyncCursor;
 };
 
-type User = {
+export type User = {
    name: string;
    accessToken: string | null;
    refreshToken: string | null;
