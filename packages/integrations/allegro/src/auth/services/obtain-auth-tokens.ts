@@ -47,6 +47,7 @@ export async function obtainAccessToken(
       getUserByName,
       setRefreshToken,
       setAccessToken,
+      markDeviceCodeAsUsed,
       clientId,
       clientSecret,
    } = store.getState();
@@ -89,6 +90,7 @@ export async function obtainAccessToken(
 
       setAccessToken(user.name, freshAccessToken);
       setRefreshToken(user.name, freshRefreshToken);
+      markDeviceCodeAsUsed(user.name);
 
       return freshAccessToken;
    }
