@@ -1,7 +1,6 @@
 export { getAllOffers } from './offer/';
 
 export {
-   pullReadyForProcessingOrdersSince,
    extractInvolvedOffersFromOrders,
    pullProcessingOrdersSince,
 } from './order/';

@@ -1,17 +1,18 @@
-import { obtainAuthTokens } from '../../auth';
+import { obtainAccessToken } from '../../auth/services/obtain-auth-tokens.mock';
 import { SyncCursor } from '../../core';
 import { getOffersById } from '../../offer';
-import { store } from '../../store/store';
+import { store, User } from '../../store/store';
 import { fetchOrders } from '../api';
 import { mapOrder, type Order } from '../mappers/map-order';
 
 type PullOrdersResult = { orders: Order[]; cursor: SyncCursor };
 
-export async function pullReadyForProcessingOrdersSince(
+async function pullReadyForProcessingOrdersSince(
+   userName: User['name'],
    cursor: SyncCursor,
 ): Promise<PullOrdersResult> {
    const { userAgent } = store.getState();
-   const { accessToken } = await obtainAuthTokens();
+   const accessToken = await obtainAccessToken(userName);
 
    const { checkoutForms: rawOrders } = await fetchOrders(
       { accessToken, userAgent },

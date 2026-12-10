@@ -1,9 +1,10 @@
-import { CreateOfferInput } from '@wae/offer';
 import { fetchOffers, QueryParams } from '../api/fetch-offers';
-import { obtainAuthTokens } from '../../auth/obtain-auth-tokens';
+import { obtainAccessToken } from '../../auth';
 import { mapOffer } from '../mappers/map-offer';
+import { Offer } from '../types';
+import { store } from '../../store/store';
 
-function customDeliveryOffer(): CreateOfferInput {
+function customDeliveryOffer(): Offer {
    return {
       externalId: 'delivery',
       src: 'allegro',
@@ -12,15 +13,27 @@ function customDeliveryOffer(): CreateOfferInput {
    };
 }
 
-export async function getAllOffers(): Promise<CreateOfferInput[]> {
-   let { accessToken } = await obtainAuthTokens();
+export async function getAllOffers(): Promise<Offer[]> {
+   const { getUserNamesList } = store.getState();
 
-   const queryParams: QueryParams = {
-      limit: '1000',
+   const offers: Offer[] = [];
+
+   const retrieveUserOffers = async (userName: string): Promise<Offer[]> => {
+      let accessToken = await obtainAccessToken(userName);
+
+      const queryParams: QueryParams = {
+         limit: '1000',
+      };
+
+      const response = await fetchOffers(accessToken, queryParams);
+      return response.offers.map(mapOffer);
    };
 
-   const response = await fetchOffers(accessToken, queryParams);
-   const offers = response.offers.map(mapOffer);
+   for (const userName of getUserNamesList()) {
+      const userOffers = await retrieveUserOffers(userName);
+
+      userOffers.forEach((offer) => offers.push(offer));
+   }
 
    offers.push(customDeliveryOffer());
 

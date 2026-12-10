@@ -1,14 +1,28 @@
 import { parseSyncCursor, serializeSyncCursor, SyncCursor } from '../core';
-import { store, SyncCursors } from '../store/store';
+import { invalidReference } from '../error';
+import { store, SyncCursors, User } from '../store/store';
 
-export function saveCursor(name: keyof SyncCursors, cursor: SyncCursor) {
+export function saveCursor(
+   userName: User['name'],
+   name: keyof SyncCursors,
+   cursor: SyncCursor,
+) {
    const { setCursor } = store.getState();
 
-   setCursor(name, serializeSyncCursor(cursor));
+   setCursor(userName, name, serializeSyncCursor(cursor));
 }
 
-export function fetchCursor(name: keyof SyncCursors): SyncCursor {
-   const { cursors } = store.getState();
+export function fetchCursor(
+   userName: User['name'],
+   name: keyof SyncCursors,
+): SyncCursor {
+   const { getUserByName } = store.getState();
 
-   return parseSyncCursor(cursors[name]);
+   const user = getUserByName(userName);
+
+   if (!user) {
+      throw invalidReference(`${userName} does not exist`);
+   }
+
+   return parseSyncCursor(user.cursors[name]);
 }

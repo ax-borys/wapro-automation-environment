@@ -38,6 +38,7 @@ type AppState = {
    _users: Record<User['name'], User>;
    userAgent: Config['userAgent'];
    getUserByName: (userName: User['name']) => User | undefined;
+   getUserNamesList: () => User['name'][];
    setUser: (user: User) => void;
    setAccessToken: (userName: User['name'], token: Token) => void;
    setRefreshToken: (userName: User['name'], token: Token) => void;
@@ -67,6 +68,8 @@ export const createPersistentStore = ({
             _users: {},
             userAgent: config.userAgent,
             getUserByName: (userName) => get()._users[userName],
+            getUserNamesList: () =>
+               Object.values(get()._users).map((user) => user.name),
             setUser: (user) =>
                set((draft) => {
                   draft._users[user.name] = user;

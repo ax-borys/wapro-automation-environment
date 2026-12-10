@@ -1,8 +1,8 @@
-import { obtainAuthTokens } from '../../auth';
-import { SyncCursor } from '../../core';
+import { obtainAccessToken } from '../../auth';
+import { SerializedSyncCursor, SyncCursor } from '../../core';
 import { errorOccured } from '../../error';
 import { getOffersById } from '../../offer';
-import { store } from '../../store/store';
+import { store, User } from '../../store/store';
 import { fetchOrders } from '../api';
 import { mapOrder, type Order } from '../mappers/map-order';
 
@@ -38,11 +38,12 @@ function pickHighestDate(dates: Date[]): Date {
    return highestDate;
 }
 
-export async function pullProcessingOrdersSince(
+async function pullUserProcessingOrdersSince(
+   userName: User['name'],
    cursor: SyncCursor,
 ): Promise<PullOrdersResult> {
    const { userAgent } = store.getState();
-   const { accessToken } = await obtainAuthTokens();
+   const accessToken = await obtainAccessToken(userName);
 
    const { checkoutForms: rawOrders } = await fetchOrders(
       { accessToken, userAgent },
@@ -99,4 +100,24 @@ export async function pullProcessingOrdersSince(
       orders: processingOrders,
       cursor: newCursor,
    };
+}
+
+export async function pullProcessingOrdersSince(
+   usersInfo: {
+      name: User['name'];
+      cursor: SyncCursor;
+   }[],
+): Promise<Record<User['name'], PullOrdersResult>> {
+   const result: Record<User['name'], PullOrdersResult> = {};
+
+   for (const userInfo of usersInfo) {
+      const { orders, cursor } = await pullUserProcessingOrdersSince(
+         userInfo.name,
+         userInfo.cursor,
+      );
+
+      result[userInfo.name] = { orders, cursor };
+   }
+
+   return result;
 }
