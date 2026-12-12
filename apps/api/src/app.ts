@@ -9,9 +9,8 @@ import { ApplyGlobalResponse } from 'hono/client';
 import { offer } from './offer';
 import { receipt } from './receipt';
 import { product } from './product';
-import { type HandledStatusCodes } from '@wae/core';
 import { order } from './order';
-import { codeToStatus } from '@wae/error';
+import { codeToStatus, type HandledStatusCodes } from '@wae/error';
 import { formatError, FormattedError } from './helpers/format-error';
 import { offersTable, db } from '@wae/db';
 

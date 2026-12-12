@@ -11,6 +11,7 @@ export const ErrorCodes = [
    'UNPROCESSABLE',
    'RATE_LIMITED',
    'UNAVAILABLE',
+   'UPSTREAM_TIMEOUT',
 ] as const;
 
 export const ErrorCodeEnum = v.picklist(ErrorCodes);

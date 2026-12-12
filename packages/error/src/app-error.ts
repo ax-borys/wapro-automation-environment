@@ -1,4 +1,4 @@
-import { BaseError } from './base-error';
+import { BaseError, formatCause } from './base-error';
 import { ErrorCode } from './error-code';
 
 export class AppError<
@@ -11,7 +11,7 @@ export class AppError<
    constructor(
       code: ErrorCode,
       message: string,
-      cause?: BaseError,
+      cause?: BaseError['cause'],
       details?: TDetails,
       options?: { retryable?: boolean; retryAfter?: number },
    ) {
@@ -24,7 +24,7 @@ export class AppError<
          code: this.code,
          message: this.message,
          source: this.source,
-         cause: this.cause,
+         cause: formatCause(this.cause),
          details: this.details,
       };
    }

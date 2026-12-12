@@ -4,7 +4,7 @@ import {
    InferIssue,
    ValiError,
 } from 'valibot';
-import { BaseError } from './base-error';
+import { BaseError, formatCause } from './base-error';
 
 export class ValidationError<
    TSchema extends GenericSchema | GenericSchemaAsync,
@@ -27,7 +27,7 @@ export class ValidationError<
          code: this.code,
          message: this.message,
          source: this.source,
-         cause: this.cause,
+         cause: formatCause(this.cause),
          details: this.details,
       };
    }

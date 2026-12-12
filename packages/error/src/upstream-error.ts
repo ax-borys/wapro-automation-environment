@@ -1,4 +1,4 @@
-import { BaseError } from './base-error';
+import { BaseError, formatCause } from './base-error';
 import { ErrorCode } from './error-code';
 
 export class UpstreamError<
@@ -28,7 +28,7 @@ export class UpstreamError<
          message: this.message,
          source: this.source,
          provider: this.provider,
-         cause: this.cause,
+         cause: formatCause(this.cause),
          details: this.details,
       };
    }

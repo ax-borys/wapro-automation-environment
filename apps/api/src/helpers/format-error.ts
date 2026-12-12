@@ -10,7 +10,6 @@ import { GenericSchema } from 'valibot';
 
 export type FormattedError =
    | InferErrorFormat<AppError>
-   | InferErrorFormat<AppError<{ originalMessage?: string; raw?: string }>>
    | InferErrorFormat<UpstreamError>
    | InferErrorFormat<AllegroError>
    | InferErrorFormat<WaproError>
@@ -33,8 +32,7 @@ export function formatError<
       return new AppError(
          'INTERNAL',
          error.message ?? 'Something went wrong',
-         undefined,
-         { originalMessage: error.message, raw: JSON.stringify(error) },
+         error instanceof Error ? error : undefined,
       ).format();
    }
 }

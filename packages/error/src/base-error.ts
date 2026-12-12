@@ -2,6 +2,30 @@ import { StatusCode } from 'hono/utils/http-status';
 import { ErrorCode } from './error-code';
 import { codeToStatus } from './utils';
 
+/**
+ * A cause as it is sent to clients. Errors of this package format themselves, so a
+ * chain of causes keeps each level's code, message and details. Any other error keeps
+ * its name and message, which JSON.stringify would otherwise drop.
+ */
+export type FormattedCause =
+   | Record<string, any>
+   | { name: string; message: string; cause?: FormattedCause }
+   | undefined;
+
+export function formatCause(cause: unknown): FormattedCause {
+   if (cause instanceof BaseError) return cause.format();
+
+   if (cause instanceof Error) {
+      return {
+         name: cause.name,
+         message: cause.message,
+         ...(cause.cause !== undefined && { cause: formatCause(cause.cause) }),
+      };
+   }
+
+   return undefined;
+}
+
 export abstract class BaseError extends Error {
    abstract readonly source: 'app' | 'upstream';
    abstract readonly name: string;
