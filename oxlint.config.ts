@@ -12,12 +12,17 @@ export default defineConfig({
          'error',
          { checksVoidReturn: { attributes: false } },
       ],
-      // Migration baseline: rules failing when the preset was adopted, with their
-      // finding counts. Each is enabled (with fixes) or explained in its own commit.
-      '@nkzw/no-instanceof': 'off', // 2
-      '@nkzw/require-use-effect-arguments': 'off', // 2
-      'import/no-namespace': 'off', // 111
-      'no-console': 'off', // 38
+      // Kept off on purpose:
+      // - instanceof is how we tell error classes apart (AppError, AllegroError,
+      //   ApiError) and narrow DOM event targets.
+      '@nkzw/no-instanceof': 'off',
+      // - AppDialog's latest-ref effects run after every render by design.
+      '@nkzw/require-use-effect-arguments': 'off',
+      // - `import * as v from 'valibot'` is valibot's documented style; named
+      //   imports would shadow names like `string`, `number` and `parse`.
+      'import/no-namespace': 'off',
+      // - The CLI prints to the console, and the API logs at startup.
+      'no-console': 'off',
    },
    overrides: [
       // Code that doesn't type-check (missing getPendingOrders export, tx.execute);
