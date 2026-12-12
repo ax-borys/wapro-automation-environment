@@ -32,7 +32,7 @@ export async function createReceipt(
       positions,
    }: Receipt,
 ): Promise<ReceiptInfo> {
-   let result: IResult<ReceiptInfo[]> | null = null;
+   let result: IResult<ReceiptInfo[]>;
 
    const queryPositions = positions.map((p) => {
       return `(${p.productId},${p.quantity},${p.priceNetto},${p.priceBrutto},'${p.vatCode}', ${p.discount})`;

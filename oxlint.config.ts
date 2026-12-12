@@ -12,16 +12,12 @@ export default defineConfig({
       '@nkzw/no-instanceof': 'off', // 2
       '@nkzw/require-use-effect-arguments': 'off', // 2
       curly: 'off', // 106
-      eqeqeq: 'off', // 1
       'import/consistent-type-specifier-style': 'off', // 34
       'import/no-namespace': 'off', // 111
       'no-console': 'off', // 38
       'no-promise-executor-return': 'off', // 3
-      'no-unused-expressions': 'off', // 1
       'no-unused-vars': 'off', // 151
-      'no-useless-assignment': 'off', // 1
       'object-shorthand': 'off', // 2
-      'prefer-const': 'off', // 1
       'quality/no-chained-type-assertions': 'off', // 9
       'quality/no-known-value-widening': 'off', // 7
       'quality/no-object-parameters': 'off', // 1

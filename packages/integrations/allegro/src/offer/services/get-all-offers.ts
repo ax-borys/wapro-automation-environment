@@ -19,7 +19,7 @@ export async function getAllOffers(): Promise<Offer[]> {
    const offers: Offer[] = [];
 
    const retrieveUserOffers = async (userName: string): Promise<Offer[]> => {
-      let accessToken = await obtainAccessToken(userName);
+      const accessToken = await obtainAccessToken(userName);
 
       const queryParams: QueryParams = {
          limit: '1000',

@@ -29,7 +29,6 @@ export function Order({ id }: { id: OrderModel['id'] }) {
                <OrderCardTableHeader />
                <OrderCardTableBody>
                   {order.positions.map((position, i) => {
-                     ``;
                      const offer = offers[position.offerId] ?? position.offer;
 
                      return (
