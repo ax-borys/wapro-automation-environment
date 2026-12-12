@@ -12,7 +12,10 @@ import {
    productSchema,
 } from '@wae/types';
 import { ordersTable, positionsTable } from '@wae/db';
-import { buildSrcExternalIdQueryCondition } from '@wae/kernel';
+import {
+   buildSrcExternalIdQueryCondition,
+   mapBySrcExternalId,
+} from '@wae/kernel';
 import { filterNewOrdersBySrcExternalId } from '../utils/filter-orders';
 import { businessRuleViolation } from '@wae/error';
 
@@ -167,9 +170,10 @@ export async function addOrders(
    const validatedOrders = v.parse(v.array(orderSchema), orders);
    console.log('Validation completed.');
 
-   const externalOffersIds = new Set(
-      nonExistingOrdersInput.flatMap((i) =>
-         i.positions.map((i) => i.offer.externalId),
+   // The offers the new orders refer to, each once, matched by source and external id.
+   const [offerRefs] = mapBySrcExternalId(
+      nonExistingOrdersInput.flatMap((order) =>
+         order.positions.map((position) => position.offer),
       ),
    );
 
@@ -181,16 +185,21 @@ export async function addOrders(
             },
          },
       },
-      where: {
-         externalId: {
-            in: [...externalOffersIds],
-         },
-      },
+      where: buildSrcExternalIdQueryCondition([...offerRefs.values()]),
    });
 
+   const [offersBySrcExternalId, offerKey] = mapBySrcExternalId(offers);
+
    // FIX: need to handle it by synchronizing offers automatically
-   if (externalOffersIds.size > offers.length) {
-      throw businessRuleViolation('Offers are not synchronized');
+   const missingOffers = [...offerRefs.values()].filter(
+      (ref) => !offersBySrcExternalId.has(offerKey(ref.src, ref.externalId)),
+   );
+   if (missingOffers.length) {
+      throw businessRuleViolation(
+         `Offers are not synchronized: ${missingOffers
+            .map((ref) => `${ref.src}/${ref.externalId}`)
+            .join(', ')}.`,
+      );
    }
 
    console.log('Building positions...');
@@ -199,10 +208,8 @@ export async function addOrders(
          order.positions.map((position): PositionInput => {
             const offer = v.parse(
                offerSchema,
-               offers.find(
-                  (o) =>
-                     o.externalId === position.offer.externalId &&
-                     o.src === position.offer.src,
+               offersBySrcExternalId.get(
+                  offerKey(position.offer.src, position.offer.externalId),
                ),
             );
 

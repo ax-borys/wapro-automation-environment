@@ -29,14 +29,12 @@ async function seed() {
       .insert(deliveriesTable)
       .values({ addressId: address.id })
       .returning();
-   await db
-      .insert(offersTable)
-      .values({
-         externalId: 'offer-1',
-         src: 'allegro',
-         title: 'Offer',
-         imgSrc: '',
-      });
+   await db.insert(offersTable).values({
+      externalId: 'offer-1',
+      src: 'allegro',
+      title: 'Offer',
+      imgSrc: '',
+   });
 
    return {
       customerId: customer.id,
@@ -49,6 +47,7 @@ function orderInput(
    refs: Awaited<ReturnType<typeof seed>>,
    externalId: string,
    src = 'allegro',
+   offerSrc = 'allegro',
 ) {
    return {
       ...refs,
@@ -65,7 +64,7 @@ function orderInput(
             imgSrc: '',
             quantity: 1,
             price: 100,
-            offer: { externalId: 'offer-1', src: 'allegro' },
+            offer: { externalId: 'offer-1', src: offerSrc },
          },
       ],
    };
@@ -108,5 +107,33 @@ describe('addOrders()', () => {
       expect(added.map((order) => [order.src, order.externalId])).toEqual([
          ['shop', 'order-1'],
       ]);
+   });
+
+   it("links a position to the offer from the position's source", async () => {
+      const refs = await seed();
+      const [shopOffer] = await db
+         .insert(offersTable)
+         .values({
+            externalId: 'offer-1',
+            src: 'shop',
+            title: 'Shop offer',
+            imgSrc: '',
+         })
+         .returning();
+
+      const [added] = await add([
+         orderInput(refs, 'order-1', 'allegro', 'shop'),
+      ]);
+
+      expect(added.positions.map((p) => p.offerId)).toEqual([shopOffer.id]);
+   });
+
+   it("fails when only another source's offer has that external id", async () => {
+      const refs = await seed();
+
+      await expect(
+         add([orderInput(refs, 'order-1', 'allegro', 'shop')]),
+      ).rejects.toThrow('Offers are not synchronized: shop/offer-1.');
+      expect(await db.select().from(ordersTable)).toHaveLength(0);
    });
 });
