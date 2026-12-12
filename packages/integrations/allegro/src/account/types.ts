@@ -27,7 +27,7 @@ export type AllegroAuthorization = {
 
 type AllegroAccountBase = {
    name: string;
-   /** Allegro login the account is linked to, once known. */
+   /** Seller the account is linked to (the tokens' `user_name` claim), once known. */
    allegroLogin: string | null;
    /** ISO date until which the account stays connected without the seller. */
    connectedUntil: string | null;

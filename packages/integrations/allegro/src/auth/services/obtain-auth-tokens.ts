@@ -9,7 +9,17 @@ import {
 } from '../utils/allegro-answer';
 import { saveTokens } from '../utils/save-tokens';
 
-export { allegroJwtPayloadSchema } from '../utils/jwt';
+/**
+ * A fresh access token another call stored while this one waited for Allegro, or
+ * null. Several requests (pending orders, the account page's checks) may use the
+ * same refresh token or device code at once; Allegro accepts each only once, so the
+ * slower one is refused although the account just got working tokens.
+ */
+function tokenStoredMeanwhile(userName: User['name']): string | null {
+   const accessToken = store.getState().getUserByName(userName)?.accessToken;
+
+   return accessToken && isTokenFresh(accessToken) ? accessToken : null;
+}
 
 export async function obtainAccessToken(
    userName: User['name'],
@@ -47,6 +57,9 @@ export async function obtainAccessToken(
       } catch (error) {
          if (!isRefreshTokenRejected(error)) throw error;
 
+         const stored = tokenStoredMeanwhile(user.name);
+         if (stored) return stored;
+
          // The tokens are dead even though they have not expired by date. Without
          // clearing them, every call would send the same refresh token again.
          clearTokens(user.name);
@@ -74,6 +87,9 @@ export async function obtainAccessToken(
          });
       } catch (error) {
          if (!isDeviceCodeRejected(error)) throw error;
+
+         const stored = tokenStoredMeanwhile(user.name);
+         if (stored) return stored;
 
          // Without this the dead code would be sent again on every call.
          markDeviceCodeAsUsed(user.name);

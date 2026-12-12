@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import { describe, expect, it } from 'vitest';
 import { obtainAccessToken } from '../index';
 import { store } from '../../store/store';
@@ -55,8 +56,9 @@ describe('obtainAccessToken: single user', () => {
       ['missing', () => null],
       ['not a JWT', () => 'not-a-jwt'],
       [
-         'a JWT without Allegro claims',
-         () => allegroJwt('alice', { allegro_api: 'yes' }),
+         'a JWT without an expiry',
+         () =>
+            jwt.sign({ user_name: 'alice' }, 'secret', { noTimestamp: true }),
       ],
    ])('refreshes when the access token is %s', async (_, accessToken) => {
       const oldRefresh = freshToken('alice');

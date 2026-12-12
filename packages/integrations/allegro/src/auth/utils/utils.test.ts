@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import { describe, expect, it } from 'vitest';
 import { AllegroError } from '../../error';
 import { allegroJwt, expiredToken, freshToken } from '../../test/helpers';
@@ -31,11 +32,27 @@ describe('Allegro tokens', () => {
    it.each([
       ['missing', null],
       ['not a JWT', 'not-a-jwt'],
-      ['a JWT without Allegro claims', allegroJwt('x', { user_name: 42 })],
+      [
+         'a JWT without an expiry',
+         jwt.sign({ user_name: 'x' }, 'secret', { noTimestamp: true }),
+      ],
+      ['a JWT with a malformed user name', allegroJwt('x', { user_name: 42 })],
    ])('treats a token that is %s as no token', (_, token) => {
       expect(decodeAllegroToken(token)).toBeNull();
       expect(tokenExpiresAt(token)).toBeNull();
       expect(isTokenFresh(token)).toBe(false);
+   });
+
+   it('accepts a token with only the claims it reads', () => {
+      const token = allegroJwt('seller', {
+         iss: undefined,
+         scope: undefined,
+         allegro_api: undefined,
+         client_id: undefined,
+      });
+
+      expect(isTokenFresh(token)).toBe(true);
+      expect(decodeAllegroToken(token)?.user_name).toBe('seller');
    });
 
    it('tells fresh tokens from expired ones', () => {

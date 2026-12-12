@@ -145,7 +145,7 @@ function AccountDetails({
 }) {
    const login = account.allegroLogin ? (
       <>
-         Allegro login{' '}
+         Allegro account{' '}
          <span className="font-medium text-foreground">
             {account.allegroLogin}
          </span>

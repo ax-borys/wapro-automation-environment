@@ -12,6 +12,7 @@ import {
 } from './index';
 import { obtainAccessToken } from '../auth';
 import { store } from '../store/store';
+import { saveTokens } from '../auth/utils/save-tokens';
 import { AllegroError } from '../error/allegro-error';
 import {
    BASIC_AUTH,
@@ -561,6 +562,66 @@ describe('checkAuthorization while the account changes', () => {
       expect(user('alice')?.deviceCode).toMatchObject({
          value: 'new',
          used: false,
+      });
+   });
+});
+
+describe('several requests using the same credentials at once', () => {
+   // Allegro accepts a device code or refresh token only once: the slower request
+   // is refused although the faster one just stored working tokens.
+   const fasterRequestConnects = (name: string, access: string) => {
+      saveTokens(name, {
+         access_token: access,
+         refresh_token: freshToken(name),
+      });
+      store.getState().markDeviceCodeAsUsed(name);
+   };
+
+   it('page check loses to loading orders: the account stays CONNECTED with no problem', async () => {
+      store.getState().setUser(pendingUser('alice'));
+      mockFetch(() => {
+         fasterRequestConnects('alice', freshToken('alice'));
+         return jsonResponse({ error: 'Invalid device code' }, 400);
+      });
+
+      const account = await checkAuthorization('alice');
+
+      expect(account).toMatchObject({ status: 'CONNECTED', problem: null });
+      expect(user('alice')?.authProblem).toBeNull();
+   });
+
+   it('loading orders loses to the page check: it uses the stored token, no problem', async () => {
+      store.getState().setUser(pendingUser('alice'));
+      const access = freshToken('alice');
+      mockFetch(() => {
+         fasterRequestConnects('alice', access);
+         return jsonResponse({ error: 'Invalid device code' }, 400);
+      });
+
+      await expect(obtainAccessToken('alice')).resolves.toBe(access);
+      expect(user('alice')?.authProblem).toBeNull();
+   });
+
+   it('a refresh that loses to another refresh keeps the new tokens', async () => {
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: expiredToken('alice'),
+            refreshToken: freshToken('alice'),
+         }),
+      );
+      const access = freshToken('alice');
+      mockFetch(() => {
+         saveTokens('alice', {
+            access_token: access,
+            refresh_token: freshToken('alice'),
+         });
+         return jsonResponse({ error: 'invalid_grant' }, 400);
+      });
+
+      await expect(obtainAccessToken('alice')).resolves.toBe(access);
+      expect(user('alice')).toMatchObject({
+         accessToken: access,
+         authProblem: null,
       });
    });
 });

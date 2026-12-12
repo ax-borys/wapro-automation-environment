@@ -42,7 +42,7 @@ export type User = {
    accessToken: string | null;
    refreshToken: string | null;
    deviceCode: DeviceCode | null;
-   /** Allegro login the tokens were issued for; kept after they expire. */
+   /** Seller the tokens were issued for (their `user_name` claim); kept after they expire. */
    allegroLogin?: string | null;
    authProblem?: AuthProblem | null;
    cursors: SyncCursors;

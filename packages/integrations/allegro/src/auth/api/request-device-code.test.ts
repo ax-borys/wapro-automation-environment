@@ -44,6 +44,28 @@ describe('requestDeviceCode', () => {
       expect(request.headers.get('User-Agent')).toBe('wae-test/1.0');
    });
 
+   it('also accepts expires_in and interval as numbers', async () => {
+      mockFetch(() =>
+         jsonResponse({ ...deviceCodeBody, expires_in: 3600, interval: 5 }),
+      );
+
+      await expect(requestDeviceCode(params)).resolves.toMatchObject({
+         expires_in: 3600,
+         interval: 5,
+      });
+   });
+
+   it.each([
+      ['not a number', 'soon'],
+      ['zero', '0'],
+   ])('rejects an interval that is %s', async (_, interval) => {
+      mockFetch(() => jsonResponse({ ...deviceCodeBody, interval }));
+
+      await expect(requestDeviceCode(params)).rejects.toBeInstanceOf(
+         AllegroError,
+      );
+   });
+
    it('rejects when Allegro returns an error', async () => {
       mockFetch(() =>
          jsonResponse(

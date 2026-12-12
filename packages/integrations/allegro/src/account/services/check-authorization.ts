@@ -20,8 +20,9 @@ import type { AllegroAccount } from '../types';
  * REAUTHORIZATION_REQUIRED with the reason in `problem`. Anything else (Allegro
  * down, network) is thrown.
  *
- * The account may be disconnected, or given a new code, while Allegro answers. Then
- * the answer is about a code the account no longer has, so it is dropped.
+ * The account may be disconnected, given a new code, or connected by another request
+ * while Allegro answers. Then the answer is about a code the account no longer waits
+ * for, so it is dropped.
  */
 export async function checkAuthorization(
    name: User['name'],
@@ -42,8 +43,12 @@ export async function checkAuthorization(
       return getAccount(name);
    }
 
-   const isStillWaitingFor = () =>
-      store.getState().getUserByName(name)?.deviceCode?.value === code.value;
+   // False once the code was replaced, removed or used by another request
+   // (e.g. loading pending orders exchanged it first).
+   const isStillWaitingFor = () => {
+      const current = store.getState().getUserByName(name)?.deviceCode;
+      return current?.value === code.value && !current.used;
+   };
 
    try {
       const tokens = await requestAuthTokens({

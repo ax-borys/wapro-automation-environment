@@ -1,37 +1,27 @@
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import * as v from 'valibot';
 
-type AllegroJwtPayload = JwtPayload & {
-   iss: string;
-   user_name: string;
-   scope: string[];
-   allegro_api: boolean;
-   exp: number;
-   client_id: string;
-   jti: string;
-};
-
-export const allegroJwtPayloadSchema = v.object({
-   iss: v.string(),
-   user_name: v.string(),
-   scope: v.array(v.string()),
-   allegro_api: v.boolean(),
+/**
+ * The claims this package uses. Only these are required, so a token is not
+ * thrown away over a claim Allegro renames or drops that nothing here reads.
+ */
+const usedClaimsSchema = v.looseObject({
    exp: v.pipe(v.number(), v.integer()),
-   client_id: v.string(),
-   jti: v.string(),
-}) satisfies v.GenericSchema<AllegroJwtPayload>;
+   /** Who Allegro issued the token for. */
+   user_name: v.optional(v.string()),
+});
 
 /**
  * Reads an Allegro token without verifying its signature (only Allegro can).
- * Returns null when it is not a JWT with Allegro's claims.
+ * Returns null when it is not a JWT with an expiry.
  */
 export function decodeAllegroToken(
    token: string | null | undefined,
-): v.InferOutput<typeof allegroJwtPayloadSchema> | null {
+): v.InferOutput<typeof usedClaimsSchema> | null {
    if (!token) return null;
 
    const payload: JwtPayload | null = jwt.decode(token, { json: true });
-   const parsed = v.safeParse(allegroJwtPayloadSchema, payload);
+   const parsed = v.safeParse(usedClaimsSchema, payload);
 
    return parsed.success ? parsed.output : null;
 }
