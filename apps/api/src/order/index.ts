@@ -2,15 +2,10 @@ import { Hono } from 'hono';
 import * as allegro from '@wae/allegro';
 import * as v from 'valibot';
 import {
-   addressSchema,
    ApiResponse,
-   customerSchema,
-   deliverySchema,
    FullOrder,
-   fullOrderShema,
    invoiceSchema,
    receiptSchema,
-   recipientSchema,
 } from '@wae/types';
 import {
    changeRequiredDocumentType,
@@ -21,21 +16,15 @@ import {
    fulfillOrders,
    getFulfilledOrdersByFilter,
    getFulfilledOrdersByFilterInputSchema,
-   obtainDeliveries,
-   obtainOrderInputSchema,
-   obtainOrders,
-   obtainRecipients,
    cancelOrders,
    cancelOrdersInputSchema,
 } from '@wae/order';
 import { db } from '@wae/db';
-import { obtainAddresses } from '@wae/address';
-import { obtainCustomers } from '@wae/customer';
 import { valibotJsonMiddleware } from '../helpers/valibot-middleware';
 import { createReceiptInputSchema, createReceipts } from '@wae/receipt';
 import { approveInvoiceInputSchema, approveInvoices } from '@wae/invoice';
 import { waproConfig } from '../receipt/wapro-config';
-import { syncOffers } from '@wae/offer';
+import { saveAllegroOrders } from './save-allegro-orders';
 
 export const order = new Hono()
    .put(
@@ -132,142 +121,20 @@ export const order = new Hono()
       },
    )
    .get('/orders/pending', async (c) => {
-      const cursorName: Parameters<typeof allegro.fetchCursor>[0] =
-         'processingOrders';
-      const cursor = allegro.fetchCursor(cursorName);
+      const cursorName = 'processingOrders';
 
-      console.log('Fetching allegro orders...');
-      const { orders: allegroOrders, cursor: newCursor } =
-         await allegro.pullProcessingOrdersSince(cursor);
-      console.log('Fetching succeeded.');
+      const usersInfo = allegro.getUserNames().map((name) => ({
+         name,
+         cursor: allegro.fetchCursor(name, cursorName),
+      }));
+
+      const pulled = await allegro.pullProcessingOrdersSince(usersInfo);
+      const allegroOrders = Object.values(pulled).flatMap(
+         ({ orders }) => orders,
+      );
 
       const result = await db.transaction(async (tx) => {
-         if (allegroOrders.length) {
-            console.log('Synchronizating offers...');
-            const involvedOffers =
-               allegro.extractInvolvedOffersFromOrders(allegroOrders);
-
-            await syncOffers(tx, involvedOffers);
-            console.log('Synchronization succeeded.');
-            console.log("Obtaining customers' addresses...");
-            const customerAddresses = await obtainAddresses(
-               tx,
-               allegroOrders
-                  .filter(
-                     (
-                        order,
-                     ): order is typeof order & {
-                        customer: typeof order.customer & {
-                           address: NonNullable<typeof order.customer.address>;
-                        };
-                     } => order.customer.address !== null,
-                  )
-                  .map((order) => order.customer.address),
-            );
-            console.log('Obtaining succeeded.');
-
-            console.log('Obtaining customers...');
-            const customers = await obtainCustomers(
-               tx,
-               allegroOrders.map((order) => {
-                  const customerAddress = order.customer.address
-                     ? customerAddresses.find(
-                          (address) => address.clientTag === order.clientTag,
-                       )
-                     : null;
-
-                  return {
-                     ...order.customer,
-                     addressId: customerAddress ? customerAddress.id : null,
-                  };
-               }),
-            );
-            console.log('Obtaining succeeded.');
-
-            console.log("Obtaining recipients' addresses...");
-            const recipientAddresses = await obtainAddresses(
-               tx,
-               allegroOrders.map((order) => order.recipient.address),
-            );
-            console.log('Obtaining succeeded.');
-
-            console.log('Obtaining recipients...');
-            const recipients = await obtainRecipients(
-               tx,
-               allegroOrders.map((order) => {
-                  const recipientAddress = v.parse(
-                     addressSchema,
-                     recipientAddresses.find(
-                        (address) => address.clientTag === order.clientTag,
-                     ),
-                  );
-
-                  return { ...order.recipient, addressId: recipientAddress.id };
-               }),
-            );
-            console.log('Obtaining succeeded.');
-
-            console.log("Obtaining deliveries' addresses...");
-            const deliveryAddresses = await obtainAddresses(
-               tx,
-               allegroOrders.map((order) => order.delivery.address),
-            );
-            console.log('Obtaining succeeded.');
-
-            console.log('Obtaining deliveries...');
-            const deliveries = await obtainDeliveries(
-               tx,
-               allegroOrders.map((order) => {
-                  const deliveryAddress = v.parse(
-                     addressSchema,
-                     deliveryAddresses.find(
-                        (address) => address.clientTag === order.clientTag,
-                     ),
-                  );
-
-                  return { ...order.delivery, addressId: deliveryAddress.id };
-               }),
-            );
-            console.log('Obtaining succeeded.');
-
-            console.log('Obtaining orders...');
-            const validatedObtainOrdersInput = v.parse(
-               v.pipe(v.array(obtainOrderInputSchema), v.nonEmpty()),
-               allegroOrders.map((order) => {
-                  const customer = v.parse(
-                     customerSchema,
-                     customers.find(
-                        (customer) => customer.clientTag === order.clientTag,
-                     ),
-                  );
-
-                  const recipient = v.parse(
-                     recipientSchema,
-                     recipients.find(
-                        (recipient) => recipient.clientTag === order.clientTag,
-                     ),
-                  );
-
-                  const delivery = v.parse(
-                     deliverySchema,
-                     deliveries.find(
-                        (delivery) => delivery.clientTag === order.clientTag,
-                     ),
-                  );
-
-                  return {
-                     ...order,
-                     customerId: customer.id,
-                     recepientId: recipient.id,
-                     deliveryId: delivery.id,
-                  };
-               }),
-            );
-
-            await obtainOrders(tx, validatedObtainOrdersInput);
-         }
-
-         console.log('Obtaining succeeded.');
+         await saveAllegroOrders(tx, allegroOrders);
 
          const fetchOrdersFilter = v.parse(fetchOrdersFilterSchema, {
             status: 'PROCESSING',
@@ -275,16 +142,13 @@ export const order = new Hono()
                process.env.ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE!, // it can be like this because there's validation in src/init-allegro-store.ts
          } satisfies FetchOrdersFilterInput);
 
-         const orders = await fetchOrders(tx, fetchOrdersFilter);
-
-         console.log('Validating orders....');
-         const validatedOrders = v.parse(v.array(fullOrderShema), orders);
-         console.log('Validation succeeded');
-
-         return validatedOrders;
+         return fetchOrders(tx, fetchOrdersFilter);
       });
 
-      allegro.saveCursor(cursorName, newCursor);
+      // Cursors move only after the orders are safely stored.
+      for (const [name, { cursor }] of Object.entries(pulled)) {
+         allegro.saveCursor(name, cursorName, cursor);
+      }
 
       return c.json<ApiResponse<FullOrder[]>>({
          data: result,

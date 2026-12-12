@@ -1,0 +1,318 @@
+import { describe, expect, it } from 'vitest';
+import { testClient } from 'hono/testing';
+import { fetchCursor } from '@wae/allegro';
+import { db, offersTable, ordersTable } from '@wae/db';
+import { app } from '../app';
+import {
+   addAllegroUser,
+   allegroJwt,
+   fakeAllegro,
+   INITIAL_CURSOR,
+   jsonResponse,
+   rawOrder,
+   storedUser,
+} from '../test/allegro';
+
+const client = testClient(app);
+
+const pullPending = () => client.order.orders.pending.$get();
+
+async function pendingOrders() {
+   const response = await pullPending();
+   const body = await response.json();
+
+   expect(response.status).toBe(200);
+   expect(body.error).toBeNull();
+
+   return body.data!;
+}
+
+const cursorOf = (name: string) =>
+   fetchCursor(name, 'processingOrders').lastSyncUpdatedAt.toISOString();
+
+describe('GET /order/orders/pending', () => {
+   it('returns no orders and does not call Allegro when there are no accounts', async () => {
+      const { fetchMock } = fakeAllegro({});
+
+      await expect(pendingOrders()).resolves.toEqual([]);
+      expect(fetchMock).not.toHaveBeenCalled();
+   });
+
+   it('saves orders from one account and returns them with their offers', async () => {
+      const alice = addAllegroUser('alice');
+      fakeAllegro({
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-1'],
+            orders: [rawOrder('order-1', { offerIds: ['offer-1'] })],
+         },
+      });
+
+      const orders = await pendingOrders();
+
+      expect(orders).toHaveLength(1);
+      expect(orders[0]).toMatchObject({
+         externalId: 'order-1',
+         src: 'allegro',
+         status: 'PROCESSING',
+         customer: { externalId: 'login-order-1' },
+         positions: [
+            {
+               quantity: 1,
+               offer: {
+                  externalId: 'offer-1',
+                  title: 'Offer offer-1',
+                  imgSrc: 'https://a.allegroimg.com/s128b/offer-1.jpg',
+               },
+            },
+         ],
+      });
+
+      const offers = await db.select().from(offersTable);
+      expect(offers.map((offer) => offer.externalId)).toEqual(['offer-1']);
+   });
+
+   it('pulls every account with its own token and cursor and returns all their orders', async () => {
+      const alice = addAllegroUser('alice', {
+         cursors: {
+            readyForProcessingOrders: { lastSyncUpdatedAt: INITIAL_CURSOR },
+            processingOrders: { lastSyncUpdatedAt: '2026-12-01T00:00:00.000Z' },
+         },
+      });
+      const bob = addAllegroUser('bob', {
+         cursors: {
+            readyForProcessingOrders: { lastSyncUpdatedAt: INITIAL_CURSOR },
+            processingOrders: { lastSyncUpdatedAt: '2026-12-05T00:00:00.000Z' },
+         },
+      });
+      const { ordersRequests } = fakeAllegro({
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-a'],
+            orders: [
+               rawOrder('alice-1', {
+                  offerIds: ['offer-a'],
+                  updatedAt: '2026-12-02T10:00:00.000Z',
+               }),
+            ],
+         },
+         bob: {
+            token: bob.accessToken!,
+            offers: ['offer-b'],
+            orders: [
+               rawOrder('bob-1', {
+                  offerIds: ['offer-b'],
+                  updatedAt: '2026-12-06T10:00:00.000Z',
+               }),
+            ],
+         },
+      });
+
+      const orders = await pendingOrders();
+
+      expect(orders.map((order) => order.externalId).sort()).toEqual([
+         'alice-1',
+         'bob-1',
+      ]);
+
+      const sent = ordersRequests().map((request) => ({
+         token: request.headers.get('Authorization'),
+         since: new URL(request.url).searchParams.get('updatedAt.gte'),
+      }));
+      expect(sent).toContainEqual({
+         token: `Bearer ${alice.accessToken}`,
+         since: '2026-12-01T00:00:00.000Z',
+      });
+      expect(sent).toContainEqual({
+         token: `Bearer ${bob.accessToken}`,
+         since: '2026-12-05T00:00:00.000Z',
+      });
+   });
+
+   it("saves each account's new cursor separately", async () => {
+      const alice = addAllegroUser('alice');
+      const bob = addAllegroUser('bob');
+      fakeAllegro({
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-1'],
+            orders: [
+               rawOrder('alice-1', { updatedAt: '2026-12-02T10:00:00.000Z' }),
+            ],
+         },
+         bob: {
+            token: bob.accessToken!,
+            offers: ['offer-1'],
+            orders: [
+               rawOrder('bob-1', { updatedAt: '2026-12-07T10:00:00.000Z' }),
+            ],
+         },
+      });
+
+      await pendingOrders();
+
+      expect(cursorOf('alice')).toBe('2026-12-02T10:00:00.000Z');
+      expect(cursorOf('bob')).toBe('2026-12-07T10:00:00.000Z');
+   });
+
+   it('does not store an order twice when it is pulled again', async () => {
+      const alice = addAllegroUser('alice');
+      fakeAllegro({
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-1'],
+            orders: [rawOrder('order-1')],
+         },
+      });
+
+      await pendingOrders();
+      const orders = await pendingOrders();
+
+      expect(orders.map((order) => order.externalId)).toEqual(['order-1']);
+      expect(await db.select().from(ordersTable)).toHaveLength(1);
+   });
+
+   it('reuses one customer for two orders from the same buyer', async () => {
+      const alice = addAllegroUser('alice');
+      fakeAllegro({
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-1'],
+            orders: [
+               rawOrder('order-1', { buyerLogin: 'same-buyer' }),
+               rawOrder('order-2', { buyerLogin: 'same-buyer' }),
+            ],
+         },
+      });
+
+      const orders = await pendingOrders();
+
+      expect(orders).toHaveLength(2);
+      expect(orders[0].customerId).toBe(orders[1].customerId);
+   });
+
+   it('keeps returning stored PROCESSING orders when Allegro has nothing new', async () => {
+      const alice = addAllegroUser('alice');
+      const api = {
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-1'],
+            orders: [rawOrder('order-1')],
+         },
+      };
+      fakeAllegro(api);
+      await pendingOrders();
+
+      api.alice.orders = [];
+      fakeAllegro(api);
+
+      const orders = await pendingOrders();
+      expect(orders.map((order) => order.externalId)).toEqual(['order-1']);
+   });
+
+   it('does not save orders still waiting for the seller and holds the cursor at them', async () => {
+      const alice = addAllegroUser('alice');
+      fakeAllegro({
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-1'],
+            orders: [
+               rawOrder('waiting', {
+                  fulfillmentStatus: 'NEW',
+                  updatedAt: '2026-12-03T10:00:00.000Z',
+               }),
+            ],
+         },
+      });
+
+      await expect(pendingOrders()).resolves.toEqual([]);
+      expect(await db.select().from(ordersTable)).toHaveLength(0);
+      expect(cursorOf('alice')).toBe('2026-12-03T10:00:00.000Z');
+   });
+
+   it('refreshes an expired access token and stores the new one', async () => {
+      const newToken = allegroJwt('alice');
+      addAllegroUser('alice', {
+         accessToken: allegroJwt('alice', -60),
+         refreshToken: allegroJwt('alice'),
+      });
+      const { fetchMock } = fakeAllegro({
+         alice: {
+            token: newToken,
+            offers: ['offer-1'],
+            orders: [rawOrder('order-1')],
+         },
+      });
+      const allegroApi = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (input, init) =>
+         new Request(input, init).url === 'https://allegro.pl/auth/oauth/token'
+            ? jsonResponse({
+                 access_token: newToken,
+                 token_type: 'bearer',
+                 refresh_token: allegroJwt('alice'),
+                 expires_in: 43199,
+                 jti: 'jti',
+              })
+            : allegroApi(input, init),
+      );
+
+      const orders = await pendingOrders();
+
+      expect(orders.map((order) => order.externalId)).toEqual(['order-1']);
+      expect(storedUser('alice').accessToken).toBe(newToken);
+   });
+
+   it('answers 502 with the Allegro error and saves nothing when one account fails', async () => {
+      const alice = addAllegroUser('alice');
+      addAllegroUser('bob'); // the fake API does not know bob's token, so it answers 401
+      fakeAllegro({
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-1'],
+            orders: [
+               rawOrder('alice-1', { updatedAt: '2026-12-02T10:00:00.000Z' }),
+            ],
+         },
+      });
+
+      const response = await pullPending();
+      // Error bodies come from app.onError, which the route types do not describe.
+      const body = (await response.json()) as unknown as {
+         data: null;
+         error: { code: string; source: string; provider: string };
+      };
+
+      expect(response.status).toBe(502);
+      expect(body.data).toBeNull();
+      expect(body.error).toMatchObject({
+         code: 'UNAVAILABLE',
+         source: 'upstream',
+         provider: 'allegro',
+      });
+      expect(await db.select().from(ordersTable)).toHaveLength(0);
+      expect(cursorOf('alice')).toBe(INITIAL_CURSOR);
+      expect(cursorOf('bob')).toBe(INITIAL_CURSOR);
+   });
+
+   it('answers 422 BAD_DEVICE_CODE when an account must be authorized again', async () => {
+      addAllegroUser('alice', {
+         accessToken: allegroJwt('alice', -60),
+         refreshToken: allegroJwt('alice', -60),
+         deviceCode: { value: 'device', used: true },
+      });
+      const { fetchMock } = fakeAllegro({});
+
+      const response = await pullPending();
+      // Error bodies come from app.onError, which the route types do not describe.
+      const body = (await response.json()) as unknown as {
+         error: { code: string; details: { reason: string } };
+      };
+
+      expect(response.status).toBe(422);
+      expect(body.error).toMatchObject({
+         code: 'UNPROCESSABLE',
+         details: { reason: 'BAD_DEVICE_CODE' },
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+   });
+});

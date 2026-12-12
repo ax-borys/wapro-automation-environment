@@ -9,6 +9,7 @@ export default defineConfig({
          'packages/*',
          '!packages/integrations',
          'packages/integrations/allegro',
+         'apps/api',
       ],
    },
 });
