@@ -30,7 +30,16 @@ export async function requestAuthTokens({
    clientSecret: string;
    deviceCode?: string;
 }): Promise<AllegroApiRefreshTokenResponse> {
-   if (!refreshToken && !deviceCode) {
+   const grant: Record<string, string> | null = refreshToken
+      ? { grant_type: 'refresh_token', refresh_token: refreshToken }
+      : deviceCode
+        ? {
+             grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+             device_code: deviceCode,
+          }
+        : null;
+
+   if (!grant) {
       throw errorOccured(
          'VALIDATION',
          'Either refreshToken or deviceCode must be provided',
@@ -43,17 +52,7 @@ export async function requestAuthTokens({
          Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
          'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: new URLSearchParams(
-         refreshToken
-            ? {
-                 grant_type: 'refresh_token',
-                 refresh_token: refreshToken,
-              }
-            : {
-                 grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-                 device_code: deviceCode!,
-              },
-      ),
+      body: new URLSearchParams(grant),
    });
 
    const result = await fetchWithValidation(

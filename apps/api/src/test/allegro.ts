@@ -69,8 +69,11 @@ export function addAllegroUser(name: string, overrides: Partial<User> = {}) {
    return user;
 }
 
-export const storedUser = (name: string) =>
-   allegroStore.getState().getUserByName(name)!;
+export const storedUser = (name: string) => {
+   const user = allegroStore.getState().getUserByName(name);
+   if (!user) throw new Error(`No stored Allegro user "${name}".`);
+   return user;
+};
 
 export const jsonResponse = (body: unknown, status = 200) =>
    new Response(JSON.stringify(body), {

@@ -1,3 +1,4 @@
+import { requiredEnv } from '@wae/core';
 import { Hono } from 'hono';
 import * as allegro from '@wae/allegro';
 import * as v from 'valibot';
@@ -138,8 +139,10 @@ export const order = new Hono()
 
          const fetchOrdersFilter = v.parse(fetchOrdersFilterSchema, {
             status: 'PROCESSING',
-            createdAtGte:
-               process.env.ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE!, // it can be like this because there's validation in src/init-allegro-store.ts
+            // Also checked to be a valid date at startup (config/init-allegro-storage.ts).
+            createdAtGte: requiredEnv(
+               'ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE',
+            ),
          } satisfies FetchOrdersFilterInput);
 
          return fetchOrders(tx, fetchOrdersFilter);

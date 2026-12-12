@@ -1,13 +1,9 @@
-import { runtimeError } from '@wae/core';
+import { requiredEnv, runtimeError } from '@wae/core';
 import type { WaproConfig } from '@wae/types';
 
 /** A required numeric env var; throws at startup when it is missing or not a number. */
 function requiredNumber(name: string): number {
-   const raw = process.env[name];
-
-   if (!raw) throw runtimeError(`${name} is not provided.`);
-
-   const value = Number(raw);
+   const value = Number(requiredEnv(name));
 
    if (Number.isNaN(value)) {
       throw runtimeError(`Failed to parse number from ${name}.`);

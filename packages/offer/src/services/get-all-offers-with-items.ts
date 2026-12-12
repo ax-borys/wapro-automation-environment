@@ -31,10 +31,18 @@ export async function getAllOffersWithItems(): Promise<GetAllOffersWithItemsOutp
 
    const offersWithItemsAndQuantity = offersWithItems.map((o) => ({
       ...o,
-      items: o.products.map((i) => ({
-         ...i,
-         quantity: items.find((i) => i.offerId === o.id)!.quantity,
-      })),
+      items: o.products.map((product) => {
+         const item = items.find(
+            (i) => i.offerId === o.id && i.productId === product.id,
+         );
+         if (!item) {
+            throw new Error(
+               `No item links offer ${o.id} to product ${product.id}.`,
+            );
+         }
+
+         return { ...product, quantity: item.quantity };
+      }),
    }));
 
    return offersWithItemsAndQuantity;
