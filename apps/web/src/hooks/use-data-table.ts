@@ -8,7 +8,7 @@ import {
    SortingState,
    useTable,
 } from '@tanstack/react-table';
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { DateRange } from 'react-day-picker';
 
 export function useDataTable<TData extends RowData>(
@@ -22,7 +22,7 @@ export function useDataTable<TData extends RowData>(
          pageSize?: number;
       };
       columnVisibility?: ColumnVisibilityState;
-      resetPaginationDeps?: any[];
+      resetPaginationDeps?: unknown[];
    },
 ) {
    const [date, setDate] = useState<DateRange | undefined>();
@@ -32,12 +32,13 @@ export function useDataTable<TData extends RowData>(
 
    const [globalFilter, setGlobalFilter] = useState('');
 
-   // fix hydrantion error bug with pageIndex=0
-   const [isMounted, setIsMounted] = useState(false);
-
-   useEffect(() => {
-      setIsMounted(true);
-   }, []);
+   // False during server rendering and hydration (fixes a hydration error with
+   // pageIndex=0), true once running in the browser.
+   const isMounted = useSyncExternalStore(
+      subscribeToNothing,
+      () => true,
+      () => false,
+   );
 
    const [sorting, setSorting] = useState<SortingState>(
       options?.initialSortingState
@@ -50,9 +51,18 @@ export function useDataTable<TData extends RowData>(
       pageSize: options?.pagination?.pageSize ?? 10,
    });
 
-   useEffect(() => {
+   // Back to the first page whenever the filter, the dates or the caller's deps change.
+   const resetDeps = [
+      globalFilter,
+      date,
+      ...(options?.resetPaginationDeps ?? []),
+   ];
+   const [prevResetDeps, setPrevResetDeps] = useState(resetDeps);
+
+   if (!sameValues(resetDeps, prevResetDeps)) {
+      setPrevResetDeps(resetDeps);
       setPagination((s) => ({ ...s, pageIndex: 0 }));
-   }, [globalFilter, date, ...(options?.resetPaginationDeps ?? [])]);
+   }
 
    const table = useTable<DataTableFeatures, TData>({
       columns,
@@ -86,3 +96,8 @@ export function useDataTable<TData extends RowData>(
       setSorting,
    };
 }
+
+const subscribeToNothing = () => () => {};
+
+const sameValues = (a: unknown[], b: unknown[]) =>
+   a.length === b.length && a.every((value, i) => Object.is(value, b[i]));

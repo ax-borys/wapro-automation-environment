@@ -161,9 +161,11 @@ export function Order({
                        order.original.recipient.lastName
                      : order.original.recipient.companyName + ''
                }
-               orderProcessedAt={new Date(
-                  order.original.preparedAt ?? Date.now(),
-               ).toLocaleString()}
+               orderProcessedAt={
+                  order.original.preparedAt
+                     ? new Date(order.original.preparedAt).toLocaleString()
+                     : '—'
+               }
             />
             <div className="flex w-125 justify-between">
                <OrderCardDeliveryCard

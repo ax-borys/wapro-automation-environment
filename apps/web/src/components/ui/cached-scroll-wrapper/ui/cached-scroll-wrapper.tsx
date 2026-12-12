@@ -9,9 +9,9 @@ import { immer } from 'zustand/middleware/immer';
 enableMapSet();
 
 type ScrollStore = {
-   scrollPositions: Map<any, number>;
-   getPosition: (key: any) => number | undefined;
-   setPosition: (key: any, value: number) => void;
+   scrollPositions: Map<string, number>;
+   getPosition: (key: string) => number | undefined;
+   setPosition: (key: string, value: number) => void;
 };
 
 export const useScrollStore = create<ScrollStore>()(

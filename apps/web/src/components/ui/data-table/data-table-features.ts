@@ -48,7 +48,11 @@ export const fuzzyFilter: FilterFn<FuzzyFeatures, RowData> = (
    return itemRank.passed;
 };
 
-export const fuzzySort: SortFn<FuzzyFeatures, any> = (rowA, rowB, columnId) => {
+export const fuzzySort: SortFn<FuzzyFeatures, RowData> = (
+   rowA,
+   rowB,
+   columnId,
+) => {
    let dir = 0;
 
    if (rowA.columnFiltersMeta[columnId] && rowB.columnFiltersMeta[columnId]) {

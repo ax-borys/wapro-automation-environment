@@ -36,7 +36,7 @@ import { Customer, Invoice, Order, Receipt, Recipient } from '@wae/types';
 import currency from 'currency.js';
 import { EditIcon, EllipsisVerticalIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 export type OrderData = OrderModel;
 
@@ -125,8 +125,7 @@ export const columns = columnHelper.columns([
       header: () => <div className="text-center">Fiscal number</div>,
       cell: ({ row: r }) => {
          const fiscalNumber = r.getValue('receipt_original_fiscalNumber') as
-            | string
-            | undefined;
+            string | undefined;
 
          return (
             <div className="text-center">
@@ -207,47 +206,58 @@ export const columns = columnHelper.columns([
    }),
    columnHelper.display({
       id: 'actions',
-      cell: ({ row: r }) => {
-         const [selected, setSelected] = useState<'FISCAL_NUMBER' | null>(null);
-
-         const receiptId = r.original.receipt.original?.id;
-         const orderId = r.original.id;
-
-         return (
-            <div className="flex flex-col w-full">
-               <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                     <Button variant={'ghost'}>
-                        <EllipsisVerticalIcon />
-                     </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent onChange={() => {}} className="min-w-40">
-                     <DropdownMenuGroup>
-                        <DropdownMenuLabel className="flex items-center gap-1">
-                           <PenIcon />
-                           Edit
-                        </DropdownMenuLabel>
-                        {receiptId ? (
-                           <DropdownMenuItem
-                              onSelect={() => setSelected('FISCAL_NUMBER')}
-                           >
-                              <CashRegisterIcon /> Fiscal number
-                           </DropdownMenuItem>
-                        ) : null}
-                     </DropdownMenuGroup>
-                  </DropdownMenuContent>
-               </DropdownMenu>
-               {selected === 'FISCAL_NUMBER' && receiptId ? (
-                  <UpdateFiscalNumber
-                     orderId={orderId}
-                     defaultOpen={true}
-                     onClosed={() => setSelected(null)}
-                  />
-               ) : null}
-            </div>
-         );
-      },
+      cell: ({ row: r }) => (
+         <OrderActions
+            orderId={r.original.id}
+            hasReceipt={!!r.original.receipt.original}
+         />
+      ),
       size: 40,
       minSize: 40,
    }),
 ]);
+
+/** Row actions: edit the receipt's fiscal number. A component so it can hold state. */
+function OrderActions({
+   orderId,
+   hasReceipt,
+}: {
+   orderId: ComponentProps<typeof UpdateFiscalNumber>['orderId'];
+   hasReceipt: boolean;
+}) {
+   const [selected, setSelected] = useState<'FISCAL_NUMBER' | null>(null);
+
+   return (
+      <div className="flex flex-col w-full">
+         <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+               <Button variant={'ghost'}>
+                  <EllipsisVerticalIcon />
+               </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent onChange={() => {}} className="min-w-40">
+               <DropdownMenuGroup>
+                  <DropdownMenuLabel className="flex items-center gap-1">
+                     <PenIcon />
+                     Edit
+                  </DropdownMenuLabel>
+                  {hasReceipt ? (
+                     <DropdownMenuItem
+                        onSelect={() => setSelected('FISCAL_NUMBER')}
+                     >
+                        <CashRegisterIcon /> Fiscal number
+                     </DropdownMenuItem>
+                  ) : null}
+               </DropdownMenuGroup>
+            </DropdownMenuContent>
+         </DropdownMenu>
+         {selected === 'FISCAL_NUMBER' && hasReceipt ? (
+            <UpdateFiscalNumber
+               orderId={orderId}
+               defaultOpen={true}
+               onClosed={() => setSelected(null)}
+            />
+         ) : null}
+      </div>
+   );
+}

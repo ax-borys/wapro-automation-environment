@@ -9,7 +9,7 @@ export function UnderConstruction() {
             <CogIcon className="size-10 animate-spin" />
          </div>
          <h2 className="mx-auto w-fit text-muted-foreground leading-8">
-            There's no content here yet.
+            There’s no content here yet.
          </h2>
       </div>
    );
