@@ -1,3 +1,4 @@
+import { ApiError } from '@/entities/error';
 import { client } from '@/lib/client';
 
 const accounts = client.allegro.accounts;
@@ -8,7 +9,7 @@ export async function fetchAllegroAccounts() {
 
    if (!response.ok) {
       const { error } = await response.json();
-      throw error;
+      throw new ApiError(error);
    }
 
    const { data } = await response.json();
@@ -21,7 +22,7 @@ export async function connectAllegroAccount(name: string) {
 
    if (!response.ok) {
       const { error } = await response.json();
-      throw error;
+      throw new ApiError(error);
    }
 
    const { data } = await response.json();
@@ -34,7 +35,7 @@ export async function reauthorizeAllegroAccount(name: string) {
 
    if (!response.ok) {
       const { error } = await response.json();
-      throw error;
+      throw new ApiError(error);
    }
 
    const { data } = await response.json();
@@ -49,7 +50,7 @@ export async function checkAllegroAuthorization(name: string) {
 
    if (!response.ok) {
       const { error } = await response.json();
-      throw error;
+      throw new ApiError(error);
    }
 
    const { data } = await response.json();
@@ -62,7 +63,7 @@ export async function disconnectAllegroAccount(name: string) {
 
    if (!response.ok) {
       const { error } = await response.json();
-      throw error;
+      throw new ApiError(error);
    }
 
    const { data } = await response.json();

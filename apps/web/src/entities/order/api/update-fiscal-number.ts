@@ -1,3 +1,4 @@
+import { ApiError } from '@/entities/error';
 import { client } from '@/lib/client';
 import type { InferRequestType } from 'hono/client';
 
@@ -12,7 +13,7 @@ export async function updateFiscalNumber(
 
    if (!response.ok) {
       const error = await response.json();
-      throw error.error;
+      throw new ApiError(error.error);
    }
 
    const result = await response.json();

@@ -1,3 +1,4 @@
+import { ApiError } from '@/entities/error';
 import { client } from '@/lib/client';
 
 export async function fetchOffers() {
@@ -5,7 +6,7 @@ export async function fetchOffers() {
 
    if (!response.ok) {
       const result = await response.json();
-      throw result.error;
+      throw new ApiError(result.error);
    }
 
    const result = await response.json();

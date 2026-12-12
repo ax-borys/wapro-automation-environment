@@ -25,7 +25,6 @@ export default defineConfig({
       'quality/no-unknown-returns': 'off', // 2
       'quality/no-unsafe-dictionary-type': 'off', // 12
       'typescript/no-unsafe-type-assertion': 'off', // 51
-      'typescript/only-throw-error': 'off', // 16
    },
    overrides: [
       // Code that doesn't type-check (missing getPendingOrders export, tx.execute);
@@ -48,13 +47,6 @@ export default defineConfig({
          rules: {
             'react-hooks/rules-of-hooks': 'off',
             'react-hooks/exhaustive-deps': 'off',
-         },
-      },
-      // The preset re-enables these in file overrides; keep the baseline off there too.
-      {
-         files: ['**/*'],
-         rules: {
-            'typescript/only-throw-error': 'off',
          },
       },
    ],

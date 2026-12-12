@@ -1,3 +1,4 @@
+import { ApiError } from '@/entities/error';
 import { client } from '@/lib/client';
 import type { InferRequestType } from 'hono/client';
 
@@ -13,7 +14,7 @@ export async function cancelOrders(ordersDataInput: CancelOrdersInput) {
    if (!response.ok) {
       const { error } = await response.json();
 
-      throw error;
+      throw new ApiError(error);
    }
 
    const { data } = await response.json();
