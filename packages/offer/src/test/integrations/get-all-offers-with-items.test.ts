@@ -24,5 +24,18 @@ describe('getAllOffersWithItems()', () => {
       );
 
       expect(quantities).toEqual({ cable: 2, charger: 5 });
+      expect(result).toEqual({
+         ...offer,
+         items: expect.arrayContaining([
+            { ...cable, quantity: 2 },
+            { ...charger, quantity: 5 },
+         ]),
+      });
+   });
+
+   it('gives an offer without linked products no items', async () => {
+      const offer = await seedOffer(generateTestOffer());
+
+      expect(await getAllOffersWithItems()).toEqual([{ ...offer, items: [] }]);
    });
 });
