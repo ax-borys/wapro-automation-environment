@@ -12,6 +12,8 @@ import {
    productSchema,
 } from '@wae/types';
 import { ordersTable, positionsTable } from '@wae/db';
+import { buildSrcExternalIdQueryCondition } from '@wae/kernel';
+import { filterNewOrdersBySrcExternalId } from '../utils/filter-orders';
 import { businessRuleViolation } from '@wae/error';
 
 export const addOrderInputSchema = v.object({
@@ -141,16 +143,20 @@ export async function addOrders(
       preparedAt: i.preparedAt ?? new Date(),
    }));
 
-   const existingOrders = await tx.select().from(ordersTable);
-   const existingOrdersExternalIds = new Map(
-      existingOrders.map((i) => [i.externalId, i.src]),
+   // Only the input's orders, matched by source and external id.
+   const existingOrders = await tx.query.ordersTable.findMany({
+      columns: { src: true, externalId: true },
+      where: buildSrcExternalIdQueryCondition(ordersInput),
+   });
+
+   const nonExistingOrdersInput = filterNewOrdersBySrcExternalId(
+      ordersInput,
+      existingOrders,
    );
 
-   const nonExistingOrdersInput = ordersInput.filter(
-      (order) =>
-         !existingOrdersExternalIds.has(order.externalId) &&
-         existingOrdersExternalIds.get(order.externalId) !== order.src,
-   );
+   if (!nonExistingOrdersInput.length) {
+      return [];
+   }
 
    const orders = await tx
       .insert(ordersTable)
@@ -162,7 +168,9 @@ export async function addOrders(
    console.log('Validation completed.');
 
    const externalOffersIds = new Set(
-      input.flatMap((i) => i.positions.map((i) => i.offer.externalId)),
+      nonExistingOrdersInput.flatMap((i) =>
+         i.positions.map((i) => i.offer.externalId),
+      ),
    );
 
    const offers = await tx.query.offersTable.findMany({
@@ -186,7 +194,7 @@ export async function addOrders(
    }
 
    console.log('Building positions...');
-   const positionsInput: Array<PositionInput> = [...inputMap.values()].flatMap(
+   const positionsInput: Array<PositionInput> = nonExistingOrdersInput.flatMap(
       (order) =>
          order.positions.map((position): PositionInput => {
             const offer = v.parse(

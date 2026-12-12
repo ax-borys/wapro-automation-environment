@@ -4,10 +4,8 @@ import {
    addOrders,
 } from './add-orders';
 import * as v from 'valibot';
-import {
-   buildSrcExternalIdQueryCondition,
-   filterNewOrdersBySrcExternalId,
-} from '../utils/filter-orders';
+import { buildSrcExternalIdQueryCondition } from '@wae/kernel';
+import { filterNewOrdersBySrcExternalId } from '../utils/filter-orders';
 import type { Tx } from '@wae/types';
 import { invoiceSchema, receiptSchema } from '@wae/types';
 
