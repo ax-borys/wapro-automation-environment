@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { NotebookIcon, ReceiptIcon, SmileyIcon } from '@phosphor-icons/react';
 import type { OrderModel } from '@/entities/order';
 import { useFetchPendingOrders, useOrdersStore } from '@/entities/order';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Order } from './order';
 import { sortOrders } from '../utils/sort-orders';
 import { CachedScrollWrapper } from '@/components/ui/cached-scroll-wrapper';
@@ -52,10 +52,14 @@ export function OrdersList() {
    const currentFilters = useOrdersListStore((s) => s.filters);
    const filter = useOrdersFilter();
 
-   const filtredOrders = filter(sortedOrdersList);
+   // Same array while orders, their order and the filters are unchanged, so the
+   // table keeps its state between renders.
+   const filtredOrders = useMemo(
+      () => filter([...sortedOrderIds].map((id) => orders[id])),
+      [filter, sortedOrderIds, orders],
+   );
    const filtredOrdersIds = filtredOrders.map((order) => order.id);
-
-   const ordersList = useMemo(() => filtredOrders, [orders, currentFilters]);
+   const ordersList = filtredOrders;
 
    const { table, globalFilter, setGlobalFilter } = useDataTable(
       ordersList,
@@ -79,10 +83,8 @@ export function OrdersList() {
    const [fetched, setFetched] = useState(!isEmpty);
    const isFetching = !fetched;
 
-   useEffect(() => {
-      // Update only user refreshes page manually.
-      if (!isFetching) return;
-
+   // Reads the latest fetch and store functions without refetching when they change.
+   const loadPendingOrders = useEffectEvent(() => {
       const promise = fetchPendingOrders();
 
       promise.then((pendingOrders) => {
@@ -95,6 +97,13 @@ export function OrdersList() {
          );
          setFetched(true);
       });
+   });
+
+   useEffect(() => {
+      // Update only user refreshes page manually.
+      if (!isFetching) return;
+
+      loadPendingOrders();
    }, [isFetching]);
 
    const generateBulkFiscalNumber = (

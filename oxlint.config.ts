@@ -21,9 +21,6 @@ export default defineConfig({
       'quality/no-reflect-get': 'off', // 3
       'quality/no-unknown-returns': 'off', // 2
       'quality/no-unsafe-dictionary-type': 'off', // 12
-      'react-hooks/exhaustive-deps': 'off', // 7
-      'react-hooks/rules-of-hooks': 'off', // 2
-      'react/purity': 'off', // 2
       'typescript/array-type': 'off', // 189
       'typescript/no-explicit-any': 'off', // 17
       'typescript/no-floating-promises': 'off', // 4
@@ -42,6 +39,15 @@ export default defineConfig({
       'unicorn/numeric-separators-style': 'off', // 15
    },
    overrides: [
+      // React's hook rules only apply to the web app; elsewhere `use*` names
+      // (e.g. the useTestDb test helper) are plain functions.
+      {
+         files: ['packages/**', 'apps/api/**', 'apps/wae-cli/**'],
+         rules: {
+            'react-hooks/rules-of-hooks': 'off',
+            'react-hooks/exhaustive-deps': 'off',
+         },
+      },
       // The preset re-enables these in file overrides; keep the baseline off there too.
       {
          files: ['**/*'],

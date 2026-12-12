@@ -11,7 +11,13 @@ import {
    ToolbarSelectMenu,
    ToolbarSelectMenuCheckboxItem,
 } from '@/components/ui/toolbar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+   useCallback,
+   useEffect,
+   useEffectEvent,
+   useMemo,
+   useState,
+} from 'react';
 import type { DateRange } from 'react-day-picker';
 import { endOfDay, formatISO, startOfDay } from 'date-fns';
 import { useDataTable } from '@/hooks/use-data-table';
@@ -19,10 +25,10 @@ import { useFetchFulfilledOrders, useOrdersStore } from '@/entities/order';
 import { Order } from './order';
 
 export function OrdersDataTable({ initialData }: { initialData: OrderData[] }) {
-   const [date, setDate] = useState<DateRange | undefined>({
+   const [date, setDate] = useState<DateRange | undefined>(() => ({
       from: new Date(),
       to: new Date(),
-   });
+   }));
 
    const fromTime = date?.from ? startOfDay(date.from).getTime() : 0;
    const toTime = date?.to ? endOfDay(date.to).getTime() : Infinity;
@@ -54,17 +60,22 @@ export function OrdersDataTable({ initialData }: { initialData: OrderData[] }) {
 
    const fetchFulfilledOrders = useFetchFulfilledOrders(orders);
 
-   useEffect(() => {
+   // Reads the latest fetch and store functions without refetching when they change.
+   const loadOrders = useEffectEvent((range: DateRange | undefined) => {
       const result = fetchFulfilledOrders({
          dateRange: {
-            from: date?.from ? formatISO(startOfDay(date?.from)) : null,
-            to: date?.to ? formatISO(endOfDay(date?.to)) : null,
+            from: range?.from ? formatISO(startOfDay(range.from)) : null,
+            to: range?.to ? formatISO(endOfDay(range.to)) : null,
          },
       });
 
       result.then((orders) => {
          addOrders(orders);
       });
+   });
+
+   useEffect(() => {
+      loadOrders(date);
    }, [date]);
 
    const { globalFilter, table, setGlobalFilter } = useDataTable(
