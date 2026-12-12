@@ -2,7 +2,6 @@ import { EditOffer } from '@/components/features/edit-offer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
-import { EditProductDialog } from '@/components/ui/edit-dialog';
 import { OfferModel, ProductModel } from '@/entities/offer';
 import {
    BusIcon,

@@ -1,27 +1,31 @@
 'use client';
 import { Button } from '@/components/ui/button';
 import {
-   EditOfferDialog,
-   EditOfferDialogClose,
-   EditOfferDialogContent,
+   AppDialog,
+   AppDialogCancel,
+   AppDialogContent,
+   AppDialogFooter,
+   AppDialogHeader,
+   AppDialogSubmit,
+   AppDialogTitle,
+   AppDialogTrigger,
+} from '@/components/ui/app-dialog';
+import {
    EditOfferDialogEmptyProducts,
-   EditOfferDialogFooter,
-   EditOfferDialogHeader,
    EditOfferDialogObject,
    EditOfferDialogProduct,
    EditOfferDialogProducts,
    EditOfferDialogSelect,
-   EditOfferDialogTitle,
-   EditOfferDialogTrigger,
 } from '@/components/ui/edit-offer-dialog';
-import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import { Kbd } from '@/components/ui/kbd';
+import { useError } from '@/entities/error';
 import { Separator } from '@/components/ui/separator';
 import { OfferModel, ProductModel, useOffersStore } from '@/entities/offer';
 import { causeUpdateAndUlinkItems } from '@/entities/offer/cause-update-and-unlink-items';
 import { fetchAllProducts } from '@/entities/product/fetch-all-products';
 import { PlusIcon } from '@phosphor-icons/react';
 import { produce } from 'immer';
-import { EditIcon, XIcon } from 'lucide-react';
+import { EditIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 type ProductData = Pick<
@@ -47,8 +51,7 @@ export function EditOffer({
    const [productsList, setProductsList] = useState<ProductData[]>([]);
    const [draft, setDraft] = useState<OfferData>({ ...offer });
 
-   const [isOpen, setIsOpen] = useState<boolean>(false);
-   const [isSaving, setIsSaving] = useState<boolean>(false);
+   const { raiseError } = useError();
 
    const addDraftItem = (item: ProductData) => {
       setDraft(
@@ -91,29 +94,23 @@ export function EditOffer({
 
    const cancel = () => {
       restore();
-      setIsOpen(false);
       setAddingItem(false);
    };
 
    const save = async () => {
-      if (addingItem) return;
-      try {
-         setIsSaving(true);
-         await causeUpdateAndUlinkItems({
-            offerId: offer.id,
-            items: Object.values(draft.items).map((i) => ({
-               productId: i.id,
-               quantity: i.quantity,
-            })),
-         });
-         replace(draft);
-         setIsOpen(false);
-      } catch (error) {
-         throw error;
-      } finally {
-         setIsSaving(false);
-      }
+      // F10 while picking a product must not save a half-done list.
+      if (addingItem) return false;
+
+      await causeUpdateAndUlinkItems({
+         offerId: offer.id,
+         items: Object.values(draft.items).map((i) => ({
+            productId: i.id,
+            quantity: i.quantity,
+         })),
+      });
+      replace(draft);
    };
+
    useEffect(() => {
       const getProducts = async () => {
          const products = await fetchAllProducts();
@@ -123,29 +120,29 @@ export function EditOffer({
    }, []);
 
    return (
-      <EditOfferDialog open={isOpen}>
-         <EditOfferDialogTrigger asChild onClick={() => setIsOpen(true)}>
-            {trigger}
-         </EditOfferDialogTrigger>
-         <EditOfferDialogContent
-            onClose={cancel}
+      <AppDialog onSubmit={save} onCancel={cancel} onSubmitError={raiseError}>
+         <AppDialogTrigger asChild>{trigger}</AppDialogTrigger>
+         <AppDialogContent
             onOpenAutoFocus={(e) => {
                e.preventDefault();
                (e.currentTarget as HTMLElement).focus();
             }}
-            onKeyDown={(e) =>
-               e.key === 'Insert'
-                  ? setAddingItem(true)
-                  : e.key === 'F10' && !addingItem
-                    ? (e.preventDefault() ?? save())
-                    : e.key === 'Escape' && cancel()
-            }
+            onEscapeKeyDown={(e) => {
+               // Esc while picking a product closes only the picker.
+               if (addingItem) {
+                  e.preventDefault();
+                  setAddingItem(false);
+               }
+            }}
+            onKeyDown={(e) => {
+               if (e.key === 'Insert') setAddingItem(true);
+            }}
          >
-            <EditOfferDialogHeader>
-               <EditOfferDialogTitle>
+            <AppDialogHeader>
+               <AppDialogTitle>
                   <EditIcon /> Edit offer
-               </EditOfferDialogTitle>
-            </EditOfferDialogHeader>
+               </AppDialogTitle>
+            </AppDialogHeader>
             <EditOfferDialogObject
                delivery={draft.externalId === 'delivery'}
                imgSrc={draft.imgSrc}
@@ -207,21 +204,11 @@ export function EditOffer({
                <PlusIcon /> Add product
                <Kbd>Ins</Kbd>
             </Button>
-            <EditOfferDialogFooter>
-               <EditOfferDialogClose asChild>
-                  <Button variant={'outline'} onClick={cancel} tabIndex={-1}>
-                     Cancel
-                     <Kbd>Esc</Kbd>
-                  </Button>
-               </EditOfferDialogClose>
-               <EditOfferDialogClose asChild onClick={save}>
-                  <Button tabIndex={-1}>
-                     Save
-                     <Kbd>F10</Kbd>
-                  </Button>
-               </EditOfferDialogClose>
-            </EditOfferDialogFooter>
-         </EditOfferDialogContent>
-      </EditOfferDialog>
+            <AppDialogFooter>
+               <AppDialogCancel />
+               <AppDialogSubmit disabled={addingItem} />
+            </AppDialogFooter>
+         </AppDialogContent>
+      </AppDialog>
    );
 }
