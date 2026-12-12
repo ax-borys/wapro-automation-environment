@@ -1,5 +1,3 @@
-// Shared test helpers. Imports no workspace package except @wae/db; anything
-// specific to one package (e.g. Allegro fixtures) lives in that package.
 export { useTestDb } from './db/use-test-db';
 export {
    offerInput,

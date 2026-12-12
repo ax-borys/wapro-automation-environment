@@ -6,7 +6,6 @@ export const jsonResponse = (body: unknown, status = 200) =>
       headers: { 'Content-Type': 'application/json' },
    });
 
-/** The bearer token a request was sent with. */
 export const bearer = (request: Request) =>
    request.headers.get('Authorization')?.replace(/^Bearer /, '');
 

@@ -1,5 +1,3 @@
-// Allegro fixtures for tests: tokens, users, raw API answers and a fake Allegro API.
-// Exported as @wae/allegro/testing; never imported by the package's own code.
 import jwt from 'jsonwebtoken';
 import { bearer, jsonResponse, mockFetch } from '@wae/test';
 import { AllegroError } from '../error';

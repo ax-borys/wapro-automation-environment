@@ -11,7 +11,6 @@ import {
 type OfferInsert = typeof offersTable.$inferInsert;
 type OrderInsert = typeof ordersTable.$inferInsert;
 
-/** The rows an order must point to. */
 export type OrderRefs = Pick<
    OrderInsert,
    'customerId' | 'recepientId' | 'deliveryId'
@@ -45,7 +44,6 @@ export async function seedOrderRefs(): Promise<OrderRefs> {
    };
 }
 
-/** An order as stored, with test defaults. */
 export async function seedOrder(
    refs: OrderRefs,
    overrides: Partial<OrderInsert> = {},
@@ -77,7 +75,6 @@ export const offerInput = (overrides: Partial<OfferInsert> = {}) => ({
    ...overrides,
 });
 
-/** An offer as stored, with test defaults. */
 export async function seedOffer(overrides: Partial<OfferInsert> = {}) {
    const [offer] = await db
       .insert(offersTable)
