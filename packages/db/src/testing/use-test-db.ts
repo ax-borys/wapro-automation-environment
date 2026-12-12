@@ -57,8 +57,8 @@ export function useTestDb() {
                maxRetries: 10,
                retryDelay: 200,
             });
-         } catch (e) {
-            console.warn(`Could not remove ${dir}:`, e);
+         } catch (error) {
+            console.warn(`Could not remove ${dir}:`, error);
          }
       }
    });

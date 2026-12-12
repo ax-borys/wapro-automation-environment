@@ -27,7 +27,6 @@ export default defineConfig({
       'typescript/array-type': 'off', // 189
       'typescript/no-unsafe-type-assertion': 'off', // 51
       'typescript/only-throw-error': 'off', // 16
-      'unicorn/catch-error-name': 'off', // 6
       'unicorn/consistent-function-scoping': 'off', // 6
    },
    overrides: [

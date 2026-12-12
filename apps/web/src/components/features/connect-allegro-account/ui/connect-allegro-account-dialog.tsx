@@ -133,20 +133,20 @@ function NameStep({
    onConnect: (name: string) => Promise<void>;
 }) {
    const [value, setValue] = useState('');
-   const [error, setError] = useState<string | null>(null);
+   const [nameError, setNameError] = useState<string | null>(null);
    const { submit } = useAppDialog();
 
    // Returns false: the dialog stays open and moves on to the next step.
    const connect = async () => {
       if (!value.trim()) {
-         setError('Enter a name.');
+         setNameError('Enter a name.');
          return false;
       }
 
       try {
          await onConnect(value);
-      } catch (e) {
-         const parsed = v.safeParse(errorModelSchema, e);
+      } catch (error) {
+         const parsed = v.safeParse(errorModelSchema, error);
 
          // Problems with the name belong next to the field; anything else
          // (Allegro unreachable, server error) goes to the app's error dialog.
@@ -155,10 +155,10 @@ function NameStep({
             (parsed.output.code !== 'VALIDATION' &&
                parsed.output.code !== 'CONFLICT')
          ) {
-            throw e;
+            throw error;
          }
 
-         setError(errorMessage(e, 'This name cannot be used.'));
+         setNameError(errorMessage(error, 'This name cannot be used.'));
       }
 
       return false;
@@ -181,7 +181,7 @@ function NameStep({
                void submit(connect);
             }}
          >
-            <Field data-invalid={!!error}>
+            <Field data-invalid={!!nameError}>
                <FieldLabel htmlFor="allegro-account-name">
                   Account name
                </FieldLabel>
@@ -192,14 +192,14 @@ function NameStep({
                   autoFocus
                   maxLength={40}
                   value={value}
-                  aria-invalid={!!error}
+                  aria-invalid={!!nameError}
                   onChange={(e) => {
                      setValue(e.target.value);
-                     setError(null);
+                     setNameError(null);
                   }}
                />
-               {error ? (
-                  <FieldError>{error}</FieldError>
+               {nameError ? (
+                  <FieldError>{nameError}</FieldError>
                ) : (
                   <FieldDescription>
                      Only used inside Automata. Letters, digits, spaces, dots,

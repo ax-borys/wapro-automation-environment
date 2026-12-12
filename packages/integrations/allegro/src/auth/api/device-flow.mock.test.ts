@@ -23,8 +23,8 @@ describe('mock device flow', () => {
          requestAuthTokens({ ...credentials, deviceCode: code.device_code });
 
       for (let i = 0; i < 2; i++) {
-         const error = await check().catch((e: unknown) => e);
-         expect(isAuthorizationPending(error)).toBe(true);
+         const rejection = await check().catch((error: unknown) => error);
+         expect(isAuthorizationPending(rejection)).toBe(true);
       }
 
       const tokens = await check();
@@ -33,9 +33,9 @@ describe('mock device flow', () => {
       );
       expect(decodeAllegroToken(tokens.refresh_token)).not.toBeNull();
 
-      expect(isDeviceCodeRejected(await check().catch((e: unknown) => e))).toBe(
-         true,
-      );
+      expect(
+         isDeviceCodeRejected(await check().catch((error: unknown) => error)),
+      ).toBe(true);
    });
 
    it('refreshes tokens', async () => {

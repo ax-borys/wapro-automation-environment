@@ -13,8 +13,8 @@ export function useCancelOrders() {
          return;
       }
 
-      const cancelledOrders = await cancelOrders(ids).catch((e: unknown) =>
-         raiseError(e),
+      const cancelledOrders = await cancelOrders(ids).catch((error: unknown) =>
+         raiseError(error),
       );
 
       if (!cancelledOrders) {

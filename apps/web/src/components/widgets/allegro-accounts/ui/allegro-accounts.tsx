@@ -43,8 +43,8 @@ export function AllegroAccounts() {
       try {
          await controller.reauthorize(name);
          openConnect(name);
-      } catch (e) {
-         raiseError(e);
+      } catch (error) {
+         raiseError(error);
       }
    };
 
