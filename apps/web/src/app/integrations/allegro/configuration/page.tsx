@@ -1,3 +1,5 @@
+import { AllegroAccounts } from '@/components/widgets/allegro-accounts';
+
 export default function ConfigurationPage() {
-   return <h1>Hello!</h1>;
+   return <AllegroAccounts />;
 }
