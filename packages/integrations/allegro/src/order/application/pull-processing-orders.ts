@@ -1,5 +1,5 @@
 import { obtainAccessToken } from '../../auth';
-import { SerializedSyncCursor, SyncCursor } from '../../core';
+import { SyncCursor } from '../../core';
 import { errorOccured } from '../../error';
 import { getOffersById } from '../../offer';
 import { store, User } from '../../store/store';
@@ -60,13 +60,12 @@ async function pullUserProcessingOrdersSince(
       (rawOrder) => rawOrder.fulfillment.status !== 'CANCELLED',
    );
 
-   const involvedOffers = await getOffersById([
-      ...new Set(
-         filteredRawOrders.flatMap((rawOrder) =>
-            rawOrder.lineItems.map((i) => i.offer.id),
-         ),
+   const involvedOffers = await getOffersById(
+      userName,
+      filteredRawOrders.flatMap((rawOrder) =>
+         rawOrder.lineItems.map((i) => i.offer.id),
       ),
-   ]);
+   );
 
    const orders = filteredRawOrders.map((i) => mapOrder(i, involvedOffers));
    const processingOrders = orders.filter(
@@ -102,22 +101,23 @@ async function pullUserProcessingOrdersSince(
    };
 }
 
+/**
+ * Pulls orders that moved to PROCESSING for each given account, all accounts at once.
+ * Rejects if any account fails, so no cursor gets saved for a partial result.
+ */
 export async function pullProcessingOrdersSince(
    usersInfo: {
       name: User['name'];
       cursor: SyncCursor;
    }[],
 ): Promise<Record<User['name'], PullOrdersResult>> {
-   const result: Record<User['name'], PullOrdersResult> = {};
+   const results = await Promise.all(
+      usersInfo.map((userInfo) =>
+         pullUserProcessingOrdersSince(userInfo.name, userInfo.cursor),
+      ),
+   );
 
-   for (const userInfo of usersInfo) {
-      const { orders, cursor } = await pullUserProcessingOrdersSince(
-         userInfo.name,
-         userInfo.cursor,
-      );
-
-      result[userInfo.name] = { orders, cursor };
-   }
-
-   return result;
+   return Object.fromEntries(
+      usersInfo.map((userInfo, i) => [userInfo.name, results[i]]),
+   );
 }

@@ -237,14 +237,12 @@ describe('pullProcessingOrdersSince: one user', () => {
 
    it('refreshes an expired access token before pulling', async () => {
       const newAccess = freshToken('alice');
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               accessToken: expiredToken('alice'),
-               refreshToken: freshToken('alice'),
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: expiredToken('alice'),
+            refreshToken: freshToken('alice'),
+         }),
+      );
       const api = fakeAllegro({
          alice: {
             token: newAccess,
@@ -342,7 +340,7 @@ describe('pullProcessingOrdersSince: several users', () => {
       expect(orderTokens).toEqual([tokens.bob]);
    });
 
-   it("gets offer data for one user's orders with the other users' tokens too", async () => {
+   it('looks up offers only in the account that owns the orders', async () => {
       const tokens = seed('alice', 'bob');
       const { requests } = fakeAllegro({
          alice: {
@@ -360,13 +358,33 @@ describe('pullProcessingOrdersSince: several users', () => {
 
       await pullProcessingOrdersSince([
          { name: 'alice', cursor: { lastSyncUpdatedAt: SINCE } },
+         { name: 'bob', cursor: { lastSyncUpdatedAt: SINCE } },
       ]);
 
-      const offerTokens = requests
-         .filter(({ request }) => request.url.includes('/sale/offers'))
-         .map(({ request }) => bearer(request))
-         .sort();
-      expect(offerTokens).toEqual([tokens.alice, tokens.bob].sort());
+      const offerRequests = requests.filter(({ request }) =>
+         request.url.includes('/sale/offers'),
+      );
+      expect(offerRequests.map(({ request }) => bearer(request))).toEqual([
+         tokens.alice,
+      ]);
+      expect(
+         new URL(offerRequests[0].request.url).searchParams.getAll('offer.id'),
+      ).toEqual(['offer-a']);
+   });
+
+   it('does not look up offers when there are no orders', async () => {
+      const tokens = seed('alice');
+      const { requests } = fakeAllegro({
+         alice: { token: tokens.alice, offers: ['offer-a'], orders: [] },
+      });
+
+      await pullProcessingOrdersSince([
+         { name: 'alice', cursor: { lastSyncUpdatedAt: SINCE } },
+      ]);
+
+      expect(
+         requests.filter(({ request }) => request.url.includes('/sale/offers')),
+      ).toEqual([]);
    });
 
    it('returns an empty result without calling Allegro when no users are given', async () => {

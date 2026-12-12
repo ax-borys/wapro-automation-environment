@@ -1,4 +1,4 @@
-import { obtainAccessToken } from '../../auth/services/obtain-auth-tokens.mock';
+import { obtainAccessToken } from '../../auth';
 import { SyncCursor } from '../../core';
 import { getOffersById } from '../../offer';
 import { store, User } from '../../store/store';
@@ -29,13 +29,12 @@ async function pullReadyForProcessingOrdersSince(
       (rawOrder) => rawOrder.fulfillment.status !== 'CANCELLED',
    );
 
-   const involvedOffers = await getOffersById([
-      ...new Set(
-         filteredRawOrders.flatMap((rawOrder) =>
-            rawOrder.lineItems.map((i) => i.offer.id),
-         ),
+   const involvedOffers = await getOffersById(
+      userName,
+      filteredRawOrders.flatMap((rawOrder) =>
+         rawOrder.lineItems.map((i) => i.offer.id),
       ),
-   ]);
+   );
 
    const orders = filteredRawOrders
       .map((i) => mapOrder(i, involvedOffers))

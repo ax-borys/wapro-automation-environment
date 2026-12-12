@@ -1,33 +1,34 @@
-import { fetchOffers, QueryParams } from '../api';
+import { fetchOffers } from '../api';
 import { mapOffer } from '../mappers/map-offer';
 import { obtainAccessToken } from '../../auth';
-import { store } from '../../store/store';
+import { User } from '../../store/store';
 import { Offer } from '../types';
 
-export async function getOffersById(offerIds: string[]): Promise<Offer[]> {
-   const { getUserNamesList } = store.getState();
+// Keeps the query string short; Allegro allows up to 1000 offers per page.
+const OFFER_IDS_PER_REQUEST = 100;
 
-   const queryParams: QueryParams = {
-      limit: '1000',
-      'offer.id': offerIds,
-   };
+/**
+ * Fetches the given offers from one seller account. Offers in an account's orders
+ * always belong to that account, so other accounts never need to be asked.
+ */
+export async function getOffersById(
+   userName: User['name'],
+   offerIds: string[],
+): Promise<Offer[]> {
+   const uniqueIds = [...new Set(offerIds)];
 
+   if (!uniqueIds.length) return [];
+
+   const accessToken = await obtainAccessToken(userName);
    const offers: Offer[] = [];
 
-   const retrieveUserOffers = async (
-      userName: string,
-      query: QueryParams,
-   ): Promise<Offer[]> => {
-      let accessToken = await obtainAccessToken(userName);
+   for (let i = 0; i < uniqueIds.length; i += OFFER_IDS_PER_REQUEST) {
+      const response = await fetchOffers(accessToken, {
+         limit: '1000',
+         'offer.id': uniqueIds.slice(i, i + OFFER_IDS_PER_REQUEST),
+      });
 
-      const response = await fetchOffers(accessToken, query);
-      return response.offers.map(mapOffer);
-   };
-
-   for (const userName of getUserNamesList()) {
-      const userOffers = await retrieveUserOffers(userName, queryParams);
-
-      userOffers.forEach((offer) => offers.push(offer));
+      offers.push(...response.offers.map(mapOffer));
    }
 
    return offers;

@@ -38,14 +38,12 @@ describe('obtainAccessToken: single user', () => {
 
    it('returns a fresh stored access token without calling Allegro', async () => {
       const access = freshToken('alice');
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               accessToken: access,
-               refreshToken: freshToken('alice'),
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: access,
+            refreshToken: freshToken('alice'),
+         }),
+      );
       const { fetchMock } = mockFetch(() => tokenResponse('a', 'r'));
 
       await expect(obtainAccessToken('alice')).resolves.toBe(access);
@@ -64,14 +62,12 @@ describe('obtainAccessToken: single user', () => {
       const oldRefresh = freshToken('alice');
       const newAccess = freshToken('alice');
       const newRefresh = freshToken('alice');
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               accessToken: accessToken(),
-               refreshToken: oldRefresh,
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: accessToken(),
+            refreshToken: oldRefresh,
+         }),
+      );
       const { requests } = mockFetch(() =>
          tokenResponse(newAccess, newRefresh),
       );
@@ -93,14 +89,12 @@ describe('obtainAccessToken: single user', () => {
 
    it('uses the newly stored token on the next call instead of refreshing again', async () => {
       const newAccess = freshToken('alice');
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               accessToken: expiredToken('alice'),
-               refreshToken: freshToken('alice'),
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: expiredToken('alice'),
+            refreshToken: freshToken('alice'),
+         }),
+      );
       const { fetchMock } = mockFetch(() =>
          tokenResponse(newAccess, freshToken('alice')),
       );
@@ -140,13 +134,11 @@ describe('obtainAccessToken: single user', () => {
 
    it('uses the device code for a brand-new user with no tokens', async () => {
       const newAccess = freshToken('alice');
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               deviceCode: { value: 'device-a', used: false },
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            deviceCode: { value: 'device-a', used: false },
+         }),
+      );
       mockFetch(() => tokenResponse(newAccess, freshToken('alice')));
 
       await expect(obtainAccessToken('alice')).resolves.toBe(newAccess);
@@ -155,14 +147,12 @@ describe('obtainAccessToken: single user', () => {
 
    it('prefers a valid refresh token over an unused device code', async () => {
       const refresh = freshToken('alice');
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               refreshToken: refresh,
-               deviceCode: { value: 'device-a', used: false },
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            refreshToken: refresh,
+            deviceCode: { value: 'device-a', used: false },
+         }),
+      );
       const { requests } = mockFetch(() =>
          tokenResponse(freshToken('alice'), freshToken('alice')),
       );
@@ -199,14 +189,12 @@ describe('obtainAccessToken: single user', () => {
    it('keeps the stored tokens when the refresh request fails', async () => {
       const oldAccess = expiredToken('alice');
       const oldRefresh = freshToken('alice');
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               accessToken: oldAccess,
-               refreshToken: oldRefresh,
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: oldAccess,
+            refreshToken: oldRefresh,
+         }),
+      );
       mockFetch(() => jsonResponse({ error: 'invalid_grant' }, 400));
 
       await expect(obtainAccessToken('alice')).rejects.toBeInstanceOf(
@@ -221,13 +209,11 @@ describe('obtainAccessToken: single user', () => {
    // The seller has not confirmed the code on allegro.pl/skojarz-aplikacje yet. The code is
    // still valid, so it must stay unused and the next call must be able to try again.
    it('leaves the device code unused while authorization is pending, so it can be retried', async () => {
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               deviceCode: { value: 'device-a', used: false },
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            deviceCode: { value: 'device-a', used: false },
+         }),
+      );
       const newAccess = freshToken('alice');
       let confirmed = false;
       mockFetch(() =>
@@ -269,14 +255,12 @@ describe('obtainAccessToken: multiple users', () => {
          accessToken: freshToken('bob'),
          refreshToken: freshToken('bob'),
       });
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               accessToken: expiredToken('alice'),
-               refreshToken: aliceRefresh,
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: expiredToken('alice'),
+            refreshToken: aliceRefresh,
+         }),
+      );
       store.getState().setUser(bob);
       const newAliceAccess = freshToken('alice');
       const { requests } = mockFetch(() =>
@@ -300,22 +284,18 @@ describe('obtainAccessToken: multiple users', () => {
          alice: freshToken('alice'),
          bob: freshToken('bob'),
       };
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               accessToken: expiredToken('alice'),
-               refreshToken: refreshes.alice,
-            }),
-         );
-      store
-         .getState()
-         .setUser(
-            makeUser('bob', {
-               accessToken: expiredToken('bob'),
-               refreshToken: refreshes.bob,
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: expiredToken('alice'),
+            refreshToken: refreshes.alice,
+         }),
+      );
+      store.getState().setUser(
+         makeUser('bob', {
+            accessToken: expiredToken('bob'),
+            refreshToken: refreshes.bob,
+         }),
+      );
       mockFetch(async (request) => {
          const sent = formBody(await request.text()).refresh_token;
          const owner = Object.keys(refreshes).find(
@@ -336,13 +316,11 @@ describe('obtainAccessToken: multiple users', () => {
    });
 
    it("marks only the authenticated user's device code as used", async () => {
-      store
-         .getState()
-         .setUser(
-            makeUser('alice', {
-               deviceCode: { value: 'device-a', used: false },
-            }),
-         );
+      store.getState().setUser(
+         makeUser('alice', {
+            deviceCode: { value: 'device-a', used: false },
+         }),
+      );
       store
          .getState()
          .setUser(

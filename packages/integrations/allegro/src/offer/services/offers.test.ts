@@ -100,41 +100,87 @@ describe('getAllOffers', () => {
 });
 
 describe('getOffersById', () => {
-   it("asks every user's account for the ids, each with that user's own token", async () => {
+   it("asks only the given user's account, with that user's token", async () => {
       const tokens = seedUsers();
       const { requests } = mockFetch(
          offersByAccount(tokens, { alice: ['a1', 'a2'], bob: ['b1'] }),
       );
 
-      const offers = await getOffersById(['a1', 'b1']);
+      const offers = await getOffersById('alice', ['a1', 'a2']);
 
-      expect(offers.map((o) => o.externalId).sort()).toEqual(['a1', 'b1']);
-      expect(requests.map(({ request }) => bearer(request)).sort()).toEqual(
-         [tokens.alice, tokens.bob].sort(),
+      expect(offers.map((o) => o.externalId)).toEqual(['a1', 'a2']);
+      expect(requests).toHaveLength(1);
+
+      const url = new URL(requests[0].request.url);
+      expect(bearer(requests[0].request)).toBe(tokens.alice);
+      expect(url.origin + url.pathname).toBe(
+         'https://api.allegro.pl/sale/offers',
       );
-      for (const { request } of requests) {
-         const url = new URL(request.url);
-         expect(url.origin + url.pathname).toBe(
-            'https://api.allegro.pl/sale/offers',
-         );
-         expect(url.searchParams.getAll('offer.id')).toEqual(['a1', 'b1']);
-         expect(url.searchParams.get('limit')).toBe('1000');
-      }
+      expect(url.searchParams.getAll('offer.id')).toEqual(['a1', 'a2']);
+      expect(url.searchParams.get('limit')).toBe('1000');
+   });
+
+   it('sends each id once', async () => {
+      const tokens = seedUsers();
+      const { requests } = mockFetch(
+         offersByAccount(tokens, { alice: ['a1'], bob: [] }),
+      );
+
+      await getOffersById('alice', ['a1', 'a1', 'a1']);
+
+      expect(
+         new URL(requests[0].request.url).searchParams.getAll('offer.id'),
+      ).toEqual(['a1']);
+   });
+
+   it('splits many ids into requests of 100', async () => {
+      const tokens = seedUsers();
+      const ids = Array.from({ length: 250 }, (_, i) => `a${i}`);
+      const { requests } = mockFetch(
+         offersByAccount(tokens, { alice: ids, bob: [] }),
+      );
+
+      const offers = await getOffersById('alice', ids);
+
+      expect(offers).toHaveLength(250);
+      expect(
+         requests.map(
+            ({ request }) =>
+               new URL(request.url).searchParams.getAll('offer.id').length,
+         ),
+      ).toEqual([100, 100, 50]);
+   });
+
+   it('does not call Allegro when there are no ids', async () => {
+      seedUsers();
+      const { fetchMock } = mockFetch(() => offersPage([]));
+
+      await expect(getOffersById('alice', [])).resolves.toEqual([]);
+      expect(fetchMock).not.toHaveBeenCalled();
    });
 
    it('does not add the delivery offer', async () => {
       const tokens = seedUsers();
       mockFetch(offersByAccount(tokens, { alice: ['a1'], bob: [] }));
 
-      const offers = await getOffersById(['a1']);
+      const offers = await getOffersById('alice', ['a1']);
 
       expect(offers.map((o) => o.externalId)).toEqual(['a1']);
    });
 
-   it('returns nothing for ids no account owns', async () => {
+   it('returns nothing for ids the account does not own', async () => {
       const tokens = seedUsers();
       mockFetch(offersByAccount(tokens, { alice: ['a1'], bob: ['b1'] }));
 
-      await expect(getOffersById(['zzz'])).resolves.toEqual([]);
+      await expect(getOffersById('alice', ['b1'])).resolves.toEqual([]);
+   });
+
+   it('rejects with INVALID_REFERENCE for an unknown user', async () => {
+      seedUsers();
+      mockFetch(() => offersPage([]));
+
+      await expect(getOffersById('ghost', ['a1'])).rejects.toSatisfy(
+         (error: AllegroError) => error.code === 'INVALID_REFERENCE',
+      );
    });
 });
