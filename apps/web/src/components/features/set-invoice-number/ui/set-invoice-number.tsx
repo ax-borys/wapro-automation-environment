@@ -13,7 +13,8 @@ import {
 import { Field, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { OrderModel, useInvoiceNumber, useOrdersStore } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
+import { useInvoiceNumber, useOrdersStore } from '@/entities/order';
 import { InvoiceIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 

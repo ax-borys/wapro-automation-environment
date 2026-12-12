@@ -1,4 +1,5 @@
-import { array, InferOutput, number, object, picklist, string } from 'valibot';
+import type { InferOutput } from 'valibot';
+import { array, number, object, picklist, string } from 'valibot';
 
 export const generateReceiptInputSchema = object({
    id: number(),

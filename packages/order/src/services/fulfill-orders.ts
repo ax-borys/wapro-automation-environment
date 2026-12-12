@@ -1,7 +1,8 @@
 import * as v from 'valibot';
 import { ordersTable } from '@wae/db';
 import { inArray } from 'drizzle-orm';
-import { orderSchema, Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
+import { orderSchema } from '@wae/types';
 import { invalidReference } from '@wae/error';
 
 export const fulfillOrderInputSchema = v.object({

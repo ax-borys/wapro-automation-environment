@@ -1,5 +1,7 @@
-import { store, User } from '../../store/store';
-import { AllegroError, badDeviceCode, invalidReference } from '../../error';
+import type { User } from '../../store/store';
+import { store } from '../../store/store';
+import type { AllegroError } from '../../error';
+import { badDeviceCode, invalidReference } from '../../error';
 import { requestAuthTokens } from '../api/request-auth-tokens';
 import { isTokenFresh } from '../utils/jwt';
 import {

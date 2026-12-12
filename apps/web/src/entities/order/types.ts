@@ -1,4 +1,4 @@
-import {
+import type {
    Address,
    Customer,
    Delivery,
@@ -8,9 +8,9 @@ import {
    Receipt,
    Recipient,
 } from '@wae/types';
-import { OfferModel } from '../offer';
-import { client } from '@/lib/client';
-import { InferResponseType } from 'hono/client';
+import type { OfferModel } from '../offer';
+import type { client } from '@/lib/client';
+import type { InferResponseType } from 'hono/client';
 
 export type Status = 'RECORD' | 'RECORDING' | 'RECORDED';
 

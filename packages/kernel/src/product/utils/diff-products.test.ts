@@ -1,4 +1,4 @@
-import { Product } from '@wae/types';
+import type { Product } from '@wae/types';
 import { diffProducts } from './diff-products';
 
 describe('diff-products.ts: diffProducts()', () => {

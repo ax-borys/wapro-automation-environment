@@ -1,5 +1,6 @@
 import { AppError } from '@wae/error';
-import { store, User } from '../../store/store';
+import type { User } from '../../store/store';
+import { store } from '../../store/store';
 import { mapAccount } from '../map-account';
 import type { AllegroAccount } from '../types';
 

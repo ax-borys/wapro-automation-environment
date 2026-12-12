@@ -1,4 +1,4 @@
-import { OrderModel } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
 
 const isRecorded = (order: OrderModel): boolean =>
    Boolean(order.invoice.original || order.receipt.original);

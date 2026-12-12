@@ -1,6 +1,7 @@
 import { deliveriesTable } from '@wae/db';
 import { compareDelivery, createObtainEntities } from '@wae/kernel';
-import { deliveryInputSchema, deliverySchema, Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
+import { deliveryInputSchema, deliverySchema } from '@wae/types';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 

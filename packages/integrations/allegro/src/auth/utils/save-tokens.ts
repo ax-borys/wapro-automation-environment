@@ -1,4 +1,5 @@
-import { store, User } from '../../store/store';
+import type { User } from '../../store/store';
+import { store } from '../../store/store';
 import type { AllegroApiRefreshTokenResponse } from '../api/request-auth-tokens';
 import { decodeAllegroToken } from './jwt';
 

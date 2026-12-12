@@ -1,10 +1,12 @@
 import { obtainAccessToken } from '../../auth';
-import { SyncCursor } from '../../core';
+import type { SyncCursor } from '../../core';
 import { errorOccured } from '../../error';
 import { getOffersById } from '../../offer';
-import { store, User } from '../../store/store';
+import type { User } from '../../store/store';
+import { store } from '../../store/store';
 import { fetchOrders } from '../api';
-import { mapOrder, type Order } from '../mappers/map-order';
+import { mapOrder } from '../mappers/map-order';
+import type { Order } from '../mappers/map-order';
 
 type PullOrdersResult = { orders: Order[]; cursor: SyncCursor };
 

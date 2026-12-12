@@ -1,15 +1,15 @@
 import { features } from '@/components/ui/data-table';
 import type { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
-import {
+import type {
    ColumnDef,
    ColumnVisibilityState,
    PaginationState,
    RowData,
    SortingState,
-   useTable,
 } from '@tanstack/react-table';
+import { useTable } from '@tanstack/react-table';
 import { useState, useSyncExternalStore } from 'react';
-import { DateRange } from 'react-day-picker';
+import type { DateRange } from 'react-day-picker';
 
 export function useDataTable<TData extends RowData>(
    data: TData[],

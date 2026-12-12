@@ -1,5 +1,6 @@
 import { itemsTable, productsTable } from '@wae/db';
-import { Item, Product, productSchema, Tx } from '@wae/types';
+import type { Item, Product, Tx } from '@wae/types';
+import { productSchema } from '@wae/types';
 import { inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 

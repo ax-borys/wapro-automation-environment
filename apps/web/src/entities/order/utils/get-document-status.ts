@@ -1,4 +1,4 @@
-import { OrderModel, Status } from '../types';
+import type { OrderModel, Status } from '../types';
 
 export function getReceiptStatus(order: OrderModel): Status {
    const receipt = order.receipt;

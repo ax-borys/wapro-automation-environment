@@ -1,6 +1,7 @@
 import { originalImgSrcTos128b } from '@wae/allegro';
 import { db, offersTable } from '@wae/db';
-import { getAllOffers, Offer } from '@wae/offer';
+import type { Offer } from '@wae/offer';
+import { getAllOffers } from '@wae/offer';
 import { eq } from 'drizzle-orm';
 
 export async function convertImgSrcToS128b() {

@@ -1,7 +1,7 @@
 import { useError } from '@/entities/error';
 import { cancelOrders } from '../api/cancel-orders';
 import { useOrdersStore } from '../orders.store';
-import { OrderModel } from '../types';
+import type { OrderModel } from '../types';
 import { normalizeDateFields } from '@wae/kernel';
 
 export function useCancelOrders() {

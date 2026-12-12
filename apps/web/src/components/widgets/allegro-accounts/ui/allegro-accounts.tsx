@@ -18,10 +18,8 @@ import {
 } from '@/components/ui/empty';
 import { ItemGroup } from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-   type AllegroAccountsController,
-   useAllegroAccounts,
-} from '@/entities/allegro-account';
+import { useAllegroAccounts } from '@/entities/allegro-account';
+import type { AllegroAccountsController } from '@/entities/allegro-account';
 import { useError } from '@/entities/error';
 import { ConnectAllegroAccountDialog } from '@/components/features/connect-allegro-account';
 import { DisconnectAllegroAccountDialog } from '@/components/features/disconnect-allegro-account';

@@ -31,11 +31,11 @@ import {
    FieldLabel,
 } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
-import {
-   type AllegroAccount,
-   type AllegroAccountsController,
-   type AllegroAuthorization,
-   PROBLEM_MESSAGE,
+import { PROBLEM_MESSAGE } from '@/entities/allegro-account';
+import type {
+   AllegroAccount,
+   AllegroAccountsController,
+   AllegroAuthorization,
 } from '@/entities/allegro-account';
 import { errorMessage, errorModelSchema, useError } from '@/entities/error';
 import { useNow } from '@/hooks/use-now';

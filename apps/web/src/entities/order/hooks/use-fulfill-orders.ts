@@ -3,12 +3,10 @@ import { errorModelSchema, useError } from '@/entities/error';
 
 import * as v from 'valibot';
 
-import {
-   fulfillOrders as fulfillOrdersApi,
-   FulfillOrdersInput,
-} from '../api/fulfill-orders';
+import type { FulfillOrdersInput } from '../api/fulfill-orders';
+import { fulfillOrders as fulfillOrdersApi } from '../api/fulfill-orders';
 import { isFulfillable } from '../utils/is-fulfillable';
-import { OrderModel } from '../types';
+import type { OrderModel } from '../types';
 
 export function useFulfillOrders(orderIds: OrderModel['id'][]) {
    const { raiseError } = useError();

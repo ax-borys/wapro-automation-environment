@@ -1,5 +1,6 @@
 import { addressesTable } from '@wae/db';
-import { addressInputSchema, addressSchema, Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
+import { addressInputSchema, addressSchema } from '@wae/types';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { compareAddresses } from '../utils/compare-addresses';

@@ -1,5 +1,5 @@
 import { db, productsTable } from '@wae/db';
-import { Product } from '../schemas';
+import type { Product } from '../schemas';
 
 export async function getAllProducts(): Promise<Product[]> {
    const products = await db.select().from(productsTable);

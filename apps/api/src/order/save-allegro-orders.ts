@@ -1,11 +1,11 @@
 import * as allegro from '@wae/allegro';
 import * as v from 'valibot';
+import type { Tx } from '@wae/types';
 import {
    addressSchema,
    customerSchema,
    deliverySchema,
    recipientSchema,
-   Tx,
 } from '@wae/types';
 import {
    obtainDeliveries,

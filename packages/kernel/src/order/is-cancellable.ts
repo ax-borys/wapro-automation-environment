@@ -1,4 +1,4 @@
-import { Order } from '@wae/types';
+import type { Order } from '@wae/types';
 
 export type OrderInfo = Pick<Order, 'status'>;
 

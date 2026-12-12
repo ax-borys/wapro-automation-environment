@@ -1,4 +1,5 @@
-import { FullOrder, fullOrderShema, orderSchema, Tx } from '@wae/types';
+import type { FullOrder, Tx } from '@wae/types';
+import { fullOrderShema, orderSchema } from '@wae/types';
 import * as v from 'valibot';
 
 export const fetchOrdersFilterSchema = v.object({

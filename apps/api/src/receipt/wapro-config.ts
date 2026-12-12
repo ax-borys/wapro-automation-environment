@@ -1,5 +1,5 @@
 import { runtimeError } from '@wae/core';
-import { WaproConfig } from '@wae/types';
+import type { WaproConfig } from '@wae/types';
 
 if (!process.env.WAPRO_COMPANY_ID) {
    throw runtimeError('WAPRO_COMPANY_ID is not provided.');

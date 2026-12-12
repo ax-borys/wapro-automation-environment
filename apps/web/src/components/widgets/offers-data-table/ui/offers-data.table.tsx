@@ -1,6 +1,7 @@
 'use client';
 import { DataTable } from '@/components/ui/data-table';
-import { columns, OfferData } from './columns';
+import type { OfferData } from './columns';
+import { columns } from './columns';
 import { useMemo, useState } from 'react';
 import { useOffersStore } from '@/entities/offer';
 import {

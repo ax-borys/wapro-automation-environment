@@ -1,4 +1,4 @@
-import { OrderModel } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 

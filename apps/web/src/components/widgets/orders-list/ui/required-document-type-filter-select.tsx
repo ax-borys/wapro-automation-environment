@@ -6,7 +6,8 @@ import {
    SelectTrigger,
    SelectValue,
 } from '@/components/ui/select';
-import { OrdersListFilters, useOrdersListStore } from '../model/store';
+import type { OrdersListFilters } from '../model/store';
+import { useOrdersListStore } from '../model/store';
 
 export function RequiredDocumentTypeFilterSelect({ ...props }) {
    const items = [

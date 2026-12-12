@@ -11,10 +11,10 @@ import {
    recipientWithCompanyNameSchema,
    recipientWithFullNameSchema,
 } from '@wae/types';
-import { RawOrder } from '../types';
+import type { RawOrder } from '../types';
 import * as v from 'valibot';
 import currency from 'currency.js';
-import { Offer } from '../../offer';
+import type { Offer } from '../../offer';
 
 const customerSchema = v.union([
    v.object({

@@ -26,10 +26,8 @@ import {
    DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
-import {
-   type AllegroAccount,
-   PROBLEM_MESSAGE,
-} from '@/entities/allegro-account';
+import { PROBLEM_MESSAGE } from '@/entities/allegro-account';
+import type { AllegroAccount } from '@/entities/allegro-account';
 import { useNow } from '@/hooks/use-now';
 import { timeLeft } from '@/lib/time-left';
 import { cn } from '@/lib/utils';

@@ -1,5 +1,6 @@
 import { addressesTable } from '@wae/db';
-import { addressInputSchema, addressSchema, Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
+import { addressInputSchema, addressSchema } from '@wae/types';
 import * as v from 'valibot';
 
 const addAddressesInputSchema = v.omit(addressInputSchema, ['id']);

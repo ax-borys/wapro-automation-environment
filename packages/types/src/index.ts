@@ -1,4 +1,4 @@
-import { db } from '@wae/db';
+import type { db } from '@wae/db';
 
 export * from './domain/offer';
 export * from './domain/order';

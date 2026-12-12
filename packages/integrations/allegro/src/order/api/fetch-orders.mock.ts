@@ -1,7 +1,7 @@
-import * as v from 'valibot';
-import { rawOrderSchema } from '../schema';
+import type * as v from 'valibot';
+import type { rawOrderSchema } from '../schema';
 import { MOCK_OFFERS } from '../../offer/api/'; // adjust path to your mock offers file
-import { FetchOrdersOptions } from './fetch-orders';
+import type { FetchOrdersOptions } from './fetch-orders';
 
 type RawOrder = v.InferOutput<typeof rawOrderSchema>;
 

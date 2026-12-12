@@ -1,4 +1,5 @@
-import { Order, orderSchema, Tx } from '@wae/types';
+import type { Order, Tx } from '@wae/types';
+import { orderSchema } from '@wae/types';
 import * as v from 'valibot';
 import { ordersTable } from '@wae/db';
 import { eq } from 'drizzle-orm';

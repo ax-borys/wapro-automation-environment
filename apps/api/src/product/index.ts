@@ -1,14 +1,11 @@
 import { getAllProducts } from '@wae/offer';
-import { ApiResponse } from '@wae/types';
+import type { ApiResponse } from '@wae/types';
 import { Hono } from 'hono';
 
 import * as wapro from '@wae/wapro';
 import * as v from 'valibot';
-import {
-   syncProducts,
-   SyncProductsInput,
-   syncProductsInputSchema,
-} from '@wae/product';
+import type { SyncProductsInput } from '@wae/product';
+import { syncProducts, syncProductsInputSchema } from '@wae/product';
 import { db } from '@wae/db';
 
 export const product = new Hono().get('/', async (c) => {

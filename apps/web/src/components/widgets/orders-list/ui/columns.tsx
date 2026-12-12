@@ -1,5 +1,6 @@
-import { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
-import { formatFullname, OrderModel } from '@/entities/order';
+import type { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
+import type { OrderModel } from '@/entities/order';
+import { formatFullname } from '@/entities/order';
 import { createColumnHelper } from '@tanstack/react-table';
 
 const columnHelper = createColumnHelper<DataTableFeatures, OrderModel>();

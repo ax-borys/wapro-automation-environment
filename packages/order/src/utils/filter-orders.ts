@@ -1,7 +1,7 @@
 import { addOrderInputSchema } from '../services/add-orders';
 import * as v from 'valibot';
 import { and, eq, or } from 'drizzle-orm';
-import { Order } from '@wae/types';
+import type { Order } from '@wae/types';
 
 export const filterOrdersInputSchema = v.array(
    v.pick(addOrderInputSchema, ['src', 'externalId']),

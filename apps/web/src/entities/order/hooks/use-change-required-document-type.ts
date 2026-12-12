@@ -2,7 +2,7 @@ import { changeRequiredDocumentType as changeRequiredDocumentTypeApi } from '../
 import { errorModelSchema, useError } from '@/entities/error';
 
 import * as v from 'valibot';
-import { OrderModel } from '../types';
+import type { OrderModel } from '../types';
 import { useOrdersStore } from '../orders.store';
 
 export function useChangeRequiredDocumentType(orderId: OrderModel['id']) {

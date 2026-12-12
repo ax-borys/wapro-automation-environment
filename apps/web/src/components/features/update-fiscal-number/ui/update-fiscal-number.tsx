@@ -12,7 +12,8 @@ import {
 import { Field, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { OriginalReceipt, useUpdateFiscalNumber } from '@/entities/order';
+import type { OriginalReceipt } from '@/entities/order';
+import { useUpdateFiscalNumber } from '@/entities/order';
 import { useError } from '@/entities/error';
 import { EditIcon } from 'lucide-react';
 import { useState } from 'react';

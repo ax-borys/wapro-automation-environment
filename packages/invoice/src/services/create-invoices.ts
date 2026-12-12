@@ -1,6 +1,7 @@
 import { invoicesTable, ordersTable } from '@wae/db';
 import { invalidReference } from '@wae/error';
-import { invoiceInputSchema, invoiceSchema, Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
+import { invoiceInputSchema, invoiceSchema } from '@wae/types';
 import { inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 

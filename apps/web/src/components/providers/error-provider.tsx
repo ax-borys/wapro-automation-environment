@@ -10,12 +10,8 @@ import {
    AppDialogHeader,
    AppDialogTitle,
 } from '../ui/app-dialog';
-import {
-   ErrorModel,
-   ErrorState,
-   errorContext,
-   setErrorContext,
-} from '@/entities/error';
+import type { ErrorModel, ErrorState } from '@/entities/error';
+import { errorContext, setErrorContext } from '@/entities/error';
 import { useRetained } from '@/hooks/use-retained';
 
 function ErrorDialog({

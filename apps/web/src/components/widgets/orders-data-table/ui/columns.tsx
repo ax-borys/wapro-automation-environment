@@ -2,7 +2,7 @@
 import { UpdateFiscalNumber } from '@/components/features/update-fiscal-number';
 import { InvoiceNumberBadge, ReceiptNumberBadge } from '@/components/ui/badges';
 import { Button } from '@/components/ui/button';
-import { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
+import type { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
 import {
    DropdownMenu,
    DropdownMenuContent,
@@ -16,7 +16,8 @@ import {
    BadgePaid,
    BadgePickup,
 } from '@/components/ui/receipt-card';
-import { formatFullname, OrderModel } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
+import { formatFullname } from '@/entities/order';
 import {
    ArrowSquareOutIcon,
    CaretDownIcon,
@@ -25,11 +26,12 @@ import {
    PenIcon,
 } from '@phosphor-icons/react';
 import { createColumnHelper } from '@tanstack/react-table';
-import { Order } from '@wae/types';
+import type { Order } from '@wae/types';
 import currency from 'currency.js';
 import { EllipsisVerticalIcon } from 'lucide-react';
 import Link from 'next/link';
-import { type ComponentProps, useState } from 'react';
+import { useState } from 'react';
+import type { ComponentProps } from 'react';
 
 export type OrderData = OrderModel;
 

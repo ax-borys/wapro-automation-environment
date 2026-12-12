@@ -1,5 +1,5 @@
 import { client } from '@/lib/client';
-import { UpdateAndUnlinkItemsInput } from '@wae/offer';
+import type { UpdateAndUnlinkItemsInput } from '@wae/offer';
 
 export async function causeUpdateAndUlinkItems(
    input: UpdateAndUnlinkItemsInput,

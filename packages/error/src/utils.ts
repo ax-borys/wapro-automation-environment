@@ -1,6 +1,6 @@
-import { ContentfulStatusCode } from 'hono/utils/http-status';
-import { ErrorCode } from './error-code';
-import { BaseError } from './base-error';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { ErrorCode } from './error-code';
+import type { BaseError } from './base-error';
 
 /** HTTP status the API answers with for each error code. */
 export const ERROR_CODE_STATUS = {

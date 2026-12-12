@@ -5,11 +5,8 @@ import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { NotebookIcon, ReceiptIcon, SmileyIcon } from '@phosphor-icons/react';
-import {
-   OrderModel,
-   useFetchPendingOrders,
-   useOrdersStore,
-} from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
+import { useFetchPendingOrders, useOrdersStore } from '@/entities/order';
 import { useEffect, useMemo, useState } from 'react';
 import { Order } from './order';
 import { sortOrders } from '../utils/sort-orders';

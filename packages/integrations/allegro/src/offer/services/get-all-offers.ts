@@ -1,7 +1,8 @@
-import { fetchOffers, QueryParams } from '../api/fetch-offers';
+import type { QueryParams } from '../api/fetch-offers';
+import { fetchOffers } from '../api/fetch-offers';
 import { obtainAccessToken } from '../../auth';
 import { mapOffer } from '../mappers/map-offer';
-import { Offer } from '../types';
+import type { Offer } from '../types';
 import { store } from '../../store/store';
 
 function customDeliveryOffer(): Offer {

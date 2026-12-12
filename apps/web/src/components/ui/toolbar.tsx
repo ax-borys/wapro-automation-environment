@@ -1,11 +1,12 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import React, { ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import React from 'react';
 import { InputGroup, InputGroupAddon, InputGroupInput } from './input-group';
 import { CalendarIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { format } from 'date-fns';
-import { type DateRange } from 'react-day-picker';
+import type { DateRange } from 'react-day-picker';
 import { Field } from './field';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { Button } from './button';

@@ -1,5 +1,5 @@
 import { errorOccured } from '../error';
-import { AppStore } from '../store/store';
+import type { AppStore } from '../store/store';
 
 export function assertStore(store: AppStore | null): asserts store is AppStore {
    if (!store) {

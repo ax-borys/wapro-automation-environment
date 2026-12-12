@@ -1,5 +1,5 @@
 import { db, offersTable } from '@wae/db';
-import { OfferInput } from '@wae/types';
+import type { OfferInput } from '@wae/types';
 
 export function generateTestOffer(): OfferInput {
    return {

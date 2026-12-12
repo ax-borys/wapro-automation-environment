@@ -1,6 +1,8 @@
-import { parseSyncCursor, serializeSyncCursor, SyncCursor } from '../core';
+import type { SyncCursor } from '../core';
+import { parseSyncCursor, serializeSyncCursor } from '../core';
 import { invalidReference } from '../error';
-import { store, SyncCursors, User } from '../store/store';
+import type { SyncCursors, User } from '../store/store';
+import { store } from '../store/store';
 
 export function saveCursor(
    userName: User['name'],

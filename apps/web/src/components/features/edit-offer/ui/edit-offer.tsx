@@ -20,7 +20,8 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 import { useError } from '@/entities/error';
 import { Separator } from '@/components/ui/separator';
-import { OfferModel, ProductModel, useOffersStore } from '@/entities/offer';
+import type { OfferModel, ProductModel } from '@/entities/offer';
+import { useOffersStore } from '@/entities/offer';
 import { causeUpdateAndUlinkItems } from '@/entities/offer/cause-update-and-unlink-items';
 import { fetchAllProducts } from '@/entities/product/fetch-all-products';
 import { PlusIcon } from '@phosphor-icons/react';

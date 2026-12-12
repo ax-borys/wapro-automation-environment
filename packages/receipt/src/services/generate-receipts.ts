@@ -1,5 +1,9 @@
-import { WaproConfig, Mapping, RecordReceiptWaproPosition } from '@wae/types';
-import { type RecordReceiptInput } from '@wae/wapro';
+import type {
+   WaproConfig,
+   Mapping,
+   RecordReceiptWaproPosition,
+} from '@wae/types';
+import type { RecordReceiptInput } from '@wae/wapro';
 
 import currency from 'currency.js';
 
@@ -8,7 +12,7 @@ import {
    unsupportedPaymentMethod,
    wrongCalculation,
 } from './../errors';
-import { GenerateReceiptInput } from '../schema';
+import type { GenerateReceiptInput } from '../schema';
 
 const MS_PER_DAY = 86_400_000;
 const CYCLE_DAYS = 14;

@@ -31,9 +31,9 @@ import {
 import { cn } from '@/lib/utils';
 import currency from 'currency.js';
 import React from 'react';
-import { Address } from '@wae/types';
-import { OfferModel, ProductModel } from '@/entities/offer';
-import { PositionModel } from '@/entities/order';
+import type { Address } from '@wae/types';
+import type { OfferModel, ProductModel } from '@/entities/offer';
+import type { PositionModel } from '@/entities/order';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import Link from 'next/link';
 import { Button } from './button';

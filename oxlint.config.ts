@@ -12,7 +12,6 @@ export default defineConfig({
       '@nkzw/no-instanceof': 'off', // 2
       '@nkzw/require-use-effect-arguments': 'off', // 2
       curly: 'off', // 106
-      'import/consistent-type-specifier-style': 'off', // 34
       'import/no-namespace': 'off', // 111
       'no-console': 'off', // 38
       'no-promise-executor-return': 'off', // 3
@@ -29,12 +28,10 @@ export default defineConfig({
       'react/purity': 'off', // 2
       'typescript/array-type': 'off', // 189
       'typescript/await-thenable': 'off', // 1
-      'typescript/consistent-type-imports': 'off', // 185
       'typescript/no-array-delete': 'off', // 1
       'typescript/no-duplicate-type-constituents': 'off', // 1
       'typescript/no-explicit-any': 'off', // 17
       'typescript/no-floating-promises': 'off', // 4
-      'typescript/no-import-type-side-effects': 'off', // 4
       'typescript/no-misused-promises': 'off', // 18
       'typescript/no-non-null-assertion': 'off', // 7
       'typescript/no-unnecessary-type-assertion': 'off', // 13

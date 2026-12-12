@@ -1,9 +1,11 @@
-import {
-   compareItems,
-   RankingInfo,
-   rankings,
-   rankItem,
-} from '@tanstack/match-sorter-utils';
+import type { RankingInfo } from '@tanstack/match-sorter-utils';
+import { compareItems, rankings, rankItem } from '@tanstack/match-sorter-utils';
+import type {
+   FilterFn,
+   TableFeatures,
+   RowData,
+   SortFn,
+} from '@tanstack/react-table';
 import {
    tableFeatures,
    columnFilteringFeature,
@@ -17,13 +19,9 @@ import {
    filterFn_includesString,
    sortFn_alphanumeric,
    sortFn_text,
-   FilterFn,
    metaHelper,
    globalFilteringFeature,
    columnSizingFeature,
-   TableFeatures,
-   RowData,
-   SortFn,
    sortFn_datetime,
    rowExpandingFeature,
    createExpandedRowModel,

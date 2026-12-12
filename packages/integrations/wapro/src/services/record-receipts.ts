@@ -1,4 +1,4 @@
-import { db } from '../db';
+import type { db } from '../db';
 import { toWaproDate } from '../utils/to-wapro-date';
 import * as v from 'valibot';
 import { errorOccured } from '../errors';

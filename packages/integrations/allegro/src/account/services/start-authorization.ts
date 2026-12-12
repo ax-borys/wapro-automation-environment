@@ -1,5 +1,6 @@
 import { AppError } from '@wae/error';
-import { store, DeviceCode, User } from '../../store/store';
+import type { DeviceCode, User } from '../../store/store';
+import { store } from '../../store/store';
 import { requestDeviceCode } from '../../auth/api';
 import type { AccountName } from '../account-name';
 import { accountNotFound, getAccount } from './get-accounts';

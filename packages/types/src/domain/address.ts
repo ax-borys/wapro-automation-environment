@@ -1,6 +1,6 @@
 import { addressesTable } from '@wae/db';
 import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
-import * as v from 'valibot';
+import type * as v from 'valibot';
 
 export const addressSchema = createSelectSchema(addressesTable);
 export const addressInputSchema = createInsertSchema(addressesTable);

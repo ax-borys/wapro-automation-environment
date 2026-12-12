@@ -8,7 +8,8 @@ import {
    DropdownMenuItem,
    DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { OrderModel, useCancelOrders, useOrdersStore } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
+import { useCancelOrders, useOrdersStore } from '@/entities/order';
 import { ProhibitIcon } from '@phosphor-icons/react/dist/ssr';
 import { isCancellable } from '@wae/kernel';
 import { EllipsisVerticalIcon } from 'lucide-react';

@@ -1,6 +1,7 @@
-import { Tx } from '@wae/types';
-import { and, InferInsertModel, or, SQL } from 'drizzle-orm';
-import { SQLiteTable, TableConfig } from 'drizzle-orm/sqlite-core';
+import type { Tx } from '@wae/types';
+import type { InferInsertModel, SQL } from 'drizzle-orm';
+import { and, or } from 'drizzle-orm';
+import type { SQLiteTable, TableConfig } from 'drizzle-orm/sqlite-core';
 import * as v from 'valibot';
 
 type Table = SQLiteTable<TableConfig>;

@@ -1,6 +1,7 @@
 'use client';
 import { DataTable } from '@/components/ui/data-table';
-import { columns, OrderData } from './columns';
+import type { OrderData } from './columns';
+import { columns } from './columns';
 import {
    Toolbar,
    ToolbarDatePickerWithRange,
@@ -11,7 +12,7 @@ import {
    ToolbarSelectMenuCheckboxItem,
 } from '@/components/ui/toolbar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DateRange } from 'react-day-picker';
+import type { DateRange } from 'react-day-picker';
 import { endOfDay, formatISO, startOfDay } from 'date-fns';
 import { useDataTable } from '@/hooks/use-data-table';
 import { useFetchFulfilledOrders, useOrdersStore } from '@/entities/order';

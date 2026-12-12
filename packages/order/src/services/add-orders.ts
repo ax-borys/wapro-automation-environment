@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import type { PositionInput, Tx } from '@wae/types';
 import {
    itemSchema,
    offerInputSchema,
@@ -6,11 +7,9 @@ import {
    orderInputSchema,
    orderPositionInputSchema,
    orderSchema,
-   PositionInput,
    positionInputSchema,
    positionSchema,
    productSchema,
-   Tx,
 } from '@wae/types';
 import { ordersTable, positionsTable } from '@wae/db';
 import { businessRuleViolation } from '@wae/error';

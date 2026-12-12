@@ -1,12 +1,11 @@
 import { positionsTable, receiptsTable } from '@wae/db';
 import * as v from 'valibot';
+import type { Position, Tx } from '@wae/types';
 import {
-   Position,
    positionInputSchema,
    positionSchema,
    receiptInputSchema,
    receiptSchema,
-   Tx,
 } from '@wae/types';
 import { and, eq, or } from 'drizzle-orm';
 import { businessRuleViolation } from '@wae/error';

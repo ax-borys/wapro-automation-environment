@@ -1,5 +1,5 @@
 import { client } from '@/lib/client';
-import { InferRequestType } from 'hono/client';
+import type { InferRequestType } from 'hono/client';
 
 export type FulfillOrdersInput = InferRequestType<
    typeof client.order.fulfill.orders.$post

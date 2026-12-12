@@ -1,7 +1,9 @@
-import { Hook, vValidator } from '@hono/valibot-validator';
+import type { Hook } from '@hono/valibot-validator';
+import { vValidator } from '@hono/valibot-validator';
 import { ValidationError } from '@wae/error';
-import { Env, ValidationTargets } from 'hono';
-import { GenericSchema, GenericSchemaAsync, ValiError } from 'valibot';
+import type { Env, ValidationTargets } from 'hono';
+import type { GenericSchema, GenericSchemaAsync } from 'valibot';
+import { ValiError } from 'valibot';
 
 function valibotHook<
    T extends GenericSchema | GenericSchemaAsync,

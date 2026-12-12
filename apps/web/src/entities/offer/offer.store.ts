@@ -1,4 +1,4 @@
-import { Product } from '@wae/types';
+import type { Product } from '@wae/types';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 

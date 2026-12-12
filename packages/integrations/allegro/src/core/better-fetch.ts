@@ -1,5 +1,5 @@
 import assert from 'assert';
-import { GenericSchema, InferOutput } from 'valibot';
+import type { GenericSchema, InferOutput } from 'valibot';
 import * as v from 'valibot';
 import { statusToCode } from '@wae/error';
 import { AllegroError, contractMismatch } from '../error/';

@@ -1,8 +1,6 @@
-import { RecipientInput } from '@wae/types';
-import {
-   CompareEntityKeys,
-   createShallowCompareEntity,
-} from '../../factories/create-compare-entity';
+import type { RecipientInput } from '@wae/types';
+import type { CompareEntityKeys } from '../../factories/create-compare-entity';
+import { createShallowCompareEntity } from '../../factories/create-compare-entity';
 
 export const compareRecipient = createShallowCompareEntity([
    'addressId',

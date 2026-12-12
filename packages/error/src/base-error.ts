@@ -1,5 +1,5 @@
-import { StatusCode } from 'hono/utils/http-status';
-import { ErrorCode } from './error-code';
+import type { StatusCode } from 'hono/utils/http-status';
+import type { ErrorCode } from './error-code';
 import { codeToStatus } from './utils';
 
 /**

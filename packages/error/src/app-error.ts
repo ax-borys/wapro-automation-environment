@@ -1,5 +1,5 @@
 import { BaseError, formatCause } from './base-error';
-import { ErrorCode } from './error-code';
+import type { ErrorCode } from './error-code';
 
 export class AppError<
    TDetails extends Record<string, any> | undefined = undefined,

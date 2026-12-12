@@ -1,5 +1,5 @@
-import { RecordReceiptWapro as Receipt, Tx } from '@wae/types';
-import { IResult } from 'mssql';
+import type { RecordReceiptWapro as Receipt, Tx } from '@wae/types';
+import type { IResult } from 'mssql';
 
 function toWaproDate(date = new Date()) {
    const sqlEpoch = Date.UTC(1900, 0, 1);

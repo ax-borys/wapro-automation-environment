@@ -1,6 +1,6 @@
 import { fetchFulfilledOrders } from '../api/fetch-fulfill-orders';
 import { serverFullOrderToOrderModel } from '../mappers/server-full-order-to-order-model';
-import { OrderModel } from '../types';
+import type { OrderModel } from '../types';
 
 type FetchFulfilledOrdersParams = Parameters<typeof fetchFulfilledOrders>;
 

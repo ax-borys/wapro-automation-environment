@@ -1,4 +1,5 @@
-import { store, User } from '../../store/store';
+import type { User } from '../../store/store';
+import { store } from '../../store/store';
 import { accountNotFound } from './get-accounts';
 
 /**

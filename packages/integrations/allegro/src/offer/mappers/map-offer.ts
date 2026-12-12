@@ -1,7 +1,7 @@
-import * as v from 'valibot';
-import { rawOfferSchema } from '../offer';
+import type * as v from 'valibot';
+import type { rawOfferSchema } from '../offer';
 import { originalImgSrcTos128b } from '../../utils/originalImgSrcTos128b';
-import { Offer } from '../types';
+import type { Offer } from '../types';
 
 type RawOffer = v.InferOutput<typeof rawOfferSchema>;
 

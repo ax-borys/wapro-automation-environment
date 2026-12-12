@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
-import { OfferModel } from '../offer';
-import {
+import type { OfferModel } from '../offer';
+import type {
    OrderModel,
    OriginalInvoice,
    OriginalReceipt,

@@ -1,4 +1,4 @@
-import { Product, ProductInput } from '@wae/types';
+import type { Product, ProductInput } from '@wae/types';
 import { assignKey } from '../../utils/assign-key';
 
 export type DifferableProduct = Partial<ProductInput>;

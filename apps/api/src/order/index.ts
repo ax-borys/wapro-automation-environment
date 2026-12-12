@@ -1,17 +1,17 @@
 import { Hono } from 'hono';
 import * as allegro from '@wae/allegro';
 import * as v from 'valibot';
-import {
+import type {
    ApiResponse,
    FullOrder,
    invoiceSchema,
    receiptSchema,
 } from '@wae/types';
+import type { FetchOrdersFilterInput } from '@wae/order';
 import {
    changeRequiredDocumentType,
    changeRequiredDocumentTypeInputSchema,
    fetchOrders,
-   FetchOrdersFilterInput,
    fetchOrdersFilterSchema,
    fulfillOrders,
    getFulfilledOrdersByFilter,

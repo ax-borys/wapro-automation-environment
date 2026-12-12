@@ -28,7 +28,7 @@ import {
 import { cn } from '@/lib/utils';
 import currency from 'currency.js';
 import React from 'react';
-import { Address } from '@wae/types';
+import type { Address } from '@wae/types';
 
 export function BadgePaid({
    className,

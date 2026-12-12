@@ -1,5 +1,6 @@
-import { ErrorCode, UpstreamError } from '@wae/error';
-import { GenericSchema, InferIssue } from 'valibot';
+import type { ErrorCode } from '@wae/error';
+import { UpstreamError } from '@wae/error';
+import type { GenericSchema, InferIssue } from 'valibot';
 
 export type AllegroErrorDetails = {
    /** HTTP status Allegro answered with. */

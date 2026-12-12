@@ -2,7 +2,7 @@ import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
 import { itemsTable, offersTable } from '@wae/db';
 import * as v from 'valibot';
 import { and, eq } from 'drizzle-orm';
-import { Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
 import { invalidReference } from '@wae/error';
 
 const offerInputSchema = createInsertSchema(offersTable);

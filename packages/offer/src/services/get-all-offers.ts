@@ -1,5 +1,5 @@
 import { db, offersTable } from '@wae/db';
-import { Offer } from '../schemas';
+import type { Offer } from '../schemas';
 
 export async function getAllOffers(): Promise<Offer[]> {
    const result = await db.transaction(

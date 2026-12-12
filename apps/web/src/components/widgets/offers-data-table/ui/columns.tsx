@@ -1,8 +1,8 @@
 import { EditOffer } from '@/components/features/edit-offer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
-import { OfferModel, ProductModel } from '@/entities/offer';
+import type { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
+import type { OfferModel, ProductModel } from '@/entities/offer';
 import {
    PauseIcon,
    PulseIcon,

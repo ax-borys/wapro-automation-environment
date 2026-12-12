@@ -1,5 +1,5 @@
 import { AppError } from './app-error';
-import { BaseError } from './base-error';
+import type { BaseError } from './base-error';
 
 export const businessRuleViolation = (
    msg: string,

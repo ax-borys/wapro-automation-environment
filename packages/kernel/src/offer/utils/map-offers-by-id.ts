@@ -1,4 +1,4 @@
-import { Offer } from '@wae/types';
+import type { Offer } from '@wae/types';
 
 export function mapOffersById<T extends { id: Offer['id'] }>(
    offers: T[],

@@ -1,9 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import {
-   type AllegroAccountStatus,
-   STATUS_LABEL,
-} from '@/entities/allegro-account';
+import { STATUS_LABEL } from '@/entities/allegro-account';
+import type { AllegroAccountStatus } from '@/entities/allegro-account';
 
 const DOT: Record<AllegroAccountStatus, string> = {
    CONNECTED: 'bg-emerald-500',

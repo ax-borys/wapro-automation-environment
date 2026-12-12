@@ -1,5 +1,5 @@
 import { useOrdersStore } from '../orders.store';
-import { OrderModel, PositionModel } from '../types';
+import type { OrderModel, PositionModel } from '../types';
 
 export function useOrder(id: OrderModel['id']) {
    const order = useOrdersStore((s) => s.orders[id]);

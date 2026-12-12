@@ -8,8 +8,8 @@ import {
    DropdownMenuItem,
    DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
+import type { OrderModel } from '@/entities/order';
 import {
-   OrderModel,
    useCancelOrders,
    useChangeRequiredDocumentType,
    useOrdersStore,

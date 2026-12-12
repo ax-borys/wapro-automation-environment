@@ -1,4 +1,4 @@
-import { OfferModel } from '@/entities/offer';
+import type { OfferModel } from '@/entities/offer';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from '../item';

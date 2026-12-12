@@ -1,17 +1,19 @@
 import { Hono } from 'hono';
+import type {
+   CreateOfferOutput,
+   GetAllOffersWithItemsOutput,
+   Offer,
+   UpdateAndUnlinkItemsOutput,
+} from '@wae/offer';
 import {
    createOffer,
    createOfferInputSchema,
-   CreateOfferOutput,
    getAllOffers,
    getAllOffersWithItems,
-   GetAllOffersWithItemsOutput,
-   Offer,
    updateAndUnlinkItems,
-   UpdateAndUnlinkItemsOutput,
    updateAndUnlinkItemsSchema,
 } from '@wae/offer';
-import { ApiResponse } from '@wae/types';
+import type { ApiResponse } from '@wae/types';
 import { valibotJsonMiddleware } from '../helpers/valibot-middleware';
 
 import * as allegro from '@wae/allegro';

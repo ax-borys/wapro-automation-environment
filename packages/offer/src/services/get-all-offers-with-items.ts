@@ -1,7 +1,7 @@
-import { Offer } from '../schemas';
+import type { Offer } from '../schemas';
 import { db, itemsTable } from '@wae/db';
 import { and, inArray } from 'drizzle-orm';
-import { Product } from '@wae/types';
+import type { Product } from '@wae/types';
 
 export type GetAllOffersWithItemsOutput = (Offer & {
    items: (Product & { quantity: number })[];

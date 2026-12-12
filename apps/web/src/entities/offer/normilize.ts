@@ -1,4 +1,4 @@
-import { OfferModel, ProductModel } from './offer.store';
+import type { OfferModel, ProductModel } from './offer.store';
 
 export const normilizeOffers: (
    offersArr: OfferModel[],

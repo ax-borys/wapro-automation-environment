@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
-import { createPersistentStore, type StateStorage } from '@wae/allegro';
+import { createPersistentStore } from '@wae/allegro';
+import type { StateStorage } from '@wae/allegro';
 
 export const INITIAL_CURSOR = '2026-01-01T00:00:00.000Z';
 

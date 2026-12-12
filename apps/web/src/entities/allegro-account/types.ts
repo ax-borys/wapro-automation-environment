@@ -1,5 +1,5 @@
 import type { InferResponseType } from 'hono/client';
-import { client } from '@/lib/client';
+import type { client } from '@/lib/client';
 
 type AccountsResponse = InferResponseType<typeof client.allegro.accounts.$get>;
 

@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { StateStorage } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import { assertStore } from '../assertions';
-import { SerializedSyncCursor } from '../core';
+import type { SerializedSyncCursor } from '../core';
 
 type Token = string;
 

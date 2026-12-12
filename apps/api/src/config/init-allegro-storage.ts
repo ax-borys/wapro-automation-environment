@@ -1,8 +1,5 @@
-import {
-   createPersistentStore,
-   providePersistentStore,
-   type StateStorage,
-} from '@wae/allegro';
+import { createPersistentStore, providePersistentStore } from '@wae/allegro';
+import type { StateStorage } from '@wae/allegro';
 import { runtimeError } from '@wae/core';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 

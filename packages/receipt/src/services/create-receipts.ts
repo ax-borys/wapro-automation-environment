@@ -1,21 +1,14 @@
-import {
-   WaproConfig,
-   Mapping,
-   orderWithPositionsWithOfferSchema,
-   Tx,
-   receiptSchema,
-} from '@wae/types';
-import { dbWapro, recordReceipt, RecordReceiptOutput } from '@wae/wapro';
+import type { WaproConfig, Mapping, Tx } from '@wae/types';
+import { orderWithPositionsWithOfferSchema, receiptSchema } from '@wae/types';
+import type { RecordReceiptOutput } from '@wae/wapro';
+import { dbWapro, recordReceipt } from '@wae/wapro';
 import * as v from 'valibot';
 import { receiptsTable } from '@wae/db';
 import { createInsertSchema } from 'drizzle-orm/valibot';
-import { GenerateReceiptInput } from '../schema';
+import type { GenerateReceiptInput } from '../schema';
 import { generateReceipts } from './generate-receipts';
-import {
-   SaveReceiptInput,
-   saveReceiptInputSchema,
-   saveReceipts,
-} from './save-receipts';
+import type { SaveReceiptInput } from './save-receipts';
+import { saveReceiptInputSchema, saveReceipts } from './save-receipts';
 import currency from 'currency.js';
 import { waproErrorOccured } from '../errors';
 import { businessRuleViolation, invalidReference } from '@wae/error';

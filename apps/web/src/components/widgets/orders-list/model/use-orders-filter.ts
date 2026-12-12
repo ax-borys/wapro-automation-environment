@@ -1,4 +1,4 @@
-import { OrderModel } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
 import { useOrdersListStore } from './store';
 
 type Filter = (orders: OrderModel[]) => OrderModel[];

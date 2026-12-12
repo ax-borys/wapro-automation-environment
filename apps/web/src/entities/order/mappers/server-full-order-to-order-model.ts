@@ -1,5 +1,5 @@
 import { normilizeItems } from '@/entities/offer';
-import {
+import type {
    InvoiceModel,
    OrderModel,
    ReceiptModel,

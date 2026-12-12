@@ -1,8 +1,8 @@
 import { fetchOffers } from '../api';
 import { mapOffer } from '../mappers/map-offer';
 import { obtainAccessToken } from '../../auth';
-import { User } from '../../store/store';
-import { Offer } from '../types';
+import type { User } from '../../store/store';
+import type { Offer } from '../types';
 
 // Keeps the query string short; Allegro allows up to 1000 offers per page.
 const OFFER_IDS_PER_REQUEST = 100;

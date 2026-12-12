@@ -2,10 +2,10 @@ import { useContext } from 'react';
 import * as v from 'valibot';
 import {
    errorContext,
-   type ErrorModel,
    errorModelSchema,
    setErrorContext,
 } from '../error-context';
+import type { ErrorModel } from '../error-context';
 
 /** An API error as it is; anything else (a thrown Error, a network failure) as an app error. */
 function toErrorModel(error: unknown): ErrorModel {
