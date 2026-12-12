@@ -6,9 +6,7 @@ import type { RawOrder } from '../order/types';
 export const TEST_CONFIG = {
    clientId: 'client-id',
    clientSecret: 'client-secret',
-   deviceCode: 'unused',
    userAgent: 'wae-test/1.0',
-   sellerId: 'unused',
    initialCursorUpdatedAtIsoDate: '2026-01-01T00:00:00.000Z',
 };
 

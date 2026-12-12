@@ -18,9 +18,7 @@ export const allegroStore = createPersistentStore({
    config: {
       clientId: 'client-id',
       clientSecret: 'client-secret',
-      deviceCode: 'unused',
       userAgent: 'wae-test/1.0',
-      sellerId: 'unused',
       initialCursorUpdatedAtIsoDate: INITIAL_CURSOR,
    },
 });

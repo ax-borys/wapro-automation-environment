@@ -10,9 +10,7 @@ type Token = string;
 type Config = {
    clientId: string;
    clientSecret: string;
-   deviceCode: string;
    userAgent: string;
-   sellerId: string;
    initialCursorUpdatedAtIsoDate: string;
 };
 
