@@ -206,14 +206,12 @@ describe('obtainAccessToken: single user', () => {
       async (_, answer) => {
          const oldAccess = expiredToken('alice');
          const oldRefresh = freshToken('alice');
-         store
-            .getState()
-            .setUser(
-               makeUser('alice', {
-                  accessToken: oldAccess,
-                  refreshToken: oldRefresh,
-               }),
-            );
+         store.getState().setUser(
+            makeUser('alice', {
+               accessToken: oldAccess,
+               refreshToken: oldRefresh,
+            }),
+         );
          mockFetch(answer);
 
          const error = await catchError(obtainAccessToken('alice'));

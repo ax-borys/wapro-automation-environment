@@ -19,14 +19,32 @@ export type SyncCursors = {
    processingOrders: SerializedSyncCursor;
 };
 
+export type DeviceCode = {
+   value: string;
+   used: boolean;
+   /** What the seller types on allegro.pl. */
+   userCode?: string;
+   verificationUri?: string;
+   /** verificationUri with the user code already filled in. */
+   verificationUriComplete?: string;
+   /** ISO date after which Allegro no longer accepts the code. */
+   expiresAt?: string;
+   /** Seconds to wait between status checks. */
+   interval?: number;
+};
+
+/** Why an account can no longer get tokens, as learned from Allegro's answers. */
+export type AuthProblem =
+   'ACCESS_DENIED' | 'CODE_REJECTED' | 'CODE_EXPIRED' | 'TOKENS_REVOKED';
+
 export type User = {
    name: string;
    accessToken: string | null;
    refreshToken: string | null;
-   deviceCode: {
-      value: string;
-      used: boolean;
-   } | null;
+   deviceCode: DeviceCode | null;
+   /** Allegro login the tokens were issued for; kept after they expire. */
+   allegroLogin?: string | null;
+   authProblem?: AuthProblem | null;
    cursors: SyncCursors;
 };
 
@@ -35,6 +53,7 @@ type AppState = {
    clientSecret: Config['clientSecret'];
    _users: Record<User['name'], User>;
    userAgent: Config['userAgent'];
+   initialCursorUpdatedAtIsoDate: Config['initialCursorUpdatedAtIsoDate'];
    getUserByName: (userName: User['name']) => User | undefined;
    getUserNamesList: () => User['name'][];
    setUser: (user: User) => void;
@@ -43,6 +62,12 @@ type AppState = {
    setDeviceCode: (userName: User['name'], code: User['deviceCode']) => void;
    markDeviceCodeAsUsed: (userName: User['name']) => void;
    clearTokens: (userName: User['name']) => void;
+   setAllegroLogin: (userName: User['name'], login: string | null) => void;
+   setAuthProblem: (
+      userName: User['name'],
+      problem: AuthProblem | null,
+   ) => void;
+   removeUser: (userName: User['name']) => void;
    setCursor: (
       userName: User['name'],
       name: keyof SyncCursors,
@@ -66,6 +91,7 @@ export const createPersistentStore = ({
             clientSecret: config.clientSecret,
             _users: {},
             userAgent: config.userAgent,
+            initialCursorUpdatedAtIsoDate: config.initialCursorUpdatedAtIsoDate,
             getUserByName: (userName) => get()._users[userName],
             getUserNamesList: () =>
                Object.values(get()._users).map((user) => user.name),
@@ -113,6 +139,26 @@ export const createPersistentStore = ({
 
                   user.accessToken = null;
                   user.refreshToken = null;
+               }),
+            setAllegroLogin: (userName, login) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user) return;
+
+                  user.allegroLogin = login;
+               }),
+            setAuthProblem: (userName, problem) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user) return;
+
+                  user.authProblem = problem;
+               }),
+            removeUser: (userName) =>
+               set((draft) => {
+                  delete draft._users[userName];
                }),
             setCursor: (userName, name, cursor) =>
                set((draft) => {

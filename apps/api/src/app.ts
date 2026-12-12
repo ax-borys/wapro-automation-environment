@@ -10,6 +10,7 @@ import { offer } from './offer';
 import { receipt } from './receipt';
 import { product } from './product';
 import { order } from './order';
+import { allegroRoutes } from './allegro';
 import { codeToStatus, type HandledStatusCodes } from '@wae/error';
 import { formatError, FormattedError } from './helpers/format-error';
 import { offersTable, db } from '@wae/db';
@@ -63,6 +64,7 @@ export const app = new Hono()
    .route('/receipt', receipt)
    .route('/product', product)
    .route('/order', order)
+   .route('/allegro', allegroRoutes)
    .onError((error, c) => {
       const formattedError = formatError(error);
 

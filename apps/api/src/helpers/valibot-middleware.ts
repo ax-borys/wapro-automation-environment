@@ -1,15 +1,12 @@
 import { Hook, vValidator } from '@hono/valibot-validator';
 import { ValidationError } from '@wae/error';
-import { Env } from 'hono';
+import { Env, ValidationTargets } from 'hono';
 import { GenericSchema, GenericSchemaAsync, ValiError } from 'valibot';
 
-function valibotHook<T extends GenericSchema | GenericSchemaAsync>(): Hook<
-   T,
-   Env,
-   string,
-   'json',
-   void
-> {
+function valibotHook<
+   T extends GenericSchema | GenericSchemaAsync,
+   Target extends keyof ValidationTargets = 'json',
+>(): Hook<T, Env, string, Target, void> {
    return async (result) => {
       if (!result.success) {
          throw new ValidationError(
@@ -28,5 +25,12 @@ export const valibotJsonMiddleware = <
 >(
    schema: T,
 ) => vValidator('json', schema, valibotHook<T>());
+
+/** Validates route params (e.g. `:name`); throws ValidationError like the JSON one. */
+export const valibotParamMiddleware = <
+   T extends GenericSchema | GenericSchemaAsync,
+>(
+   schema: T,
+) => vValidator('param', schema, valibotHook<T, 'param'>());
 
 export { valibotHook };

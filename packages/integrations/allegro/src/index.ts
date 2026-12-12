@@ -18,3 +18,5 @@ export {
 export * from './core/cursors';
 export * from './utils/cursor-actions';
 export { getUserNames } from './utils/users';
+
+export * from './account';
