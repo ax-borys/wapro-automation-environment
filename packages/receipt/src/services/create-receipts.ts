@@ -111,9 +111,12 @@ export async function createReceipts(
       order.positions.flatMap((position) => position.offer.items),
    );
 
+   // Equal items (same JSON) are counted once.
    const items = [
-      ...new Set(itemsWithDuplicates.map((item) => JSON.stringify(item))),
-   ].map((item) => JSON.parse(item) as (typeof itemsWithDuplicates)[number]);
+      ...new Map(
+         itemsWithDuplicates.map((item) => [JSON.stringify(item), item]),
+      ).values(),
+   ];
 
    const generateReceiptsMap: Mapping = {};
 
@@ -122,7 +125,7 @@ export async function createReceipts(
       const data: Mapping[string]['products'][number] = {
          quantity: item.quantity,
          sid: Number(item.product.externalId),
-         vat: String(item.product.tax) as '0' | '8' | '23',
+         vat: `${item.product.tax}`,
       };
 
       if (record) {

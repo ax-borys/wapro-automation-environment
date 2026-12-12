@@ -131,13 +131,18 @@ describe('fetchOrders', () => {
          (error: AllegroError) =>
             error instanceof AllegroError &&
             error.message === 'Failed to obtain orders.' &&
-            (error.cause as AllegroError).details?.originalStatus === 401,
+            error.cause instanceof AllegroError &&
+            error.cause.details?.originalStatus === 401,
       );
    });
 
    it('rejects when an order does not match the schema', async () => {
       mockFetch(() =>
-         ordersPage([{ ...rawOrder('o1'), status: 'UNKNOWN_STATUS' } as never]),
+         ordersPage([
+            // Deliberately invalid: the schema must reject this status.
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+            { ...rawOrder('o1'), status: 'UNKNOWN_STATUS' } as never,
+         ]),
       );
 
       await expect(fetchOrders(auth)).rejects.toBeInstanceOf(AllegroError);

@@ -74,8 +74,12 @@ export function createObtainEntities<
 
       const createdEntities: Array<Entity<TReturnSchema>> =
          uniqueNonExistingEntitiesInput.length
-            ? ((await tx
+            ? // Drizzle can't type insert/returning for a generic table; the
+              // input and output match the table T by construction.
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+              ((await tx
                  .insert(table)
+                 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
                  .values(uniqueNonExistingEntitiesInput as InferInsertModel<T>)
                  .returning()) as Array<Entity<TReturnSchema>>)
             : [];

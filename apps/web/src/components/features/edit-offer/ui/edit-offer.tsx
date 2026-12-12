@@ -128,7 +128,9 @@ export function EditOffer({
          <AppDialogContent
             onOpenAutoFocus={(e) => {
                e.preventDefault();
-               (e.currentTarget as HTMLElement).focus();
+               if (e.currentTarget instanceof HTMLElement) {
+                  e.currentTarget.focus();
+               }
             }}
             onEscapeKeyDown={(e) => {
                // Esc while picking a product closes only the picker.

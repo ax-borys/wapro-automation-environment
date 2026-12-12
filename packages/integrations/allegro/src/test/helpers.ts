@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { vi } from 'vitest';
+import { AllegroError } from '../error';
 import type { StateStorage, User } from '../store/store';
 import type { RawOrder } from '../order/types';
 
@@ -203,3 +204,11 @@ export const offersPage = (ids: Array<string>) =>
 
 export const bearer = (request: Request) =>
    request.headers.get('Authorization')?.replace(/^Bearer /, '');
+
+/** The value as an AllegroError; fails the test when it is anything else. */
+export function asAllegroError(value: unknown): AllegroError {
+   if (!(value instanceof AllegroError)) {
+      throw new Error(`Expected an AllegroError, got ${String(value)}`);
+   }
+   return value;
+}

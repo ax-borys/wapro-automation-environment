@@ -28,5 +28,7 @@ export function normalizeDateFields<T extends object, TKey extends DateKeys<T>>(
       }),
    );
 
+   // TS can't follow the generic mapped type; the keys above are exactly TKey.
+   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
    return { ...obj, ...dates } as NormalizedDates<T, TKey>;
 }

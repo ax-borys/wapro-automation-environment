@@ -149,7 +149,8 @@ export function mapOrder(order: RawOrder, offers: Array<Offer>): Order {
       throw new Error("CompanyName and Customer's names cannot be null");
    }
 
-   const customer: Order['customer'] = {
+   // Checked by customerSchema below.
+   const customer = {
       firstName: order.buyer.firstName,
       lastName: order.buyer.lastName,
       companyName: order.buyer.companyName,
@@ -160,7 +161,7 @@ export function mapOrder(order: RawOrder, offers: Array<Offer>): Order {
          ? validatedCustomerAddress.output
          : null,
       clientTag: order.id,
-   } as Order['customer'];
+   };
 
    const validatedCustomer = v.parse(customerSchema, customer);
 

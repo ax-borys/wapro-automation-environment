@@ -16,9 +16,9 @@ type ApiResponseRawOffer = v.InferOutput<typeof apiResponseRawOffersSchema>;
 const buildQueryParams = (queryParams: QueryParams): URLSearchParams => {
    const params = new URLSearchParams();
 
-   for (const [key, value] of Object.entries(queryParams) as Array<
-      [keyof QueryParams, QueryParams[keyof QueryParams]]
-   >) {
+   for (const [key, value] of Object.entries<
+      string | Array<string> | undefined
+   >(queryParams)) {
       if (value === undefined) {
          continue;
       }

@@ -17,6 +17,10 @@ type CheckState = { failing: boolean };
  * for approval is checked at the interval Allegro asks for, so it turns connected
  * on its own once the seller approves access, whether a dialog is open or not.
  */
+const pendingPollsSchema = v.array(
+   v.object({ name: v.string(), interval: v.number() }),
+);
+
 export function useAllegroAccounts() {
    const [accounts, setAccounts] = useState<Array<AllegroAccount> | null>(null);
    const [loadError, setLoadError] = useState<unknown>(null);
@@ -100,10 +104,7 @@ export function useAllegroAccounts() {
       let stopped = false;
 
       // pendingKey is our own JSON.stringify of this shape (see above).
-      const pending = JSON.parse(pendingKey) as Array<{
-         name: string;
-         interval: number;
-      }>;
+      const pending = v.parse(pendingPollsSchema, JSON.parse(pendingKey));
 
       for (const account of pending) {
          const intervalMs = account.interval * 1000;

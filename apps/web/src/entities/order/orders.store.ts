@@ -13,7 +13,7 @@ import {
    getReceiptStatus,
 } from './utils/get-document-status';
 import { formatFiscalNumber } from './utils/format-fiscal-number';
-import { assignKey } from '@wae/kernel';
+import { assignKey, objectKeys } from '@wae/kernel';
 
 export type OrdersStore = {
    orders: Record<OrderModel['id'], OrderModel>;
@@ -228,9 +228,7 @@ export const useOrdersStore = create<OrdersStore>()(
       },
       shallowPatchOrder: (patchingOrder) =>
          set((draft) => {
-            for (const key of Object.keys(patchingOrder) as Array<
-               keyof typeof patchingOrder
-            >) {
+            for (const key of objectKeys(patchingOrder)) {
                const order = draft.orders[patchingOrder.id];
 
                assignKey(order.original, patchingOrder, key);

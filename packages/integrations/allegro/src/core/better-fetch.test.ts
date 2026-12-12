@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as v from 'valibot';
 import { describeAllegroError, fetchWithValidation } from './better-fetch';
 import { AllegroError } from '../error/allegro-error';
-import { jsonResponse, mockFetch } from '../test/helpers';
+import { jsonResponse, mockFetch, asAllegroError } from '../test/helpers';
 
 const schema = v.object({ id: v.string() });
 const errorSchema = v.object({ error: v.string() });
@@ -16,12 +16,12 @@ async function failure(): Promise<AllegroError> {
       await call();
    } catch (error) {
       expect(error).toBeInstanceOf(AllegroError);
-      return error as AllegroError;
+      return asAllegroError(error);
    }
    throw new Error('Expected the call to fail');
 }
 
-const cause = (error: AllegroError) => error.cause as AllegroError;
+const cause = (error: AllegroError) => asAllegroError(error.cause);
 
 describe('fetchWithValidation: success', () => {
    it('returns the validated body', async () => {

@@ -1,6 +1,5 @@
 import type { User } from '../../store/store';
 import { store } from '../../store/store';
-import type { AllegroError } from '../../error';
 import { badDeviceCode, invalidReference } from '../../error';
 import { requestAuthTokens } from '../api/request-auth-tokens';
 import { isTokenFresh } from '../utils/jwt';
@@ -74,7 +73,7 @@ export async function obtainAccessToken(
          if (!user.deviceCode || user.deviceCode.used) {
             throw badDeviceCode(
                `Allegro rejected the refresh token of ${user.name}. The account must be authorized again.`,
-               error as AllegroError,
+               error,
             );
          }
 
@@ -107,7 +106,7 @@ export async function obtainAccessToken(
 
          throw badDeviceCode(
             `Allegro rejected the device code of ${user.name}. The account must be authorized again.`,
-            error as AllegroError,
+            error,
          );
       }
 

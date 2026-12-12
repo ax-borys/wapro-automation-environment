@@ -12,6 +12,7 @@ import {
    makeUser,
    mockFetch,
    tokenResponse,
+   asAllegroError,
 } from '../../test/helpers';
 
 const user = (name: string) => store.getState().getUserByName(name)!;
@@ -21,7 +22,7 @@ async function catchError(promise: Promise<unknown>): Promise<AllegroError> {
       await promise;
    } catch (error) {
       expect(error).toBeInstanceOf(AllegroError);
-      return error as AllegroError;
+      return asAllegroError(error);
    }
    throw new Error('Expected the promise to reject');
 }
@@ -247,7 +248,7 @@ describe('obtainAccessToken: single user', () => {
       expect(error.details?.reason).toBe('BAD_DEVICE_CODE');
       expect(error.message).toContain('refresh token of alice');
       expect(
-         ((error.cause as AllegroError).cause as AllegroError).details,
+         asAllegroError(asAllegroError(error.cause).cause).details,
       ).toMatchObject({ originalStatus: 400, body });
       expect(user('alice')).toMatchObject({
          accessToken: null,
@@ -374,9 +375,9 @@ describe('obtainAccessToken: single user', () => {
          expect(error.status).toBe(422);
          expect(error.details?.reason).toBe('BAD_DEVICE_CODE');
          // Allegro's answer stays reachable through the cause chain.
-         expect((error.cause as AllegroError).code).toBe('UNAVAILABLE');
+         expect(asAllegroError(error.cause).code).toBe('UNAVAILABLE');
          expect(
-            ((error.cause as AllegroError).cause as AllegroError).details,
+            asAllegroError(asAllegroError(error.cause).cause).details,
          ).toMatchObject({ originalStatus: 400, body });
          expect(user('alice')).toMatchObject({
             accessToken: null,

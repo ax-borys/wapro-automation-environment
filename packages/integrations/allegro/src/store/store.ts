@@ -209,6 +209,8 @@ export const providePersistentStore = (appStore: AppStore) => {
    }
 };
 
+// The target is never read: every access goes to `instance` through get().
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 export const store: AppStore = new Proxy({} as AppStore, {
    get: (_, property) => {
       assertStore(instance);

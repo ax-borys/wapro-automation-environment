@@ -42,7 +42,10 @@ async function rejection(promise: Promise<unknown>) {
    try {
       await promise;
    } catch (error) {
-      return error as AppError | AllegroError;
+      if (error instanceof AppError || error instanceof AllegroError) {
+         return error;
+      }
+      throw error;
    }
    throw new Error('Expected the promise to reject');
 }

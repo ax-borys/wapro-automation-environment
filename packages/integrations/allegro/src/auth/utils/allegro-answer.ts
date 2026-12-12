@@ -41,8 +41,8 @@ export const isSlowDown = (error: unknown) => {
  * logged out everywhere, or the token was already used. Network errors, 5xx and
  * wrong client credentials (401) are not about the token, so it is kept for them.
  */
-export function isRefreshTokenRejected(error: unknown): boolean {
-   return allegroAnswer(error)?.status === 400;
+export function isRefreshTokenRejected(error: unknown): error is AllegroError {
+   return error instanceof AllegroError && allegroAnswer(error)?.status === 400;
 }
 
 /**
@@ -50,8 +50,9 @@ export function isRefreshTokenRejected(error: unknown): boolean {
  * (`access_denied`), it is wrong or already used (`Invalid device code`), or it expired.
  * Network errors and 5xx answers are not a rejection, so the code is kept for them.
  */
-export function isDeviceCodeRejected(error: unknown): boolean {
+export function isDeviceCodeRejected(error: unknown): error is AllegroError {
    return (
+      error instanceof AllegroError &&
       allegroAnswer(error)?.status === 400 &&
       !isAuthorizationPending(error) &&
       !isSlowDown(error)

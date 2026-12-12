@@ -7,6 +7,7 @@ import {
    jsonResponse,
    mockFetch,
    tokenResponse,
+   asAllegroError,
 } from '../../test/helpers';
 
 const credentials = { clientId: 'client-id', clientSecret: 'client-secret' };
@@ -16,7 +17,7 @@ async function catchError(promise: Promise<unknown>): Promise<AllegroError> {
       await promise;
    } catch (error) {
       expect(error).toBeInstanceOf(AllegroError);
-      return error as AllegroError;
+      return asAllegroError(error);
    }
    throw new Error('Expected the promise to reject');
 }
@@ -106,7 +107,7 @@ describe('requestAuthTokens', () => {
          expect(error.code).toBe('UNAVAILABLE');
          expect(error.message).toBe('Failed to obtain auth tokens.');
 
-         const cause = error.cause as AllegroError;
+         const cause = asAllegroError(error.cause);
          expect(cause.code).toBe('VALIDATION');
          expect(cause.message).toBe(allegroError);
          expect(cause.details).toEqual({
@@ -131,7 +132,7 @@ describe('requestAuthTokens', () => {
          requestAuthTokens({ ...credentials, refreshToken: 'revoked' }),
       );
 
-      expect((error.cause as AllegroError).message).toBe(
+      expect(asAllegroError(error.cause).message).toBe(
          'invalid_grant: Invalid refresh token',
       );
    });
@@ -148,8 +149,8 @@ describe('requestAuthTokens', () => {
          requestAuthTokens({ ...credentials, refreshToken: 'r' }),
       );
 
-      expect((error.cause as AllegroError).code).toBe('UNAUTHORIZED');
-      expect((error.cause as AllegroError).details?.originalStatus).toBe(401);
+      expect(asAllegroError(error.cause).code).toBe('UNAUTHORIZED');
+      expect(asAllegroError(error.cause).details?.originalStatus).toBe(401);
    });
 
    it('rejects when a 200 body does not match the token schema', async () => {
@@ -160,7 +161,7 @@ describe('requestAuthTokens', () => {
       );
 
       expect(error.code).toBe('UNAVAILABLE');
-      expect((error.cause as AllegroError).details?.issues).toBeDefined();
+      expect(asAllegroError(error.cause).details?.issues).toBeDefined();
    });
 
    it('rejects with UPSTREAM_TIMEOUT on a network failure', async () => {

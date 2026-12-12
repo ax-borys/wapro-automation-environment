@@ -1,3 +1,4 @@
+import { objectKeys } from '../../utils/object-keys';
 import type { Product, ProductInput } from '@wae/types';
 import { assignKey } from '../../utils/assign-key';
 
@@ -14,9 +15,7 @@ export function diffProducts(
 ): DiffProductsResult {
    const diff: ProductDifference = {};
 
-   for (const key of Object.keys(differableProduct) as Array<
-      keyof DifferableProduct
-   >) {
+   for (const key of objectKeys(differableProduct)) {
       const isEqual: boolean = differableProduct[key] === storedProduct[key];
 
       if (isEqual) {

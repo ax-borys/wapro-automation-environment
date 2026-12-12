@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fetchCursor, saveCursor } from './cursor-actions';
 import { store } from '../store/store';
-import { makeUser, TEST_CONFIG } from '../test/helpers';
+import { makeUser, TEST_CONFIG, asAllegroError } from '../test/helpers';
 import { AllegroError } from '../error/allegro-error';
 
 describe('fetchCursor / saveCursor', () => {
@@ -79,7 +79,7 @@ describe('fetchCursor / saveCursor', () => {
       try {
          fetchCursor('ghost', 'processingOrders');
       } catch (error) {
-         expect((error as AllegroError).code).toBe('INVALID_REFERENCE');
+         expect(asAllegroError(error).code).toBe('INVALID_REFERENCE');
       }
    });
 });

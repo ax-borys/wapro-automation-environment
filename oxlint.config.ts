@@ -18,7 +18,6 @@ export default defineConfig({
       '@nkzw/require-use-effect-arguments': 'off', // 2
       'import/no-namespace': 'off', // 111
       'no-console': 'off', // 38
-      'typescript/no-unsafe-type-assertion': 'off', // 51
    },
    overrides: [
       // Code that doesn't type-check (missing getPendingOrders export, tx.execute);

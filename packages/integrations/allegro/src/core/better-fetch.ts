@@ -110,7 +110,10 @@ export async function fetchWithValidation<
 
    if (requestOrUrl instanceof Request) {
       request = requestOrUrl.clone();
-      generalErrorMessage = optionsOrGeneralErrorMessage as string | undefined;
+      generalErrorMessage =
+         typeof optionsOrGeneralErrorMessage === 'string'
+            ? optionsOrGeneralErrorMessage
+            : undefined;
    } else {
       assert(typeof optionsOrGeneralErrorMessage === 'object');
 
