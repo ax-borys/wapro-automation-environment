@@ -1,14 +1,12 @@
 import type { AllegroError } from '@wae/allegro';
 import { UpstreamError, AppError, ValidationError } from '@wae/error';
 import type { InferErrorFormat } from '@wae/error';
-import type { WaproError } from '@wae/wapro';
 import type { GenericSchema } from 'valibot';
 
 export type FormattedError =
    | InferErrorFormat<AppError>
    | InferErrorFormat<UpstreamError>
    | InferErrorFormat<AllegroError>
-   | InferErrorFormat<WaproError>
    | InferErrorFormat<ValidationError<GenericSchema>>;
 
 export function formatError<

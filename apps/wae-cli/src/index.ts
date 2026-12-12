@@ -1,4 +1,4 @@
-import fs from 'fs';
+import fs from 'node:fs';
 import { recordReceipt, dbWapro as db } from '@wae/wapro';
 import { closeConnection } from '@wae/wapro';
 import { getAllOffers } from './commands/get-all-offers';
@@ -7,7 +7,7 @@ import { syncProducts } from './commands/sync-products';
 import { convertImgSrcToS128b } from './commands/convertImgSrcToS128b';
 import { getCustomers } from './commands/get-customers';
 import { exportProductsToWordpress } from './commands/export-products-to-wordpress';
-import path from 'path';
+import path from 'node:path';
 
 const commands: Record<string, (...args: string[]) => void | Promise<void>> = {
    'create-receipts': createReceiptsCommand,
@@ -42,7 +42,7 @@ async function createReceiptsCommand(arg: string) {
    if (!db) {
       return console.warn('Connection to data base is not established.');
    }
-   const receiptsData = JSON.parse(fs.readFileSync(arg, 'utf-8'));
+   const receiptsData = JSON.parse(fs.readFileSync(arg, 'utf8'));
 
    await db.transaction(async (tx) => {
       const receiptsParams: Parameters<typeof recordReceipt>[1][] =
@@ -107,4 +107,4 @@ if (process.argv.length <= 2) {
    console.log('\nCreated by Olek');
 }
 
-await closeConnection();
+closeConnection();

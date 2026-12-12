@@ -54,9 +54,10 @@ describe('getAllOffers', () => {
          'delivery',
       ]);
       expect(offers.filter((o) => o.externalId === 'delivery')).toHaveLength(1);
-      expect(requests.map(({ request }) => bearer(request)).sort()).toEqual(
-         [tokens.alice, tokens.bob].sort(),
+      expect(requests.map(({ request }) => bearer(request))).toEqual(
+         expect.arrayContaining([tokens.alice, tokens.bob]),
       );
+      expect(requests).toHaveLength(2);
    });
 
    it('maps offers and switches the image to the 128px version', async () => {

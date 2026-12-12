@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { Hono } from 'hono';
 
@@ -17,8 +16,8 @@ import type { FormattedError } from './helpers/format-error';
 import { formatError } from './helpers/format-error';
 import { offersTable, db } from '@wae/db';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __filename = import.meta.filename;
+const __dirname = import.meta.dirname;
 
 export type ApiError = FormattedError;
 

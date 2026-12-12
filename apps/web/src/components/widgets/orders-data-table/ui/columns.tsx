@@ -69,7 +69,7 @@ export const columns = columnHelper.columns([
          id: 'recipient full name',
          header: () => <div className="w-30">Recipient</div>,
          cell: ({ row: r }) => {
-            const value = r.getValue('recipient full name') as string;
+            const value = r.getValue<string>('recipient full name');
 
             return <div className="w-50 max-w-50 overflow-x-auto">{value}</div>;
          },
@@ -79,7 +79,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('original.customer.externalId', {
       header: () => <div className="text-left">Buyer</div>,
       cell: ({ row: r }) => {
-         const value = r.getValue('original_customer_externalId') as string;
+         const value = r.getValue<string>('original_customer_externalId');
 
          return <div className="text-left">{value}</div>;
       },
@@ -88,7 +88,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('original.packages', {
       header: () => <div className="text-center">Packages</div>,
       cell: ({ row: r }) => {
-         const value = r.getValue('original_packages') as number;
+         const value = r.getValue<number>('original_packages');
 
          return <div className="text-center">{value}</div>;
       },
@@ -119,8 +119,9 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('receipt.original.fiscalNumber', {
       header: () => <div className="text-center">Fiscal number</div>,
       cell: ({ row: r }) => {
-         const fiscalNumber = r.getValue('receipt_original_fiscalNumber') as
-            string | undefined;
+         const fiscalNumber = r.getValue<string | undefined>(
+            'receipt_original_fiscalNumber',
+         );
 
          return (
             <div className="text-center">
@@ -137,9 +138,9 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('original.paymentMethod', {
       header: () => <div className="text-center">Payment method</div>,
       cell: ({ row: r }) => {
-         const value = r.getValue(
+         const value = r.getValue<Order['paymentMethod']>(
             'original_paymentMethod',
-         ) as Order['paymentMethod'];
+         );
 
          return (
             <div className="text-center">
@@ -162,7 +163,7 @@ export const columns = columnHelper.columns([
          header: () => <div className="text-right">Total</div>,
          id: 'totalToPay',
          cell: ({ row: r }) => {
-            const total = r.getValue('totalToPay') as string;
+            const total = r.getValue<string>('totalToPay');
 
             return <div className="text-right font-medium">{total}</div>;
          },

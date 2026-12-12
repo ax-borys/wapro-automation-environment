@@ -119,13 +119,23 @@ export const useOrdersStore = create<OrdersStore>()(
                receipt.isSelected = false;
             });
          }),
+      // Positions are an array: one per offer, matched by offer id.
       addPosition: (orderId, position) =>
          set((draft) => {
-            draft.orders[orderId].positions[position.offer.id] = position;
+            const positions = draft.orders[orderId].positions;
+            const index = positions.findIndex(
+               (p) => p.offer.id === position.offer.id,
+            );
+
+            if (index === -1) positions.push(position);
+            else positions[index] = position;
          }),
       removePosition: (orderId, positionId) =>
          set((draft) => {
-            delete draft.orders[orderId].positions[positionId];
+            const order = draft.orders[orderId];
+            order.positions = order.positions.filter(
+               (p) => p.offer.id !== positionId,
+            );
          }),
       setDraftInvoiceNumber: (orderId, value) =>
          set((draft) => {
@@ -196,7 +206,7 @@ export const useOrdersStore = create<OrdersStore>()(
       hasReceiptWithId: (receiptId) => {
          const orders = Object.values(get().orders);
 
-         return !!orders.find(
+         return orders.some(
             (order) => order.receipt.original?.id === receiptId,
          );
       },

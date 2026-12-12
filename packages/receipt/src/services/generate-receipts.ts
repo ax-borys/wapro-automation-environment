@@ -150,7 +150,7 @@ export function generateReceipts(
          paymentFormat: paymentMethod === 'PREPAID' ? 'przedpłata' : 'pobranie',
          pricingType: 'Brutto',
          stockId,
-         positions: positions,
+         positions,
       };
 
       receipts.push(receipt);

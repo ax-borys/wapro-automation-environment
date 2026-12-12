@@ -15,7 +15,6 @@ export default defineConfig({
       'import/no-namespace': 'off', // 111
       'no-console': 'off', // 38
       'no-promise-executor-return': 'off', // 3
-      'object-shorthand': 'off', // 2
       'quality/no-chained-type-assertions': 'off', // 9
       'quality/no-known-value-widening': 'off', // 7
       'quality/no-object-parameters': 'off', // 1
@@ -24,17 +23,12 @@ export default defineConfig({
       'quality/no-unsafe-dictionary-type': 'off', // 12
       'react-hooks/exhaustive-deps': 'off', // 7
       'react-hooks/rules-of-hooks': 'off', // 2
-      'react/button-has-type': 'off', // 1
       'react/purity': 'off', // 2
       'typescript/array-type': 'off', // 189
-      'typescript/await-thenable': 'off', // 1
-      'typescript/no-array-delete': 'off', // 1
-      'typescript/no-duplicate-type-constituents': 'off', // 1
       'typescript/no-explicit-any': 'off', // 17
       'typescript/no-floating-promises': 'off', // 4
       'typescript/no-misused-promises': 'off', // 18
       'typescript/no-non-null-assertion': 'off', // 7
-      'typescript/no-unnecessary-type-assertion': 'off', // 13
       'typescript/no-unsafe-argument': 'off', // 4
       'typescript/no-unsafe-assignment': 'off', // 10
       'typescript/no-unsafe-call': 'off', // 5
@@ -42,20 +36,10 @@ export default defineConfig({
       'typescript/no-unsafe-return': 'off', // 8
       'typescript/no-unsafe-type-assertion': 'off', // 51
       'typescript/only-throw-error': 'off', // 16
-      'typescript/require-array-sort-compare': 'off', // 1
       'typescript/use-unknown-in-catch-callback-variable': 'off', // 4
       'unicorn/catch-error-name': 'off', // 6
       'unicorn/consistent-function-scoping': 'off', // 6
       'unicorn/numeric-separators-style': 'off', // 15
-      'unicorn/prefer-array-index-of': 'off', // 1
-      'unicorn/prefer-array-some': 'off', // 2
-      'unicorn/prefer-at': 'off', // 1
-      'unicorn/prefer-import-meta-properties': 'off', // 6
-      'unicorn/prefer-node-protocol': 'off', // 6
-      'unicorn/prefer-number-properties': 'off', // 6
-      'unicorn/prefer-set-has': 'off', // 1
-      'unicorn/prefer-structured-clone': 'off', // 2
-      'unicorn/text-encoding-identifier-case': 'off', // 3
    },
    overrides: [
       // The preset re-enables these in file overrides; keep the baseline off there too.

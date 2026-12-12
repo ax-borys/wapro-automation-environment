@@ -31,10 +31,10 @@ export async function createInvoices(
          ),
       );
 
-   const ordersIds = orders.map((order) => order.id);
+   const ordersIds = new Set(orders.map((order) => order.id));
 
    for (const { orderId } of input) {
-      if (!ordersIds.includes(orderId)) {
+      if (!ordersIds.has(orderId)) {
          throw invalidReference(`Order with id=${orderId} does not exist.`);
       }
    }

@@ -60,7 +60,7 @@ export async function fulfillOrders(
       .returning();
 
    const notUpdatedOrders = orders.filter(
-      (order) => !updatedOrders.find((order2) => order.id === order2.id),
+      (order) => !updatedOrders.some((order2) => order.id === order2.id),
    );
 
    const result = [...notUpdatedOrders, ...updatedOrders];

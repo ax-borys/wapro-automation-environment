@@ -30,7 +30,7 @@ describe('GET /offer/normalize-images', () => {
       const body = await response.json();
 
       expect(response.status).toBe(200);
-      expect(body.data!.map((offer) => offer.imgSrc)).toEqual([
+      expect(body.data.map((offer) => offer.imgSrc)).toEqual([
          'https://a.allegroimg.com/s128b/abc.jpg',
       ]);
 

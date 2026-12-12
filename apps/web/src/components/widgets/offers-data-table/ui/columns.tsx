@@ -25,7 +25,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('imgSrc', {
       header: () => <div>Preview</div>,
       cell: ({ row: r }) => {
-         const imgUrl = r.getValue('imgSrc') as string;
+         const imgUrl = r.getValue<string>('imgSrc');
          const externalId = r.original.externalId;
 
          return (
@@ -49,7 +49,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('title', {
       header: () => <div>Title</div>,
       cell: ({ row: r }) => {
-         const title = r.getValue('title') as string;
+         const title = r.getValue<string>('title');
 
          return <div>{title}</div>;
       },
@@ -61,7 +61,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('approved', {
       header: () => <div className="text-center">Approved</div>,
       cell: ({ row: r }) => {
-         const approved = r.getValue('approved') as boolean;
+         const approved = r.getValue<boolean>('approved');
 
          return (
             <div className="flex justify-center">
@@ -82,7 +82,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('active', {
       header: () => <div className="text-center">Active</div>,
       cell: ({ row: r }) => {
-         const active = r.getValue('active') as boolean;
+         const active = r.getValue<boolean>('active');
 
          return (
             <div className="flex justify-center">
@@ -103,7 +103,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('items', {
       header: () => <div className="text-center">Products</div>,
       cell: ({ row: r }) => {
-         const items = r.getValue('items') as ProductModel[];
+         const items = r.getValue<ProductModel[]>('items');
          const quantity = Object.values(items)
             .map((i) => i.quantity)
             .reduce((a, b) => a + b, 0);

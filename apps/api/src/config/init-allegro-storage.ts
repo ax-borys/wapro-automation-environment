@@ -1,7 +1,7 @@
 import { createPersistentStore, providePersistentStore } from '@wae/allegro';
 import type { StateStorage } from '@wae/allegro';
 import { runtimeError } from '@wae/core';
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 
 if (!process.env.ALLEGRO_CLIENT_ID) {
    throw runtimeError('ALLEGRO_CLIENT_ID is not provided.');
@@ -41,10 +41,10 @@ if (date.toString() === 'Invalid Date') {
 const fileStorage: StateStorage = {
    getItem: (name: string): string | null => {
       if (!existsSync(name)) return null;
-      return readFileSync(name, 'utf-8');
+      return readFileSync(name, 'utf8');
    },
    setItem: (name: string, value: string): void => {
-      writeFileSync(name, value, 'utf-8');
+      writeFileSync(name, value, 'utf8');
    },
    removeItem: (name: string): void => {
       if (existsSync(name)) unlinkSync(name);

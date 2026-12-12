@@ -24,7 +24,7 @@ async function pendingOrders() {
    expect(response.status).toBe(200);
    expect(body.error).toBeNull();
 
-   return body.data!;
+   return body.data;
 }
 
 const cursorOf = (name: string) =>

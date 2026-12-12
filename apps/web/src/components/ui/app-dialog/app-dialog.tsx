@@ -152,10 +152,12 @@ export function AppDialog({
          e.preventDefault();
 
          // Another dialog (e.g. an error) is open on top of this one.
-         const openDialogs = document.querySelectorAll(
-            '[data-slot="dialog-content"][data-state="open"]',
-         );
-         if (openDialogs[openDialogs.length - 1] !== contentRef.current) return;
+         const openDialogs = [
+            ...document.querySelectorAll(
+               '[data-slot="dialog-content"][data-state="open"]',
+            ),
+         ];
+         if (openDialogs.at(-1) !== contentRef.current) return;
 
          const entry = submitEntryRef.current;
          if (entry && !entry.disabled) entry.run();

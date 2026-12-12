@@ -1,4 +1,4 @@
-import assert from 'assert';
+import assert from 'node:assert';
 import type { GenericSchema, InferOutput } from 'valibot';
 import * as v from 'valibot';
 import { statusToCode } from '@wae/error';

@@ -1,7 +1,7 @@
 export function originalImgSrcTos128b(imgSrc: string) {
    const parts = imgSrc.split('/');
 
-   const originalIndex = parts.findIndex((p) => p === 'original');
+   const originalIndex = parts.indexOf('original');
 
    if (originalIndex === -1) return imgSrc;
 

@@ -1,11 +1,10 @@
-import path from 'path';
+import path from 'node:path';
 
 import { runtimeError } from '@wae/core';
 import { initDb } from '@wae/db';
-import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __filename = import.meta.filename;
+const __dirname = import.meta.dirname;
 
 // pointing to the root of the package (application)
 const __baseDirname = path.resolve(__dirname, '../../');

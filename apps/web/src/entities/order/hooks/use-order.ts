@@ -13,7 +13,7 @@ export function useOrder(id: OrderModel['id']) {
    const getStatus = useOrdersStore((s) => s.getStatus);
 
    return {
-      order: order,
+      order,
       get status() {
          return getStatus(id);
       },

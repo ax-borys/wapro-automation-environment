@@ -68,6 +68,8 @@ describe('format() with causes', () => {
          inner,
       );
 
+      // Round-trips through JSON on purpose: the API sends errors as JSON.
+      // oxlint-disable-next-line unicorn/prefer-structured-clone
       expect(JSON.parse(JSON.stringify(outer.format()))).toEqual({
          code: 'UNAVAILABLE',
          message: 'Failed to obtain auth tokens.',
@@ -90,6 +92,8 @@ describe('format() with causes', () => {
          new TypeError('fetch failed'),
       );
 
+      // Round-trips through JSON on purpose: the API sends errors as JSON.
+      // oxlint-disable-next-line unicorn/prefer-structured-clone
       expect(JSON.parse(JSON.stringify(error.format())).cause).toEqual({
          name: 'TypeError',
          message: 'fetch failed',
