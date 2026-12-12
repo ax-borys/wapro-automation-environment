@@ -1,6 +1,7 @@
+import type { AnyColumn } from 'drizzle-orm';
 import { and, eq, or } from 'drizzle-orm';
 
-export type SrcExternalId = Record<string, any> & {
+export type SrcExternalId = Record<string, unknown> & {
    src: string;
    externalId: string;
 };
@@ -27,8 +28,8 @@ export function mapBySrcExternalId<T extends SrcExternalId>(
 export function buildSrcExternalIdCondition<T extends SrcExternalId>(
    rows: T[],
    columnMap: {
-      src: any;
-      externalId: any;
+      src: AnyColumn;
+      externalId: AnyColumn;
    },
 ) {
    if (!rows.length) return undefined;

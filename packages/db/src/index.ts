@@ -25,10 +25,11 @@ export const db = new Proxy({} as Db, {
          throw new Error('Database is not initialized.');
       }
 
-      const value = Reflect.get(instance, property, receiver);
+      const value: unknown = Reflect.get(instance, property, receiver);
 
       if (typeof value === 'function') {
-         return value.bind(instance);
+         const bound: unknown = value.bind(instance);
+         return bound;
       }
 
       return value;

@@ -1,7 +1,8 @@
 import { defineConfig, mergeConfig } from 'vitest/config';
+import type { ViteUserConfig } from 'vitest/config';
 import rootConfig from '../../vitest.config.ts';
 
-const config = mergeConfig(rootConfig, defineConfig({}));
+const config: ViteUserConfig = mergeConfig(rootConfig, defineConfig({}));
 
 delete config.test?.projects;
 

@@ -14,10 +14,10 @@ type NormalizedDates<T, TKey extends keyof T> = {
    [K in keyof T]: K extends TKey ? ToDate<T[K]> : T[K];
 };
 
-export function normalizeDateFields<
-   T extends Record<string, any>,
-   TKey extends DateKeys<T>,
->(obj: T, keys: TKey[]): NormalizedDates<T, TKey> {
+export function normalizeDateFields<T extends object, TKey extends DateKeys<T>>(
+   obj: T,
+   keys: TKey[],
+): NormalizedDates<T, TKey> {
    const result: Record<keyof T, unknown> = { ...obj };
 
    for (const key of keys) {

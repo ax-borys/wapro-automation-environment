@@ -1,3 +1,4 @@
+import type { AnyColumn } from 'drizzle-orm';
 import { addOrderInputSchema } from '../services/add-orders';
 import * as v from 'valibot';
 import { and, eq, or } from 'drizzle-orm';
@@ -7,7 +8,10 @@ export const filterOrdersInputSchema = v.array(
    v.pick(addOrderInputSchema, ['src', 'externalId']),
 );
 
-type SrcExternalId = Record<string, any> & { src: string; externalId: string };
+type SrcExternalId = Record<string, unknown> & {
+   src: string;
+   externalId: string;
+};
 
 type keySrcExternalId = (keySrc: string, keyExternalId: string) => string;
 
@@ -28,8 +32,8 @@ function mapBySrcExternalId<T extends SrcExternalId>(
 export function buildSrcExternalIdCondition<T extends SrcExternalId>(
    rows: T[],
    columnMap: {
-      src: any;
-      externalId: any;
+      src: AnyColumn;
+      externalId: AnyColumn;
    },
 ) {
    if (!rows.length) return undefined;

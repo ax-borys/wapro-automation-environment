@@ -12,7 +12,7 @@ export type FormattedError =
 export function formatError<
    T extends {
       details?: FormattedError['details'];
-      cause?: any;
+      cause?: unknown;
       message?: string;
    },
 >(error: T): FormattedError {

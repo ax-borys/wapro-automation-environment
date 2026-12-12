@@ -39,7 +39,7 @@ export const fuzzyFilter: FilterFn<FuzzyFeatures, RowData> = (
    value,
    addMeta,
 ) => {
-   const itemRank = rankItem(row.getValue(columnId), value, {
+   const itemRank = rankItem(row.getValue<string>(columnId), String(value), {
       threshold: rankings.CONTAINS,
    });
    addMeta?.({ itemRank });

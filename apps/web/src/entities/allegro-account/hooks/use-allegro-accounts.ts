@@ -99,8 +99,11 @@ export function useAllegroAccounts() {
       const timers: ReturnType<typeof setTimeout>[] = [];
       let stopped = false;
 
-      const pending: { name: string; interval: number }[] =
-         JSON.parse(pendingKey);
+      // pendingKey is our own JSON.stringify of this shape (see above).
+      const pending = JSON.parse(pendingKey) as {
+         name: string;
+         interval: number;
+      }[];
 
       for (const account of pending) {
          const intervalMs = account.interval * 1000;

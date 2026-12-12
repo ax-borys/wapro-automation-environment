@@ -3,7 +3,7 @@ import type { Offer } from '@wae/types';
 export function mapOffersById<T extends { id: Offer['id'] }>(
    offers: T[],
 ): Map<T['id'], T> {
-   const mappedOffers = new Map();
+   const mappedOffers = new Map<T['id'], T>();
 
    for (const offer of offers) {
       mappedOffers.set(offer.id, offer);

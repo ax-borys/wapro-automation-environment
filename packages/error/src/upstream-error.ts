@@ -2,7 +2,7 @@ import { BaseError, formatCause } from './base-error';
 import type { ErrorCode } from './error-code';
 
 export class UpstreamError<
-   TDetails extends Record<string, any> | undefined = undefined,
+   TDetails extends Record<string, unknown> | undefined = undefined,
 > extends BaseError {
    readonly source = 'upstream';
    readonly name = 'UpstreamError';
@@ -35,5 +35,5 @@ export class UpstreamError<
 }
 
 export type UpstreamErrorFormatted<
-   TDetails extends Record<string, any> | undefined = undefined,
+   TDetails extends Record<string, unknown> | undefined = undefined,
 > = ReturnType<UpstreamError<TDetails>['format']>;

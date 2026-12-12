@@ -8,7 +8,7 @@ import { codeToStatus } from './utils';
  * its name and message, which JSON.stringify would otherwise drop.
  */
 export type FormattedCause =
-   | Record<string, any>
+   | Record<string, unknown>
    | { name: string; message: string; cause?: FormattedCause }
    | undefined;
 
@@ -62,5 +62,5 @@ export abstract class BaseError extends Error {
       } - caused by ${this.cause?.toString()}`;
    }
 
-   abstract format(): Record<string, any>;
+   abstract format(): Record<string, unknown>;
 }

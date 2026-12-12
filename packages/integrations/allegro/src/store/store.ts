@@ -197,6 +197,7 @@ export const store: AppStore = new Proxy({} as AppStore, {
    get: (_, property) => {
       assertStore(instance);
 
-      return Reflect.get(instance, property);
+      const value: unknown = Reflect.get(instance, property);
+      return value;
    },
 });

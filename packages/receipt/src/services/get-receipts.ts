@@ -22,7 +22,7 @@ export type GetReceiptOutput = v.InferOutput<typeof getReceiptsOutputSchema>;
 export async function getReceipts({
    dateRange,
 }: GetReceiptsInput): Promise<GetReceiptOutput[]> {
-   const range: any = {};
+   const range: { gte?: Date; lte?: Date } = {};
 
    if (dateRange?.from) {
       range.gte = new Date(dateRange.from);

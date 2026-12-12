@@ -2,7 +2,7 @@ import { BaseError, formatCause } from './base-error';
 import type { ErrorCode } from './error-code';
 
 export class AppError<
-   TDetails extends Record<string, any> | undefined = undefined,
+   TDetails extends Record<string, unknown> | undefined = undefined,
 > extends BaseError {
    readonly source = 'app';
    readonly name = 'AppError';
@@ -31,5 +31,5 @@ export class AppError<
 }
 
 export type AppErrorFormatted<
-   TDetails extends Record<string, any> | undefined = undefined,
+   TDetails extends Record<string, unknown> | undefined = undefined,
 > = ReturnType<AppError<TDetails>['format']>;

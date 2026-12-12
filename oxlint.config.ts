@@ -26,13 +26,7 @@ export default defineConfig({
       'quality/no-unknown-returns': 'off', // 2
       'quality/no-unsafe-dictionary-type': 'off', // 12
       'typescript/array-type': 'off', // 189
-      'typescript/no-explicit-any': 'off', // 17
       'typescript/no-non-null-assertion': 'off', // 7
-      'typescript/no-unsafe-argument': 'off', // 4
-      'typescript/no-unsafe-assignment': 'off', // 10
-      'typescript/no-unsafe-call': 'off', // 5
-      'typescript/no-unsafe-member-access': 'off', // 11
-      'typescript/no-unsafe-return': 'off', // 8
       'typescript/no-unsafe-type-assertion': 'off', // 51
       'typescript/only-throw-error': 'off', // 16
       'unicorn/catch-error-name': 'off', // 6
@@ -40,6 +34,19 @@ export default defineConfig({
       'unicorn/numeric-separators-style': 'off', // 15
    },
    overrides: [
+      // Code that doesn't type-check (missing getPendingOrders export, tx.execute);
+      // the unsafe-* rules see its `error` types as any. Remove when it's fixed or deleted.
+      {
+         files: [
+            'apps/wae-cli/src/index.ts',
+            'packages/calls/wapro-mag-create-receipt/**',
+         ],
+         rules: {
+            'typescript/no-unsafe-assignment': 'off',
+            'typescript/no-unsafe-call': 'off',
+            'typescript/no-unsafe-member-access': 'off',
+         },
+      },
       // React's hook rules only apply to the web app; elsewhere `use*` names
       // (e.g. the useTestDb test helper) are plain functions.
       {

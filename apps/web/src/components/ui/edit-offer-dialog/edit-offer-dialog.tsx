@@ -177,12 +177,14 @@ export function EditOfferDialogSelect<TData>({
          <ComboboxContent className="translate-y-3">
             <ComboboxEmpty>No products found.</ComboboxEmpty>
             <ComboboxList>
-               {(i) => (
+               {(i: TData) => (
                   <ComboboxItem key={itemToKeyValue(i)} value={i}>
                      <Item size={'sm'}>
                         <ItemContent>
                            <ItemTitle>
-                              {itemToStringValue ? itemToStringValue(i) : i}
+                              {itemToStringValue
+                                 ? itemToStringValue(i)
+                                 : String(i)}
                            </ItemTitle>
                         </ItemContent>
                         {itemToStockValue ? (
