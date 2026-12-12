@@ -20,7 +20,6 @@ The first key feature: automatically generate **receipts in WAPRO Mag** based on
 
 - `apps/api` – Hono REST API
 - `apps/web` – Next.js frontend (consumes API types via `@wae/api-types`)
-- `apps/wae-cli` – CLI utilities
 - `packages/*` – domain packages (`receipt`, `order`, `offer`, `product`, `customer`, `invoice`, …) plus shared ones (`db`, `core`, `kernel`, `error`, `types`)
 - `packages/integrations/allegro` – Allegro API client (auth, orders, offers)
 - `packages/integrations/wapro` – WAPRO Mag (MSSQL) access

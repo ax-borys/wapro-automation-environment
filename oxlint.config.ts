@@ -25,23 +25,10 @@ export default defineConfig({
       'no-console': 'off',
    },
    overrides: [
-      // Code that doesn't type-check (missing getPendingOrders export, tx.execute);
-      // the unsafe-* rules see its `error` types as any. Remove when it's fixed or deleted.
-      {
-         files: [
-            'apps/wae-cli/src/index.ts',
-            'packages/calls/wapro-mag-create-receipt/**',
-         ],
-         rules: {
-            'typescript/no-unsafe-assignment': 'off',
-            'typescript/no-unsafe-call': 'off',
-            'typescript/no-unsafe-member-access': 'off',
-         },
-      },
       // React's hook rules only apply to the web app; elsewhere `use*` names
       // (e.g. the useTestDb test helper) are plain functions.
       {
-         files: ['packages/**', 'apps/api/**', 'apps/wae-cli/**'],
+         files: ['packages/**', 'apps/api/**'],
          rules: {
             'react-hooks/rules-of-hooks': 'off',
             'react-hooks/exhaustive-deps': 'off',
