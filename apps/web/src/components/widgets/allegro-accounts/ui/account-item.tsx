@@ -29,9 +29,9 @@ import { Spinner } from '@/components/ui/spinner';
 import {
    type AllegroAccount,
    PROBLEM_MESSAGE,
-   timeLeft,
-   useNow,
 } from '@/entities/allegro-account';
+import { useNow } from '@/hooks/use-now';
+import { timeLeft } from '@/lib/time-left';
 import { cn } from '@/lib/utils';
 import { AccountStatusBadge } from './account-status-badge';
 

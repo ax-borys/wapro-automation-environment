@@ -35,12 +35,11 @@ import {
    type AllegroAccount,
    type AllegroAccountsController,
    type AllegroAuthorization,
-   errorMessage,
    PROBLEM_MESSAGE,
-   timeLeft,
-   useNow,
 } from '@/entities/allegro-account';
-import { errorModelSchema, useError } from '@/entities/error';
+import { errorMessage, errorModelSchema, useError } from '@/entities/error';
+import { useNow } from '@/hooks/use-now';
+import { timeLeft } from '@/lib/time-left';
 
 type Props = {
    controller: AllegroAccountsController;
