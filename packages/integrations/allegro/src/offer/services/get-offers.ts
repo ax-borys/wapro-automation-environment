@@ -1,6 +1,6 @@
 import { fetchOffers, QueryParams } from '../api';
 import { mapOffer } from '../mappers/map-offer';
-import { obtainAccessToken } from '../../auth/services/obtain-auth-tokens.mock';
+import { obtainAccessToken } from '../../auth';
 import { store } from '../../store/store';
 import { Offer } from '../types';
 

@@ -102,7 +102,7 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user.deviceCode) return;
+                  if (!user?.deviceCode) return;
 
                   user.deviceCode.used = true;
                }),
@@ -110,7 +110,7 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user.deviceCode) return;
+                  if (!user) return;
 
                   user.cursors[name] = cursor;
                }),
