@@ -85,7 +85,7 @@ export const tokenResponse = (accessToken: string, refreshToken: string) =>
       access_token: accessToken,
       token_type: 'bearer',
       refresh_token: refreshToken,
-      expires_in: 43199,
+      expires_in: 43_199,
       scope: 'allegro_api',
       jti: crypto.randomUUID(),
    });

@@ -17,7 +17,7 @@ const MOCK_TOTAL_COUNT = 50;
 export const MOCK_OFFERS: ApiResponseRawOffer['offers'] = Array.from(
    { length: MOCK_TOTAL_COUNT },
    (_, i) => ({
-      id: String(10000000000 + i + 1),
+      id: String(10_000_000_000 + i + 1),
       name: `Mock offer #${i + 1}`,
       primaryImage: {
          url: `https://placeholder.com/128x128`,

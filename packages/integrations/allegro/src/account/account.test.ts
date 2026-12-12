@@ -119,8 +119,8 @@ describe('connectAccount', () => {
 
       const expiresIn =
          new Date(account.authorization!.expiresAt!).getTime() - Date.now();
-      expect(expiresIn).toBeGreaterThan(3590_000);
-      expect(expiresIn).toBeLessThanOrEqual(3600_000);
+      expect(expiresIn).toBeGreaterThan(3_590_000);
+      expect(expiresIn).toBeLessThanOrEqual(3_600_000);
    });
 
    it('starts the new account at the initial sync date', async () => {

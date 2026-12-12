@@ -29,7 +29,6 @@ export default defineConfig({
       'typescript/only-throw-error': 'off', // 16
       'unicorn/catch-error-name': 'off', // 6
       'unicorn/consistent-function-scoping': 'off', // 6
-      'unicorn/numeric-separators-style': 'off', // 15
    },
    overrides: [
       // Code that doesn't type-check (missing getPendingOrders export, tx.execute);

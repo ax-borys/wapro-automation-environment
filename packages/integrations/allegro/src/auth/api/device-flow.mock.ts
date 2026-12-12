@@ -79,7 +79,7 @@ export async function requestAuthTokens({
       access_token: mockToken(12 * 60 * 60),
       token_type: 'bearer',
       refresh_token: mockToken(90 * 24 * 60 * 60),
-      expires_in: 43199,
+      expires_in: 43_199,
       jti: crypto.randomUUID(),
    };
 }

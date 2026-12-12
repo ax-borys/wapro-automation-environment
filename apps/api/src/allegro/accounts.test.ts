@@ -29,7 +29,7 @@ const tokensAnswer = (login: string) =>
       access_token: allegroJwt(login),
       token_type: 'bearer',
       refresh_token: allegroJwt(login),
-      expires_in: 43199,
+      expires_in: 43_199,
       jti: 'jti',
    });
 

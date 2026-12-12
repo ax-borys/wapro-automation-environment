@@ -7,6 +7,6 @@ export function toWaproDate(date = new Date()) {
       date.getDate(),
    );
 
-   const daysSinceSqlEpoch = (dateOnlyUtc - sqlEpoch) / 86400000;
-   return Math.round(daysSinceSqlEpoch) + 36163;
+   const daysSinceSqlEpoch = (dateOnlyUtc - sqlEpoch) / 86_400_000;
+   return Math.round(daysSinceSqlEpoch) + 36_163;
 }

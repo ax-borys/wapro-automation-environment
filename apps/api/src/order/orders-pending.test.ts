@@ -250,7 +250,7 @@ describe('GET /order/orders/pending', () => {
                  access_token: newToken,
                  token_type: 'bearer',
                  refresh_token: allegroJwt('alice'),
-                 expires_in: 43199,
+                 expires_in: 43_199,
                  jti: 'jti',
               })
             : allegroApi(input, init),

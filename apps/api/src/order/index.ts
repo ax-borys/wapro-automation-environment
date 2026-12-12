@@ -201,7 +201,7 @@ export const order = new Hono()
                      approved: true,
                   },
                   quantity: 2,
-                  price: 20000,
+                  price: 20_000,
                },
                {
                   orderId: 1001,
@@ -220,8 +220,8 @@ export const order = new Hono()
             externalId: 'order_ext_1001',
             src: 'shop_a',
             status: 'COMPLETED',
-            totalToPay: 46500,
-            totalPaid: 46500,
+            totalToPay: 46_500,
+            totalPaid: 46_500,
             paymentMethod: 'PREPAID' as const,
             deliveryAddress: {
                postalCode: '00-001',
