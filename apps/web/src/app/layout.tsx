@@ -4,11 +4,7 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono, Inter } from 'next/font/google';
 import './globals.css';
 import { cn } from '@/lib/utils';
-import {
-   SidebarInset,
-   SidebarProvider,
-   SidebarTrigger,
-} from '@/components/ui/sidebar';
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { AppSidebar } from '@/components/features/app-sidebar';
 import { Header } from '@/components/widgets/header';
 import { ErrorProvider } from '@/components/providers/error-provider';

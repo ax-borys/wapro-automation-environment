@@ -9,7 +9,7 @@ import {
    filterNewOrdersBySrcExternalId,
 } from '../utils/filter-orders';
 import { db } from '@wae/db';
-import { invoiceSchema, Order, receiptSchema, Tx } from '@wae/types';
+import { invoiceSchema, receiptSchema, Tx } from '@wae/types';
 
 export const obtainOrderInputSchema = addOrderInputSchema;
 export const obtainOrderReturnSchema = v.object({

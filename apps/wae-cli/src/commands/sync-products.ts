@@ -1,4 +1,3 @@
-import { db, itemsTable, productsTable } from '@wae/db';
 import { addProductInputSchema, addProducts, getAllProducts } from '@wae/offer';
 import * as wapro from '@wae/wapro';
 import * as v from 'valibot';

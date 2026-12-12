@@ -4,7 +4,6 @@ import { obtainAccessToken } from '../index';
 import { store } from '../../store/store';
 import { AllegroError } from '../../error/allegro-error';
 import {
-   allegroJwt,
    BASIC_AUTH,
    expiredToken,
    formBody,

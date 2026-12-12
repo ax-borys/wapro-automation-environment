@@ -21,12 +21,7 @@ import {
    SidebarMenuSubButton,
    SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
-import {
-   NotebookIcon,
-   PlugsIcon,
-   StorefrontIcon,
-   SunIcon,
-} from '@phosphor-icons/react';
+import { NotebookIcon, StorefrontIcon, SunIcon } from '@phosphor-icons/react';
 import { ChevronRight } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';

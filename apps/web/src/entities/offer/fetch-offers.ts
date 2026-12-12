@@ -1,5 +1,3 @@
-import { ApiResponse } from '@wae/types';
-import { Offer } from '@wae/offer';
 import { client } from '@/lib/client';
 
 export async function fetchOffers() {

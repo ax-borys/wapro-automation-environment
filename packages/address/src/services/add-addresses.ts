@@ -1,4 +1,4 @@
-import { addressesTable, db } from '@wae/db';
+import { addressesTable } from '@wae/db';
 import { addressInputSchema, addressSchema, Tx } from '@wae/types';
 import * as v from 'valibot';
 

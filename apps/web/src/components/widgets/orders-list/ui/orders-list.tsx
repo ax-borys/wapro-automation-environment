@@ -4,13 +4,7 @@ import { Fragment } from 'react/jsx-runtime';
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import {
-   BookIcon,
-   FileTextIcon,
-   NotebookIcon,
-   ReceiptIcon,
-   SmileyIcon,
-} from '@phosphor-icons/react';
+import { NotebookIcon, ReceiptIcon, SmileyIcon } from '@phosphor-icons/react';
 import {
    OrderModel,
    useFetchPendingOrders,
@@ -42,7 +36,6 @@ import {
    ToolbarSearchbar,
 } from '@/components/ui/toolbar';
 import { Spinner } from '@/components/ui/spinner';
-import { ListOrderedIcon } from 'lucide-react';
 import { GroupOrdersActions } from '@/components/features/group-orders-actions';
 
 export function OrdersList() {

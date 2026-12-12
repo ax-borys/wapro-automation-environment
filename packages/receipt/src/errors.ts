@@ -1,7 +1,6 @@
 import {
    BaseError,
    ErrorCode,
-   UpstreamError,
    AppError,
    businessRuleViolation,
 } from '@wae/error';

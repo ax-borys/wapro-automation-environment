@@ -1,4 +1,3 @@
-import { type GetAllOffersWithItemsOutput } from '@wae/offer';
 import { client } from '@/lib/client';
 
 export async function fetchAllOffersWithItems() {

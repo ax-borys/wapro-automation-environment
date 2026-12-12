@@ -14,12 +14,9 @@ import {
    CashRegisterIcon,
    CopyIcon,
    HandCoinsIcon,
-   Icon,
-   InvoiceIcon,
    LinkIcon,
    PackageIcon,
    SealCheckIcon,
-   SpinnerIcon,
    TruckIcon,
    UserIcon,
    XIcon,
@@ -36,7 +33,7 @@ import currency from 'currency.js';
 import React from 'react';
 import { Address } from '@wae/types';
 import { OfferModel, ProductModel } from '@/entities/offer';
-import { OrderModel, PositionModel } from '@/entities/order';
+import { PositionModel } from '@/entities/order';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import Link from 'next/link';
 import { Button } from './button';

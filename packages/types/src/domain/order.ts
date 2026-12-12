@@ -4,25 +4,17 @@ import * as v from 'valibot';
 import {
    fullPositionInputSchema,
    fullPositionSchema,
-   positionInputSchema,
-   positionSchema,
-   positionWithOfferAndItemsInputSchema,
-   positionWithOfferAndItemsSchema,
-   positionWithOfferInputSchema,
    positionWithOfferSchema,
 } from './position';
 import {
-   customerSchema,
    customerWithAddressInputSchema,
    customerWithAddressSchema,
 } from './customer';
 import {
-   recipientSchema,
    recipientWithAddressInputSchema,
    recipientWithAddressSchema,
 } from './recipient';
 import {
-   deliverySchema,
    deliveryWithAddressInputSchema,
    deliveryWithAddressSchema,
 } from './delivery';

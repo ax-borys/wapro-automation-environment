@@ -9,32 +9,25 @@ import {
    DropdownMenuGroup,
    DropdownMenuItem,
    DropdownMenuLabel,
-   DropdownMenuPortal,
-   DropdownMenuSeparator,
    DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
    BadgeFiskalNumber,
    BadgePaid,
    BadgePickup,
-   BadgeReceiptNumber,
 } from '@/components/ui/receipt-card';
-import { Separator } from '@/components/ui/separator';
 import { formatFullname, OrderModel } from '@/entities/order';
 import {
    ArrowSquareOutIcon,
    CaretDownIcon,
    CaretRightIcon,
    CashRegisterIcon,
-   LinkIcon,
    PenIcon,
 } from '@phosphor-icons/react';
-import { ArrowSquareOut } from '@phosphor-icons/react/dist/ssr';
 import { createColumnHelper } from '@tanstack/react-table';
-import { GetReceiptOutput, GetReceiptsInput } from '@wae/receipt';
-import { Customer, Invoice, Order, Receipt, Recipient } from '@wae/types';
+import { Order } from '@wae/types';
 import currency from 'currency.js';
-import { EditIcon, EllipsisVerticalIcon } from 'lucide-react';
+import { EllipsisVerticalIcon } from 'lucide-react';
 import Link from 'next/link';
 import { type ComponentProps, useState } from 'react';
 

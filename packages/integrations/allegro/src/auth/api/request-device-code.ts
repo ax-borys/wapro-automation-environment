@@ -24,11 +24,6 @@ const deviceCodeErrorResponseSchema = v.object({
    error_description: v.nullish(v.string()),
 });
 
-type DeviceCodeResponse = v.InferOutput<typeof deviceCodeResponseSchema>;
-type DeviceCodeErrorResponse = v.InferOutput<
-   typeof deviceCodeErrorResponseSchema
->;
-
 export async function requestDeviceCode({
    clientId,
    clientSecret,

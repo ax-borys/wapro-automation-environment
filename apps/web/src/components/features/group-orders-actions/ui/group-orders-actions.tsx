@@ -29,8 +29,6 @@ export function GroupOrdersActions({
    const cancellableOrders = orders.filter(({ original }) =>
       isCancellable(original),
    );
-   const everyIsCancellable =
-      orders.length > 0 && orders.length === cancellableOrders.length;
    const atLeastOneIsCancellable = cancellableOrders.length > 0;
 
    return (

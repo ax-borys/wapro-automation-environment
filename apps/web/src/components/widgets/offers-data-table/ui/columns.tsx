@@ -4,30 +4,14 @@ import { Button } from '@/components/ui/button';
 import { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
 import { OfferModel, ProductModel } from '@/entities/offer';
 import {
-   BusIcon,
-   CheckFatIcon,
-   CheckIcon,
-   CircleIcon,
-   PauseCircleIcon,
    PauseIcon,
-   PlayCircleIcon,
-   PlayIcon,
    PulseIcon,
    SealCheckIcon,
-   SealIcon,
    TruckIcon,
    WarningIcon,
 } from '@phosphor-icons/react';
-import { XIcon } from '@phosphor-icons/react/dist/ssr';
 import { createColumnHelper } from '@tanstack/react-table';
-import {
-   CircleDashedIcon,
-   CircleDot,
-   CircleDotIcon,
-   CircleOff,
-   EditIcon,
-   HeartPulseIcon,
-} from 'lucide-react';
+import { EditIcon } from 'lucide-react';
 import Image from 'next/image';
 
 export type OfferData = Pick<

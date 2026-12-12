@@ -1,4 +1,4 @@
-import { db, offersTable } from '@wae/db';
+import { offersTable } from '@wae/db';
 import { Offer, OfferInput, Tx } from '@wae/types';
 
 export type CreateOfferInput = OfferInput;

@@ -7,15 +7,13 @@ import {
 } from '@wae/types';
 import { dbWapro, recordReceipt, RecordReceiptOutput } from '@wae/wapro';
 import * as v from 'valibot';
-import { db, positionsTable, productsTable, receiptsTable } from '@wae/db';
+import { receiptsTable } from '@wae/db';
 import { createInsertSchema } from 'drizzle-orm/valibot';
 import { GenerateReceiptInput } from '../schema';
 import { generateReceipts } from './generate-receipts';
 import {
    SaveReceiptInput,
    saveReceiptInputSchema,
-   saveReceiptOutputSchema,
-   SaveReceiptReturnOutput,
    saveReceipts,
 } from './save-receipts';
 import currency from 'currency.js';

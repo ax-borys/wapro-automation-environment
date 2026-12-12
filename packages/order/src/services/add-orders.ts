@@ -1,25 +1,18 @@
 import * as v from 'valibot';
 import {
-   addressInputSchema,
-   addressSchema,
    itemSchema,
    offerInputSchema,
    offerSchema,
-   Order,
-   OrderInput,
    orderInputSchema,
-   OrderPoisitionInput,
    orderPositionInputSchema,
-   orderPositionSchema,
    orderSchema,
    PositionInput,
    positionInputSchema,
    positionSchema,
    productSchema,
-   recipientFullInputSchema,
    Tx,
 } from '@wae/types';
-import { db, ordersTable, positionsTable } from '@wae/db';
+import { ordersTable, positionsTable } from '@wae/db';
 import { businessRuleViolation } from '@wae/error';
 
 export const addOrderInputSchema = v.object({

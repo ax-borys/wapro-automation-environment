@@ -1,7 +1,6 @@
 import fs from 'fs';
 import { recordReceipt, dbWapro as db } from '@wae/wapro';
 import { closeConnection } from '@wae/wapro';
-import { WaproConfig, Mapping, Order } from '@wae/types';
 import { getAllOffers } from './commands/get-all-offers';
 import { getPendingOrders } from '@wae/allegro';
 import { syncProducts } from './commands/sync-products';
@@ -38,15 +37,6 @@ async function convertImgSrcCommnd() {
    const result = await convertImgSrcToS128b();
    process.stdout.write(JSON.stringify(result, null, 3));
 }
-
-const config: WaproConfig = {
-   companyId: 1,
-   cashRegisterId: 1,
-   bankAccountNumber: 0,
-   userId: 3000001,
-   counterPartyId: 1,
-   stockId: 1,
-};
 
 async function createReceiptsCommand(arg: string) {
    if (!db) {

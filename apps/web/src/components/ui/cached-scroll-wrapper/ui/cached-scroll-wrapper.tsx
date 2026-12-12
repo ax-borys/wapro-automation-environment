@@ -2,7 +2,7 @@
 
 import { cn } from '@/lib/utils';
 import { enableMapSet } from 'immer';
-import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 

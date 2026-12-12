@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import { Badge } from '../badge';
-import { CopyIcon, InvoiceIcon } from '@phosphor-icons/react';
+import { CopyIcon } from '@phosphor-icons/react';
 import { Button } from '../button';
 
 export function InvoiceNumberBadge({

@@ -1,12 +1,11 @@
 'use client';
 import {
-   ColumnDef,
    Row,
    RowData,
    type Table as TableType,
    flexRender,
 } from '@tanstack/react-table';
-import { DataTableFeatures, features } from './data-table-features';
+import { features } from './data-table-features';
 import {
    Table,
    TableBody,
@@ -22,7 +21,7 @@ import {
    EmptyMedia,
    EmptyTitle,
 } from '../empty';
-import { FileTextIcon, RecordIcon } from '@phosphor-icons/react';
+import { FileTextIcon } from '@phosphor-icons/react';
 import React, { Fragment, ReactNode } from 'react';
 
 interface DataTableProps<TData extends RowData> {

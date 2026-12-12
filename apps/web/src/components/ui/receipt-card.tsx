@@ -1,7 +1,5 @@
 'use client';
-import Image from 'next/image';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from './card';
-import { Checkbox } from './checkbox';
+import { Card, CardContent, CardFooter, CardHeader } from './card';
 import {
    Table,
    TableBody,
@@ -9,21 +7,15 @@ import {
    TableHeader,
    TableRow,
    TableCell,
-   TableCaption,
    TableFooter,
 } from './table';
 import { Badge } from './badge';
-import { Button } from './button';
-import { Separator } from './separator';
-import { BadgeCheck } from 'lucide-react';
 import {
    CashRegisterIcon,
    CopyIcon,
    HandCoinsIcon,
-   ReceiptIcon,
    SealCheckIcon,
    TruckIcon,
-   User,
    UserIcon,
 } from '@phosphor-icons/react';
 import {
@@ -31,13 +23,12 @@ import {
    ItemContent,
    ItemMedia,
    ItemTitle,
-   ItemActions,
    ItemDescription,
 } from './item';
 import { cn } from '@/lib/utils';
 import currency from 'currency.js';
 import React from 'react';
-import { Address, Delivery } from '@wae/types';
+import { Address } from '@wae/types';
 
 export function BadgePaid({
    className,

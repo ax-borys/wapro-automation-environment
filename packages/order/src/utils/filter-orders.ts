@@ -7,9 +7,6 @@ export const filterOrdersInputSchema = v.array(
    v.pick(addOrderInputSchema, ['src', 'externalId']),
 );
 
-type FilterOrdersInput = v.InferInput<typeof filterOrdersInputSchema>;
-type FilterOrdersReturn = FilterOrdersInput;
-
 type SrcExternalId = Record<string, any> & { src: string; externalId: string };
 
 type keySrcExternalId = (keySrc: string, keyExternalId: string) => string;

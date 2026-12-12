@@ -1,8 +1,6 @@
-import { createSelectSchema } from 'drizzle-orm/valibot';
 import { Offer } from '../schemas';
-import { db, itemsTable, productsTable } from '@wae/db';
-import * as v from 'valibot';
-import { and, eq, inArray } from 'drizzle-orm';
+import { db, itemsTable } from '@wae/db';
+import { and, inArray } from 'drizzle-orm';
 import { Product } from '@wae/types';
 
 export type GetAllOffersWithItemsOutput = (Offer & {

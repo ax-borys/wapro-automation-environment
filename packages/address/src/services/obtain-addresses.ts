@@ -1,11 +1,9 @@
-import { addressesTable, db } from '@wae/db';
+import { addressesTable } from '@wae/db';
 import { addressInputSchema, addressSchema, Tx } from '@wae/types';
-import { and, eq, or, SQL, Table } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { compareAddresses } from '../utils/compare-addresses';
-import { addAddresses } from './add-addresses';
 import { createObtainEntities } from '@wae/kernel';
-import { createSelectSchema } from 'drizzle-orm/valibot';
 
 const addAddressesInputSchema = v.omit(addressInputSchema, ['id']);
 const addAddressReturnSchema = addressSchema;

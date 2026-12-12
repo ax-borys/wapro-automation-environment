@@ -66,7 +66,7 @@ export function OrdersDataTable({ initialData }: { initialData: OrderData[] }) {
       });
    }, [date]);
 
-   const { globalFilter, table, isMounted, setGlobalFilter } = useDataTable(
+   const { globalFilter, table, setGlobalFilter } = useDataTable(
       data,
       columns,
       {

@@ -1,5 +1,5 @@
 import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
-import { db, itemsTable, offersTable } from '@wae/db';
+import { itemsTable, offersTable } from '@wae/db';
 import * as v from 'valibot';
 import { and, eq } from 'drizzle-orm';
 import { Tx } from '@wae/types';

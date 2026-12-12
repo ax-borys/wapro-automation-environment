@@ -1,12 +1,6 @@
 import { productsTable } from '@wae/db';
 import { diffProducts, mapBySrcExternalId } from '@wae/kernel';
-import {
-   Product,
-   ProductInput,
-   productInputSchema,
-   productSchema,
-   Tx,
-} from '@wae/types';
+import { Product, productInputSchema, productSchema, Tx } from '@wae/types';
 import { eq, inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 import { removeProductsById } from './remove-products';

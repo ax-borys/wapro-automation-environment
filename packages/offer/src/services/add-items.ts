@@ -1,4 +1,4 @@
-import { db, itemsTable, productsTable } from '@wae/db';
+import { db, itemsTable } from '@wae/db';
 import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
 import * as v from 'valibot';
 

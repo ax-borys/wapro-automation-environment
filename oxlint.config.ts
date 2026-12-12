@@ -16,7 +16,6 @@ export default defineConfig({
       'import/no-namespace': 'off', // 111
       'no-console': 'off', // 38
       'no-promise-executor-return': 'off', // 3
-      'no-unused-vars': 'off', // 151
       'object-shorthand': 'off', // 2
       'quality/no-chained-type-assertions': 'off', // 9
       'quality/no-known-value-widening': 'off', // 7

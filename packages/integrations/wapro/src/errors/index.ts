@@ -1,4 +1,4 @@
-import { BaseError, UpstreamError, ErrorCode } from '@wae/error';
+import { UpstreamError, ErrorCode } from '@wae/error';
 
 export class WaproError<
    TDetails extends Record<string, any> | undefined = undefined,
