@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { drizzle } from 'drizzle-orm/libsql';
 import { relations } from './schemas';
 
@@ -5,6 +6,9 @@ export const createDb = (pathToDbFile: string) =>
    drizzle('file:' + pathToDbFile, { relations });
 
 export type Db = ReturnType<typeof createDb>;
+
+/** The migrations folder; resolved from the built dist/ next to it. */
+export const migrationsFolder = resolve(import.meta.dirname, '../drizzle');
 
 let instance: Db | null = null;
 export let filePath: string | null;
@@ -56,4 +60,3 @@ export {
    invoicesTable,
 } from './schemas';
 
-export * from './testing';

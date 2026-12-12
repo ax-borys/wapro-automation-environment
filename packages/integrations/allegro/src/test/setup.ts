@@ -4,7 +4,8 @@ import {
    providePersistentStore,
    store,
 } from '../store/store';
-import { memoryStorage, TEST_CONFIG } from './helpers';
+import { memoryStorage } from '@wae/test';
+import { TEST_CONFIG } from '../testing';
 
 // The package keeps a single store instance per module graph, and Vitest isolates
 // every test file, so the store is provided once per file and emptied before each test.

@@ -2,12 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseErrorBody } from '../test/error-body';
 import { testClient } from 'hono/testing';
 import { app } from '../app';
-import {
-   addAllegroUser,
-   allegroJwt,
-   jsonResponse,
-   storedUser,
-} from '../test/allegro';
+import { allegroJwt } from '@wae/allegro/testing';
+import { jsonResponse } from '@wae/test';
+import { addAllegroUser, storedUser } from '../test/allegro';
 
 const client = testClient(app);
 const accounts = client.allegro.accounts;

@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { requestAuthTokens } from './request-auth-tokens';
 import { AllegroError } from '../../error/allegro-error';
-import {
-   BASIC_AUTH,
-   formBody,
-   jsonResponse,
-   mockFetch,
-   tokenResponse,
-   asAllegroError,
-} from '../../test/helpers';
+import { formBody, jsonResponse, mockFetch } from '@wae/test';
+import { BASIC_AUTH, tokenResponse, asAllegroError } from '../../testing';
 
 const credentials = { clientId: 'client-id', clientSecret: 'client-secret' };
 

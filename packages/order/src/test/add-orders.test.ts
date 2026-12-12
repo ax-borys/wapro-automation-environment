@@ -1,46 +1,11 @@
-import {
-   addressesTable,
-   customersTable,
-   db,
-   deliveriesTable,
-   offersTable,
-   ordersTable,
-   positionsTable,
-   recipientsTable,
-} from '@wae/db';
+import { db, ordersTable, positionsTable } from '@wae/db';
+import { seedOffer, seedOrderRefs } from '@wae/test';
 import { addOrders } from '../services/add-orders';
 
 async function seed() {
-   const [address] = await db
-      .insert(addressesTable)
-      .values({
-         postalCode: '00-001',
-         street: 'Street 1',
-         countryCode: 'PL',
-         city: 'City',
-      })
-      .returning();
-   const [customer] = await db.insert(customersTable).values({}).returning();
-   const [recipient] = await db
-      .insert(recipientsTable)
-      .values({ addressId: address.id })
-      .returning();
-   const [delivery] = await db
-      .insert(deliveriesTable)
-      .values({ addressId: address.id })
-      .returning();
-   await db.insert(offersTable).values({
-      externalId: 'offer-1',
-      src: 'allegro',
-      title: 'Offer',
-      imgSrc: '',
-   });
-
-   return {
-      customerId: customer.id,
-      recepientId: recipient.id,
-      deliveryId: delivery.id,
-   };
+   const refs = await seedOrderRefs();
+   await seedOffer({ externalId: 'offer-1', src: 'allegro', title: 'Offer' });
+   return refs;
 }
 
 function orderInput(
@@ -111,15 +76,7 @@ describe('addOrders()', () => {
 
    it("links a position to the offer from the position's source", async () => {
       const refs = await seed();
-      const [shopOffer] = await db
-         .insert(offersTable)
-         .values({
-            externalId: 'offer-1',
-            src: 'shop',
-            title: 'Shop offer',
-            imgSrc: '',
-         })
-         .returning();
+      const shopOffer = await seedOffer({ externalId: 'offer-1', src: 'shop' });
 
       const [added] = await add([
          orderInput(refs, 'order-1', 'allegro', 'shop'),

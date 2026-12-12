@@ -3,14 +3,8 @@ import { getAllOffers } from './get-all-offers';
 import { getOffersById } from './get-offers';
 import { store } from '../../store/store';
 import { AllegroError } from '../../error/allegro-error';
-import {
-   bearer,
-   freshToken,
-   jsonResponse,
-   makeUser,
-   mockFetch,
-   offersPage,
-} from '../../test/helpers';
+import { bearer, jsonResponse, mockFetch } from '@wae/test';
+import { freshToken, makeUser, offersPage } from '../../testing';
 
 function seedUsers() {
    const tokens = { alice: freshToken('alice'), bob: freshToken('bob') };

@@ -1,10 +1,10 @@
 import { db, itemsTable, productsTable } from '@wae/db';
 import { getAllOffersWithItems } from '../../services/get-all-offers-with-items';
-import { generateTestOffer, seedOffer } from '../helpers';
+import { seedOffer } from '@wae/test';
 
 describe('getAllOffersWithItems()', () => {
    it("gives each product its own item's quantity", async () => {
-      const offer = await seedOffer(generateTestOffer());
+      const offer = await seedOffer();
       const [cable, charger] = await db
          .insert(productsTable)
          .values([
@@ -34,7 +34,7 @@ describe('getAllOffersWithItems()', () => {
    });
 
    it('gives an offer without linked products no items', async () => {
-      const offer = await seedOffer(generateTestOffer());
+      const offer = await seedOffer();
 
       expect(await getAllOffersWithItems()).toEqual([{ ...offer, items: [] }]);
    });

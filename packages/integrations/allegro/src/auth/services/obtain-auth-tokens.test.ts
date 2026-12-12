@@ -3,17 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { obtainAccessToken } from '../index';
 import { store } from '../../store/store';
 import { AllegroError } from '../../error/allegro-error';
+import { formBody, jsonResponse, mockFetch } from '@wae/test';
 import {
    BASIC_AUTH,
    expiredToken,
-   formBody,
    freshToken,
-   jsonResponse,
    makeUser,
-   mockFetch,
    tokenResponse,
    asAllegroError,
-} from '../../test/helpers';
+} from '../../testing';
 
 const user = (name: string) => store.getState().getUserByName(name)!;
 

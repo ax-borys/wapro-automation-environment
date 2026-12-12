@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { describe, expect, it } from 'vitest';
 import { AllegroError } from '../../error';
-import { allegroJwt, expiredToken, freshToken } from '../../test/helpers';
+import { allegroJwt, expiredToken, freshToken } from '../../testing';
 import { decodeAllegroToken, isTokenFresh, tokenExpiresAt } from './jwt';
 import {
    allegroAnswer,

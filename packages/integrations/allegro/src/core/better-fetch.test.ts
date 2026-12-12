@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as v from 'valibot';
 import { describeAllegroError, fetchWithValidation } from './better-fetch';
 import { AllegroError } from '../error/allegro-error';
-import { jsonResponse, mockFetch, asAllegroError } from '../test/helpers';
+import { jsonResponse, mockFetch } from '@wae/test';
+import { asAllegroError } from '../testing';
 
 const schema = v.object({ id: v.string() });
 const errorSchema = v.object({ error: v.string() });

@@ -4,15 +4,10 @@ import { testClient } from 'hono/testing';
 import { fetchCursor } from '@wae/allegro';
 import { db, offersTable, ordersTable } from '@wae/db';
 import { app } from '../app';
-import {
-   addAllegroUser,
-   allegroJwt,
-   fakeAllegro,
-   INITIAL_CURSOR,
-   jsonResponse,
-   rawOrder,
-   storedUser,
-} from '../test/allegro';
+import { allegroJwt, fakeAllegro, rawOrder } from '@wae/allegro/testing';
+import { jsonResponse } from '@wae/test';
+import { addAllegroUser, storedUser } from '../test/allegro';
+import { TEST_CONFIG } from '@wae/allegro/testing';
 
 const client = testClient(app);
 
@@ -76,13 +71,17 @@ describe('GET /order/orders/pending', () => {
    it('pulls every account with its own token and cursor and returns all their orders', async () => {
       const alice = addAllegroUser('alice', {
          cursors: {
-            readyForProcessingOrders: { lastSyncUpdatedAt: INITIAL_CURSOR },
+            readyForProcessingOrders: {
+               lastSyncUpdatedAt: TEST_CONFIG.initialCursorUpdatedAtIsoDate,
+            },
             processingOrders: { lastSyncUpdatedAt: '2026-12-01T00:00:00.000Z' },
          },
       });
       const bob = addAllegroUser('bob', {
          cursors: {
-            readyForProcessingOrders: { lastSyncUpdatedAt: INITIAL_CURSOR },
+            readyForProcessingOrders: {
+               lastSyncUpdatedAt: TEST_CONFIG.initialCursorUpdatedAtIsoDate,
+            },
             processingOrders: { lastSyncUpdatedAt: '2026-12-05T00:00:00.000Z' },
          },
       });
@@ -116,7 +115,7 @@ describe('GET /order/orders/pending', () => {
          'bob-1',
       ]);
 
-      const sent = ordersRequests().map((request) => ({
+      const sent = ordersRequests().map(({ request }) => ({
          token: request.headers.get('Authorization'),
          since: new URL(request.url).searchParams.get('updatedAt.gte'),
       }));
@@ -234,7 +233,7 @@ describe('GET /order/orders/pending', () => {
    it('refreshes an expired access token and stores the new one', async () => {
       const newToken = allegroJwt('alice');
       addAllegroUser('alice', {
-         accessToken: allegroJwt('alice', -60),
+         accessToken: allegroJwt('alice', { expiresIn: -60 }),
          refreshToken: allegroJwt('alice'),
       });
       const { fetchMock } = fakeAllegro({
@@ -299,14 +298,14 @@ describe('GET /order/orders/pending', () => {
          },
       });
       expect(await db.select().from(ordersTable)).toHaveLength(0);
-      expect(cursorOf('alice')).toBe(INITIAL_CURSOR);
-      expect(cursorOf('bob')).toBe(INITIAL_CURSOR);
+      expect(cursorOf('alice')).toBe(TEST_CONFIG.initialCursorUpdatedAtIsoDate);
+      expect(cursorOf('bob')).toBe(TEST_CONFIG.initialCursorUpdatedAtIsoDate);
    });
 
    it('answers 422 BAD_DEVICE_CODE when an account must be authorized again', async () => {
       addAllegroUser('alice', {
-         accessToken: allegroJwt('alice', -60),
-         refreshToken: allegroJwt('alice', -60),
+         accessToken: allegroJwt('alice', { expiresIn: -60 }),
+         refreshToken: allegroJwt('alice', { expiresIn: -60 }),
          deviceCode: { value: 'device', used: true },
       });
       const { fetchMock } = fakeAllegro({});
@@ -349,7 +348,7 @@ describe('GET /order/orders/pending', () => {
             },
          },
       });
-      expect(cursorOf('alice')).toBe(INITIAL_CURSOR);
+      expect(cursorOf('alice')).toBe(TEST_CONFIG.initialCursorUpdatedAtIsoDate);
    });
 
    it('answers 422 BAD_DEVICE_CODE once when Allegro rejects a device code, then stops sending it', async () => {
@@ -393,7 +392,7 @@ describe('GET /order/orders/pending', () => {
 
    it('answers 422 BAD_DEVICE_CODE and clears the tokens when the seller revoked access', async () => {
       addAllegroUser('alice', {
-         accessToken: allegroJwt('alice', -60),
+         accessToken: allegroJwt('alice', { expiresIn: -60 }),
          refreshToken: allegroJwt('alice'),
       });
       const { fetchMock } = fakeAllegro({});

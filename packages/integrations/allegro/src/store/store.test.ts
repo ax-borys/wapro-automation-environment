@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPersistentStore, store } from './store';
-import { makeUser, memoryStorage, TEST_CONFIG } from '../test/helpers';
+import { memoryStorage } from '@wae/test';
+import { makeUser, TEST_CONFIG } from '../testing';
 
 const state = () => store.getState();
 

@@ -1,3 +1,3 @@
-import { useTestDb } from '@wae/db';
+import { useTestDb } from '@wae/test';
 
 useTestDb();

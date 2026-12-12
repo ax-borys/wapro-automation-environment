@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fetchCursor, pullProcessingOrdersSince } from '@wae/allegro';
 import { db, ordersTable } from '@wae/db';
-import { addAllegroUser, fakeAllegro, rawOrder } from '../test/allegro';
+import { fakeAllegro, rawOrder } from '@wae/allegro/testing';
+import { addAllegroUser } from '../test/allegro';
 import { saveAllegroOrders } from './save-allegro-orders';
 
 async function pulledOrders() {

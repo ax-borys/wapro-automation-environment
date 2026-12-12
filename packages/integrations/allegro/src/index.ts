@@ -13,6 +13,7 @@ export {
    providePersistentStore,
    type StateStorage,
    type AppStore,
+   type User,
 } from './store/store';
 
 export * from './core/cursors';

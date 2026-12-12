@@ -1,7 +1,9 @@
+// Allegro fixtures for tests: tokens, users, raw API answers and a fake Allegro API.
+// Exported as @wae/allegro/testing; never imported by the package's own code.
 import jwt from 'jsonwebtoken';
-import { vi } from 'vitest';
+import { bearer, jsonResponse, mockFetch } from '@wae/test';
 import { AllegroError } from '../error';
-import type { StateStorage, User } from '../store/store';
+import type { User } from '../store/store';
 import type { RawOrder } from '../order/types';
 
 export const TEST_CONFIG = {
@@ -12,21 +14,6 @@ export const TEST_CONFIG = {
 };
 
 export const BASIC_AUTH = `Basic ${btoa('client-id:client-secret')}`;
-
-export function memoryStorage(): StateStorage & {
-   clear: () => void;
-   data: Map<string, string>;
-} {
-   const data = new Map<string, string>();
-
-   return {
-      data,
-      getItem: (key) => data.get(key) ?? null,
-      setItem: (key, value) => void data.set(key, value),
-      removeItem: (key) => void data.delete(key),
-      clear: () => data.clear(),
-   };
-}
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -75,12 +62,6 @@ export function makeUser(name: string, overrides: Partial<User> = {}): User {
    };
 }
 
-export const jsonResponse = (body: unknown, status = 200) =>
-   new Response(JSON.stringify(body), {
-      status,
-      headers: { 'Content-Type': 'application/json' },
-   });
-
 export const tokenResponse = (accessToken: string, refreshToken: string) =>
    jsonResponse({
       access_token: accessToken,
@@ -91,44 +72,18 @@ export const tokenResponse = (accessToken: string, refreshToken: string) =>
       jti: crypto.randomUUID(),
    });
 
-type Handler = (request: Request) => Response | Promise<Response>;
-
-/**
- * Replaces global fetch. Every request goes through `handler`, and each one is kept
- * (with its body read up front) so tests can assert on what was sent to Allegro.
- */
-export function mockFetch(handler: Handler) {
-   const requests: Array<{ request: Request; body: string }> = [];
-
-   const fetchMock = vi.fn(
-      async (input: RequestInfo | URL, init?: RequestInit) => {
-         const request = new Request(input, init);
-         const body = await request.clone().text();
-
-         requests.push({ request, body });
-
-         return handler(request);
-      },
-   );
-
-   vi.stubGlobal('fetch', fetchMock);
-
-   return { fetchMock, requests };
-}
-
-export const formBody = (body: string) =>
-   Object.fromEntries(new URLSearchParams(body));
-
 export function rawOrder(
    id: string,
    {
       offerIds = ['offer-1'],
-      fulfillmentStatus = 'NEW',
+      fulfillmentStatus = 'SENT',
       updatedAt = '2026-12-01T10:00:00.000Z',
+      buyerLogin = `login-${id}`,
    }: {
       offerIds?: Array<string>;
       fulfillmentStatus?: RawOrder['fulfillment']['status'];
       updatedAt?: string;
+      buyerLogin?: string;
    } = {},
 ): RawOrder {
    return {
@@ -136,7 +91,7 @@ export function rawOrder(
       buyer: {
          id: `buyer-${id}`,
          email: `${id}@example.com`,
-         login: `login-${id}`,
+         login: buyerLogin,
          firstName: 'Jan',
          lastName: 'Kowalski',
          companyName: null,
@@ -202,13 +157,61 @@ export const offersPage = (ids: Array<string>) =>
       totalCount: ids.length,
    });
 
-export const bearer = (request: Request) =>
-   request.headers.get('Authorization')?.replace(/^Bearer /, '');
-
 /** The value as an AllegroError; fails the test when it is anything else. */
 export function asAllegroError(value: unknown): AllegroError {
    if (!(value instanceof AllegroError)) {
       throw new Error(`Expected an AllegroError, got ${String(value)}`);
    }
    return value;
+}
+
+export type FakeAccount = {
+   token: string;
+   orders: Array<RawOrder>;
+   offers: Array<string>;
+};
+
+/**
+ * Replaces global fetch with a fake Allegro REST API for several seller accounts.
+ * The access token decides which account a request belongs to, as on the real API.
+ */
+export function fakeAllegro(accounts: Record<string, FakeAccount>) {
+   const { fetchMock, requests } = mockFetch((request) => {
+      const url = new URL(request.url);
+      const owner = Object.keys(accounts).find(
+         (name) => accounts[name].token === bearer(request),
+      );
+
+      if (!owner) {
+         return jsonResponse(
+            { errors: [{ code: 'NotAuthorizedException' }] },
+            401,
+         );
+      }
+
+      const account = accounts[owner];
+
+      if (url.pathname === '/order/checkout-forms') {
+         const gte = url.searchParams.get('updatedAt.gte');
+         return ordersPage(
+            account.orders.filter((order) => !gte || order.updatedAt >= gte),
+         );
+      }
+
+      if (url.pathname === '/sale/offers') {
+         const ids = url.searchParams.getAll('offer.id');
+         return offersPage(
+            account.offers.filter((id) => !ids.length || ids.includes(id)),
+         );
+      }
+
+      return jsonResponse({ errors: [] }, 404);
+   });
+
+   const ordersRequests = () =>
+      requests.filter(({ request }) =>
+         request.url.includes('/order/checkout-forms'),
+      );
+
+   return { fetchMock, requests, ordersRequests };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fetchCursor, saveCursor } from './cursor-actions';
 import { store } from '../store/store';
-import { makeUser, TEST_CONFIG, asAllegroError } from '../test/helpers';
+import { makeUser, TEST_CONFIG, asAllegroError } from '../testing';
 import { AllegroError } from '../error/allegro-error';
 
 describe('fetchCursor / saveCursor', () => {

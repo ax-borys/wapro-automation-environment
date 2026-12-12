@@ -1,60 +1,18 @@
-import {
-   addressesTable,
-   customersTable,
-   db,
-   deliveriesTable,
-   offersTable,
-   ordersTable,
-   positionsTable,
-   recipientsTable,
-} from '@wae/db';
+import { db, positionsTable } from '@wae/db';
+import { seedOffer, seedOrder, seedOrderRefs } from '@wae/test';
 import { saveReceipts } from '../services/save-receipts';
 
-/** Orders and offers with the given ids, each order with one position per offer. */
+/** Orders and offers with the given ids, and one position for each pair. */
 async function seedPositions(pairs: Array<[orderId: number, offerId: number]>) {
-   const [address] = await db
-      .insert(addressesTable)
-      .values({
-         postalCode: '00-001',
-         street: 'Street 1',
-         countryCode: 'PL',
-         city: 'City',
-      })
-      .returning();
-   const [customer] = await db.insert(customersTable).values({}).returning();
-   const [recipient] = await db
-      .insert(recipientsTable)
-      .values({ addressId: address.id })
-      .returning();
-   const [delivery] = await db
-      .insert(deliveriesTable)
-      .values({ addressId: address.id })
-      .returning();
+   const refs = await seedOrderRefs();
 
-   await db.insert(ordersTable).values(
-      [...new Set(pairs.map(([orderId]) => orderId))].map((id) => ({
-         id,
-         customerId: customer.id,
-         recepientId: recipient.id,
-         deliveryId: delivery.id,
-         externalId: `order-${id}`,
-         src: 'allegro',
-         status: 'PROCESSING' as const,
-         totalToPay: 100,
-         totalPaid: 100,
-         paymentMethod: 'PREPAID' as const,
-         preparedAt: new Date(),
-      })),
-   );
-   await db.insert(offersTable).values(
-      [...new Set(pairs.map(([, offerId]) => offerId))].map((id) => ({
-         id,
-         externalId: `offer-${id}`,
-         src: 'allegro',
-         title: `Offer ${id}`,
-         imgSrc: '',
-      })),
-   );
+   for (const id of new Set(pairs.map(([orderId]) => orderId))) {
+      await seedOrder(refs, { id, externalId: `order-${id}` });
+   }
+   for (const id of new Set(pairs.map(([, offerId]) => offerId))) {
+      await seedOffer({ id, externalId: `offer-${id}` });
+   }
+
    await db.insert(positionsTable).values(
       pairs.map(([orderId, offerId]) => ({
          orderId,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getUserNames } from './users';
 import { store } from '../store/store';
-import { makeUser } from '../test/helpers';
+import { makeUser } from '../testing';
 
 describe('getUserNames', () => {
    it('returns an empty list when there are no users', () => {

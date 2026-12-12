@@ -14,17 +14,15 @@ import { obtainAccessToken } from '../auth';
 import { store } from '../store/store';
 import { saveTokens } from '../auth/utils/save-tokens';
 import { AllegroError } from '../error/allegro-error';
+import { formBody, jsonResponse, mockFetch } from '@wae/test';
 import {
    BASIC_AUTH,
    expiredToken,
-   formBody,
    freshToken,
-   jsonResponse,
    makeUser,
-   mockFetch,
    TEST_CONFIG,
    tokenResponse,
-} from '../test/helpers';
+} from '../testing';
 
 const deviceCodeAnswer = (n = 1) =>
    jsonResponse({

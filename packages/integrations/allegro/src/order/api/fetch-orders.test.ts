@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fetchOrders } from './fetch-orders';
 import { AllegroError } from '../../error/allegro-error';
-import {
-   jsonResponse,
-   mockFetch,
-   ordersPage,
-   rawOrder,
-} from '../../test/helpers';
+import { jsonResponse, mockFetch } from '@wae/test';
+import { ordersPage, rawOrder } from '../../testing';
 
 const auth = { accessToken: 'token-a', userAgent: 'wae-test/1.0' };
 const orders = (count: number, from = 0) =>

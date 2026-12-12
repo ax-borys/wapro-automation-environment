@@ -1,33 +1,65 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { filePath, initDb } from '..';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { reset } from 'drizzle-seed';
-import * as schema from '../schemas';
-import { isTable } from 'drizzle-orm';
+import {
+   addressesTable,
+   customersTable,
+   deliveriesTable,
+   filePath,
+   initDb,
+   invoicesTable,
+   itemsTable,
+   migrationsFolder,
+   offersTable,
+   ordersTable,
+   positionsTable,
+   productsTable,
+   receiptsTable,
+   recipientsTable,
+} from '@wae/db';
 
-const tables = Object.values(schema).filter(isTable);
+const tables = [
+   addressesTable,
+   customersTable,
+   recipientsTable,
+   deliveriesTable,
+   ordersTable,
+   receiptsTable,
+   invoicesTable,
+   positionsTable,
+   productsTable,
+   offersTable,
+   itemsTable,
+];
 
 const DB_FILENAME = 'vitest.test.db';
-const migrationsFolder = resolve(import.meta.dirname, '../drizzle/');
 
+/**
+ * Gives the test file its own SQLite database: a migrated temp file, emptied before
+ * each test and removed after the file. Call it once in a Vitest setup file.
+ */
 export function useTestDb() {
    let dir: string | null = null;
    let db: ReturnType<typeof initDb> | null = null;
-   let testFilePath: string | null;
+   let testFilePath: string | null = null;
+
+   const assertTestDb = () => {
+      if (filePath !== testFilePath) {
+         throw new Error(
+            'Refuse to perform actions on non-testing database. Database has been initialized before.',
+         );
+      }
+   };
 
    beforeAll(async () => {
       dir = mkdtempSync(join(tmpdir(), 'vitest-test-db-'));
       testFilePath = join(dir, DB_FILENAME);
 
       db = initDb(testFilePath);
-
-      if (filePath !== testFilePath) {
-         throw new Error(
-            'Refuse to perform actions on non-testing database. Database has been initialized before.',
-         );
-      }
+      assertTestDb();
 
       await migrate(db, { migrationsFolder });
    });
@@ -36,17 +68,12 @@ export function useTestDb() {
       if (!db) {
          throw new Error('Database is not initialized.');
       }
-
-      if (filePath !== testFilePath) {
-         throw new Error(
-            'Refuse to perform actions on non-testing database. Database has been initialized before.',
-         );
-      }
+      assertTestDb();
 
       await reset(db, tables);
    });
 
-   afterAll(async () => {
+   afterAll(() => {
       db?.$client.close();
 
       if (dir) {

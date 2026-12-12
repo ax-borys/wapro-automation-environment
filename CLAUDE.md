@@ -23,6 +23,7 @@ The first key feature: automatically generate **receipts in WAPRO Mag** based on
 - `packages/*` – domain packages (`receipt`, `order`, `offer`, `product`, `customer`, `invoice`, …) plus shared ones (`db`, `core`, `kernel`, `error`, `types`)
 - `packages/integrations/allegro` – Allegro API client (auth, orders, offers)
 - `packages/integrations/wapro` – WAPRO Mag (MSSQL) access
+- `packages/test` – shared test helpers (`useTestDb`, DB seeders, fetch/HTTP mocks); imports only `@wae/db`. Package-specific fixtures stay in their package (e.g. `@wae/allegro/testing`)
 
 Packages are imported as `@wae/<name>` and resolve to their built `dist/`, so rebuild a package after changing it.
 

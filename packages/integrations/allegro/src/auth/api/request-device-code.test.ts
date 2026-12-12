@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { requestDeviceCode } from './request-device-code';
 import { AllegroError } from '../../error/allegro-error';
-import { BASIC_AUTH, jsonResponse, mockFetch } from '../../test/helpers';
+import { jsonResponse, mockFetch } from '@wae/test';
+import { BASIC_AUTH } from '../../testing';
 
 const params = {
    clientId: 'client-id',
