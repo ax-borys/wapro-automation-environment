@@ -14,7 +14,10 @@ export function mapBySrcExternalId<T extends SrcExternalId>(
    const key = (
       keySrc: SrcExternalId['src'],
       keyExternalId: SrcExternalId['externalId'],
-   ) => keySrc + keyExternalId;
+   ) =>
+      // JSON keeps the two parts apart: glued as text, ('wapro', '1x') and
+      // ('wapro1', 'x') would both be 'wapro1x'.
+      JSON.stringify([keySrc, keyExternalId]);
 
    return [
       new Map(values.map((value) => [key(value.src, value.externalId), value])),
