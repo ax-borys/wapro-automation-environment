@@ -18,6 +18,7 @@ import {
    useMemo,
    useState,
 } from 'react';
+import { useError } from '@/entities/error';
 import type { DateRange } from 'react-day-picker';
 import { endOfDay, formatISO, startOfDay } from 'date-fns';
 import { useDataTable } from '@/hooks/use-data-table';
@@ -57,6 +58,7 @@ export function OrdersDataTable({ initialData }: { initialData: OrderData[] }) {
    const data = orderList;
 
    const addOrders = useOrdersStore((s) => s.addMany);
+   const { raiseError } = useError();
 
    const fetchFulfilledOrders = useFetchFulfilledOrders(orders);
 
@@ -69,9 +71,7 @@ export function OrdersDataTable({ initialData }: { initialData: OrderData[] }) {
          },
       });
 
-      result.then((orders) => {
-         addOrders(orders);
-      });
+      result.then(addOrders, raiseError);
    });
 
    useEffect(() => {

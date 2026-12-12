@@ -152,7 +152,10 @@ const MOCK_ORDERS: RawOrder[] = Array.from(
    (_, i) => buildOrder(i),
 );
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms: number) =>
+   new Promise((resolve) => {
+      setTimeout(resolve, ms);
+   });
 
 export async function fetchOrders(
    _auth: AuthOptions,

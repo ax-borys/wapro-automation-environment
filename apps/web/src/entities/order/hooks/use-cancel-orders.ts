@@ -11,7 +11,7 @@ export function useCancelOrders() {
    return async (ids: OrderModel['id'][]) => {
       if (!ids.length) return;
 
-      const cancelledOrders = await cancelOrders(ids).catch((e) =>
+      const cancelledOrders = await cancelOrders(ids).catch((e: unknown) =>
          raiseError(e),
       );
 

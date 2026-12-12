@@ -8,6 +8,7 @@ import { NotebookIcon, ReceiptIcon, SmileyIcon } from '@phosphor-icons/react';
 import type { OrderModel } from '@/entities/order';
 import { useFetchPendingOrders, useOrdersStore } from '@/entities/order';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useError } from '@/entities/error';
 import { Order } from './order';
 import { sortOrders } from '../utils/sort-orders';
 import { CachedScrollWrapper } from '@/components/ui/cached-scroll-wrapper';
@@ -44,6 +45,8 @@ export function OrdersList() {
       getStatus,
       setDraftFiscalNumber,
    } = useOrdersStore();
+
+   const { raiseError } = useError();
 
    const sortedOrderIds = useOrdersListStore((s) => s.sortedOrderIds);
    const setSortedOrderIds = useOrdersListStore((s) => s.setSortedOrderIds);
@@ -87,6 +90,7 @@ export function OrdersList() {
    const loadPendingOrders = useEffectEvent(() => {
       const promise = fetchPendingOrders();
 
+      // On failure the error dialog explains; the list keeps its spinner.
       promise.then((pendingOrders) => {
          const orders = pendingOrders;
 
@@ -96,7 +100,7 @@ export function OrdersList() {
             new Set(orders.sort(sortOrders).map((order) => order.id)),
          );
          setFetched(true);
-      });
+      }, raiseError);
    });
 
    useEffect(() => {

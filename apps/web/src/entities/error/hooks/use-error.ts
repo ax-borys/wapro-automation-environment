@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { useCallback, useContext } from 'react';
 import * as v from 'valibot';
 import {
    errorContext,
@@ -28,13 +28,17 @@ export function useError() {
    const error = useContext(errorContext);
    const setError = useContext(setErrorContext);
 
-   const raiseError = (error: unknown) => {
-      setError?.(toErrorModel(error));
-   };
+   // Stable, so effects can list them as dependencies without re-running.
+   const raiseError = useCallback(
+      (error: unknown) => {
+         setError?.(toErrorModel(error));
+      },
+      [setError],
+   );
 
-   const clearError = () => {
+   const clearError = useCallback(() => {
       setError?.(null);
-   };
+   }, [setError]);
 
    return { error, raiseError, clearError };
 }

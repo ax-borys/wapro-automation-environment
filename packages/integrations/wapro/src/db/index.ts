@@ -8,7 +8,7 @@ type DbOptions = {
    database: string;
 };
 
-export let closeConnection: () => void = () => {};
+export let closeConnection: () => Promise<void> = async () => {};
 
 export const createDb = async ({
    server,

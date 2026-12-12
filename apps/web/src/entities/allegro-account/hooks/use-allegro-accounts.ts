@@ -71,7 +71,7 @@ export function useAllegroAccounts() {
 
       fetchAllegroAccounts().then(
          (list) => !cancelled && setAccounts(list),
-         (error) => !cancelled && setLoadError(error),
+         (error: unknown) => !cancelled && setLoadError(error),
       );
 
       return () => {
@@ -119,7 +119,7 @@ export function useAllegroAccounts() {
                   updated.status === 'AUTHORIZATION_PENDING' &&
                   updated.authorization?.interval === account.interval
                ) {
-                  timers.push(setTimeout(tick, intervalMs));
+                  timers.push(setTimeout(() => void tick(), intervalMs));
                }
             } catch (error) {
                if (stopped) return;
@@ -133,11 +133,11 @@ export function useAllegroAccounts() {
 
                // Allegro or our API is unreachable: say so and keep trying, slower.
                setChecks((c) => ({ ...c, [account.name]: { failing: true } }));
-               timers.push(setTimeout(tick, intervalMs * 2));
+               timers.push(setTimeout(() => void tick(), intervalMs * 2));
             }
          };
 
-         timers.push(setTimeout(tick, intervalMs));
+         timers.push(setTimeout(() => void tick(), intervalMs));
       }
 
       return () => {

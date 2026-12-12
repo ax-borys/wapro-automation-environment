@@ -107,4 +107,4 @@ if (process.argv.length <= 2) {
    console.log('\nCreated by Olek');
 }
 
-closeConnection();
+await closeConnection();

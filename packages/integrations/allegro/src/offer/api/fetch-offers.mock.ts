@@ -25,7 +25,10 @@ export const MOCK_OFFERS: ApiResponseRawOffer['offers'] = Array.from(
    }),
 );
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms: number) =>
+   new Promise((resolve) => {
+      setTimeout(resolve, ms);
+   });
 
 export async function fetchOffers(
    _accessToken: string,

@@ -9,7 +9,7 @@ function valibotHook<
    T extends GenericSchema | GenericSchemaAsync,
    Target extends keyof ValidationTargets = 'json',
 >(): Hook<T, Env, string, Target, void> {
-   return async (result) => {
+   return (result) => {
       if (!result.success) {
          throw new ValidationError(
             'Validation failed.',

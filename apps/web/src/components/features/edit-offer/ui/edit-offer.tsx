@@ -117,8 +117,8 @@ export function EditOffer({
          const products = await fetchAllProducts();
          setProductsList(products);
       };
-      getProducts();
-   }, []);
+      getProducts().catch(raiseError);
+   }, [raiseError]);
 
    return (
       <AppDialog onSubmit={save} onCancel={cancel} onSubmitError={raiseError}>

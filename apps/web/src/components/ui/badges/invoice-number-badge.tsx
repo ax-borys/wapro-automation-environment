@@ -10,7 +10,10 @@ export function InvoiceNumberBadge({
 }: React.ComponentProps<typeof Badge> & { value: string }) {
    return (
       <Button
-         onClick={() => navigator.clipboard.writeText(value)}
+         onClick={() => {
+            // No clipboard access (e.g. not HTTPS): the number stays selectable.
+            navigator.clipboard.writeText(value).catch(() => {});
+         }}
          className="bg-transparent hover:bg-transparent cursor-pointer px-0"
       >
          <Badge
