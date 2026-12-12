@@ -56,7 +56,7 @@ describe('requestDeviceCode', () => {
          (error: AllegroError) =>
             error instanceof AllegroError &&
             error.message === 'Requesting device-code failed.' &&
-            error.details?.originalStatus === 401,
+            (error.cause as AllegroError).details?.originalStatus === 401,
       );
    });
 

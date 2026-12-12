@@ -131,7 +131,7 @@ describe('fetchOrders', () => {
          (error: AllegroError) =>
             error instanceof AllegroError &&
             error.message === 'Failed to obtain orders.' &&
-            error.details?.originalStatus === 401,
+            (error.cause as AllegroError).details?.originalStatus === 401,
       );
    });
 

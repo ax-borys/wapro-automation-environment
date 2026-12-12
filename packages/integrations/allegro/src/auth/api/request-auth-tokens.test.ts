@@ -94,19 +94,27 @@ describe('requestAuthTokens', () => {
       'slow_down',
       'access_denied',
       'Invalid device code',
-   ])('rejects when Allegro answers 400 "%s"', async (allegroError) => {
-      mockFetch(() => jsonResponse({ error: allegroError }, 400));
+   ])(
+      'rejects with the Allegro error "%s" and its status in the cause',
+      async (allegroError) => {
+         mockFetch(() => jsonResponse({ error: allegroError }, 400));
 
-      const error = await catchError(
-         requestAuthTokens({ ...credentials, deviceCode: 'device' }),
-      );
+         const error = await catchError(
+            requestAuthTokens({ ...credentials, deviceCode: 'device' }),
+         );
 
-      expect(error.code).toBe('UNAVAILABLE');
-      expect(error.message).toBe('Failed to obtain auth tokens.');
-      expect((error.cause as AllegroError).code).toBe('VALIDATION');
-      expect(error.details?.originalStatus).toBe(400);
-      expect(error.details?.raw).toContain(allegroError);
-   });
+         expect(error.code).toBe('UNAVAILABLE');
+         expect(error.message).toBe('Failed to obtain auth tokens.');
+
+         const cause = error.cause as AllegroError;
+         expect(cause.code).toBe('VALIDATION');
+         expect(cause.message).toBe(allegroError);
+         expect(cause.details).toEqual({
+            originalStatus: 400,
+            body: { error: allegroError },
+         });
+      },
+   );
 
    it('rejects when the refresh token is invalid or revoked', async () => {
       mockFetch(() =>
@@ -123,8 +131,9 @@ describe('requestAuthTokens', () => {
          requestAuthTokens({ ...credentials, refreshToken: 'revoked' }),
       );
 
-      expect(error.details?.originalStatus).toBe(400);
-      expect(error.details?.raw).toContain('invalid_grant');
+      expect((error.cause as AllegroError).message).toBe(
+         'invalid_grant: Invalid refresh token',
+      );
    });
 
    it('rejects when the client credentials are wrong (401)', async () => {
@@ -139,30 +148,8 @@ describe('requestAuthTokens', () => {
          requestAuthTokens({ ...credentials, refreshToken: 'r' }),
       );
 
-      expect(error.details?.originalStatus).toBe(401);
-   });
-
-   it('rejects when an error body has an unexpected shape', async () => {
-      mockFetch(() => jsonResponse({ message: 'something else' }, 400));
-
-      const error = await catchError(
-         requestAuthTokens({ ...credentials, refreshToken: 'r' }),
-      );
-
-      expect(error.details?.originalStatus).toBe(400);
-      expect(error.details?.issues).toBeDefined();
-   });
-
-   it('rejects when an error body is not JSON', async () => {
-      mockFetch(
-         () => new Response('<html>Bad gateway</html>', { status: 502 }),
-      );
-
-      const error = await catchError(
-         requestAuthTokens({ ...credentials, refreshToken: 'r' }),
-      );
-
-      expect(error.details?.originalStatus).toBe(502);
+      expect((error.cause as AllegroError).code).toBe('UNAUTHORIZED');
+      expect((error.cause as AllegroError).details?.originalStatus).toBe(401);
    });
 
    it('rejects when a 200 body does not match the token schema', async () => {
@@ -173,11 +160,10 @@ describe('requestAuthTokens', () => {
       );
 
       expect(error.code).toBe('UNAVAILABLE');
-      expect(error.details?.originalStatus).toBe(200);
-      expect(error.details?.issues).toBeDefined();
+      expect((error.cause as AllegroError).details?.issues).toBeDefined();
    });
 
-   it('rejects with UNAVAILABLE on a network failure', async () => {
+   it('rejects with UPSTREAM_TIMEOUT on a network failure', async () => {
       mockFetch(() => {
          throw new TypeError('fetch failed');
       });
@@ -186,7 +172,7 @@ describe('requestAuthTokens', () => {
          requestAuthTokens({ ...credentials, refreshToken: 'r' }),
       );
 
-      expect(error.code).toBe('UNAVAILABLE');
-      expect(error.details?.originalStatus).toBe(0);
+      expect(error.code).toBe('UPSTREAM_TIMEOUT');
+      expect(error.cause).toBeInstanceOf(TypeError);
    });
 });

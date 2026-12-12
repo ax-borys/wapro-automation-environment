@@ -1,51 +1,45 @@
-import { BaseError, ErrorCode, UpstreamError } from '@wae/error';
+import { ErrorCode, UpstreamError } from '@wae/error';
 import { GenericSchema, InferIssue } from 'valibot';
 
-export class AllegroError<
-   TSchema extends GenericSchema = GenericSchema,
-   TDetails extends {
-      originalStatus?: number;
-      originalMessage?: string;
-      issues?: InferIssue<TSchema>[];
-      raw?: string;
-      reason?: 'BAD_DEVICE_CODE' | string;
-   } = {
-      originalStatus?: number;
-      originalMessage?: string;
-      issues?: InferIssue<TSchema>[];
-      raw?: string;
-      reason?: 'BAD_DEVICE_CODE';
-   },
-> extends UpstreamError<TDetails> {
+export type AllegroErrorDetails = {
+   /** HTTP status Allegro answered with. */
+   originalStatus?: number;
+   /** Body Allegro answered with: parsed JSON, or text when it is not JSON. */
+   body?: unknown;
+   /** Why Allegro's response did not match the expected schema. */
+   issues?: InferIssue<GenericSchema>[];
+   reason?: 'BAD_DEVICE_CODE';
+};
+
+export class AllegroError extends UpstreamError<AllegroErrorDetails> {
    constructor(
       code: ErrorCode,
       message: string,
-      cause?: UpstreamError<TDetails>['cause'],
-      details?: TDetails,
+      cause?: UpstreamError['cause'],
+      details?: AllegroErrorDetails,
    ) {
       super(code, 'allegro', message, cause, details);
    }
 }
 
-export const contractMismatch = <TSchema extends GenericSchema>(
-   msg: string,
-   details?: AllegroError['details'],
-) => new AllegroError<TSchema>('UNAVAILABLE', msg, undefined, details);
+/** Allegro answered, but not with what this package expects (its API may have changed). */
+export const contractMismatch = (msg: string, details?: AllegroErrorDetails) =>
+   new AllegroError('UNAVAILABLE', msg, undefined, details);
 
-export const invalidReference = <TSchema extends GenericSchema>(msg?: string) =>
-   new AllegroError<TSchema>('INVALID_REFERENCE', msg ?? 'Invalid reference');
+export const invalidReference = (msg?: string) =>
+   new AllegroError('INVALID_REFERENCE', msg ?? 'Invalid reference');
 
-export const badDeviceCode = <TSchema extends GenericSchema>(msg?: string) =>
-   new AllegroError<TSchema>(
+export const badDeviceCode = (msg?: string, cause?: AllegroError['cause']) =>
+   new AllegroError(
       'UNPROCESSABLE',
       msg ?? 'Device code has been used or is not provided',
-      undefined,
+      cause,
       { reason: 'BAD_DEVICE_CODE' },
    );
 
-export const errorOccured = <TDetails>(
+export const errorOccured = (
    code: ErrorCode,
    msg: string,
    cause?: AllegroError['cause'],
-   details?: AllegroError['details'],
+   details?: AllegroErrorDetails,
 ) => new AllegroError(code, msg, cause, details);

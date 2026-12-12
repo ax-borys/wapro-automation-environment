@@ -42,6 +42,7 @@ type AppState = {
    setRefreshToken: (userName: User['name'], token: Token) => void;
    setDeviceCode: (userName: User['name'], code: User['deviceCode']) => void;
    markDeviceCodeAsUsed: (userName: User['name']) => void;
+   clearTokens: (userName: User['name']) => void;
    setCursor: (
       userName: User['name'],
       name: keyof SyncCursors,
@@ -103,6 +104,15 @@ export const createPersistentStore = ({
                   if (!user?.deviceCode) return;
 
                   user.deviceCode.used = true;
+               }),
+            clearTokens: (userName) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user) return;
+
+                  user.accessToken = null;
+                  user.refreshToken = null;
                }),
             setCursor: (userName, name, cursor) =>
                set((draft) => {

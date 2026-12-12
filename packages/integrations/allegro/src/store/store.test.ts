@@ -87,6 +87,26 @@ describe('store: per-user setters change only the targeted user', () => {
       expect(state().getUserByName('alice')?.deviceCode).toBeNull();
    });
 
+   it('clearTokens', () => {
+      state().setUser(
+         makeUser('alice', { accessToken: 'a', refreshToken: 'r' }),
+      );
+      state().setUser(
+         makeUser('bob', { accessToken: 'b', refreshToken: 'rb' }),
+      );
+
+      state().clearTokens('alice');
+
+      expect(state().getUserByName('alice')).toMatchObject({
+         accessToken: null,
+         refreshToken: null,
+      });
+      expect(state().getUserByName('bob')).toMatchObject({
+         accessToken: 'b',
+         refreshToken: 'rb',
+      });
+   });
+
    it('setCursor', () => {
       seed();
       state().setCursor('alice', 'processingOrders', {
@@ -135,6 +155,7 @@ describe('store: unknown user', () => {
          () => state().setDeviceCode('ghost', { value: 'd', used: false }),
       ],
       ['markDeviceCodeAsUsed', () => state().markDeviceCodeAsUsed('ghost')],
+      ['clearTokens', () => state().clearTokens('ghost')],
       [
          'setCursor',
          () => state().setCursor('ghost', 'processingOrders', cursor),

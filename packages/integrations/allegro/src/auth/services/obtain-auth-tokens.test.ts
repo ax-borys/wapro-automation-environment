@@ -186,24 +186,128 @@ describe('obtainAccessToken: single user', () => {
       },
    );
 
-   it('keeps the stored tokens when the refresh request fails', async () => {
-      const oldAccess = expiredToken('alice');
-      const oldRefresh = freshToken('alice');
-      store.getState().setUser(
-         makeUser('alice', {
+   it.each([
+      [
+         'Allegro is down (503)',
+         () => jsonResponse({ error: 'unavailable' }, 503),
+      ],
+      [
+         'the client credentials are wrong (401)',
+         () => jsonResponse({ error: 'unauthorized' }, 401),
+      ],
+      [
+         'the network fails',
+         () => {
+            throw new TypeError('fetch failed');
+         },
+      ],
+   ])(
+      'keeps the stored tokens when the refresh fails because %s',
+      async (_, answer) => {
+         const oldAccess = expiredToken('alice');
+         const oldRefresh = freshToken('alice');
+         store
+            .getState()
+            .setUser(
+               makeUser('alice', {
+                  accessToken: oldAccess,
+                  refreshToken: oldRefresh,
+               }),
+            );
+         mockFetch(answer);
+
+         const error = await catchError(obtainAccessToken('alice'));
+
+         expect(error.details?.reason).toBeUndefined();
+         expect(user('alice')).toMatchObject({
             accessToken: oldAccess,
             refreshToken: oldRefresh,
+         });
+      },
+   );
+
+   // Revoked by the seller (app link removed, password changed, logged out everywhere):
+   // the token has not expired by date, but Allegro will never accept it again.
+   it('clears revoked tokens and rejects with BAD_DEVICE_CODE when there is no new device code', async () => {
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: expiredToken('alice'),
+            refreshToken: freshToken('alice'),
+            deviceCode: { value: 'old', used: true },
          }),
       );
+      const body = {
+         error: 'invalid_grant',
+         error_description: 'Invalid refresh token',
+      };
+      const { fetchMock } = mockFetch(() => jsonResponse(body, 400));
+
+      const error = await catchError(obtainAccessToken('alice'));
+
+      expect(error.code).toBe('UNPROCESSABLE');
+      expect(error.details?.reason).toBe('BAD_DEVICE_CODE');
+      expect(error.message).toContain('refresh token of alice');
+      expect(
+         ((error.cause as AllegroError).cause as AllegroError).details,
+      ).toMatchObject({ originalStatus: 400, body });
+      expect(user('alice')).toMatchObject({
+         accessToken: null,
+         refreshToken: null,
+      });
+
+      // The revoked token is not sent to Allegro again.
+      const again = await catchError(obtainAccessToken('alice'));
+      expect(again.details?.reason).toBe('BAD_DEVICE_CODE');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+   });
+
+   it('falls back to a new device code when the refresh token is revoked', async () => {
+      const refresh = freshToken('alice');
+      const newAccess = freshToken('alice');
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: expiredToken('alice'),
+            refreshToken: refresh,
+            deviceCode: { value: 'new-code', used: false },
+         }),
+      );
+      const { requests } = mockFetch(async (request) =>
+         formBody(await request.text()).grant_type === 'refresh_token'
+            ? jsonResponse({ error: 'invalid_grant' }, 400)
+            : tokenResponse(newAccess, freshToken('alice')),
+      );
+
+      await expect(obtainAccessToken('alice')).resolves.toBe(newAccess);
+
+      expect(requests.map(({ body }) => formBody(body).grant_type)).toEqual([
+         'refresh_token',
+         'urn:ietf:params:oauth:grant-type:device_code',
+      ]);
+      expect(user('alice')).toMatchObject({
+         accessToken: newAccess,
+         deviceCode: { value: 'new-code', used: true },
+      });
+   });
+
+   it("clears only the revoked user's tokens", async () => {
+      const bob = makeUser('bob', {
+         accessToken: expiredToken('bob'),
+         refreshToken: freshToken('bob'),
+      });
+      store.getState().setUser(
+         makeUser('alice', {
+            accessToken: expiredToken('alice'),
+            refreshToken: freshToken('alice'),
+         }),
+      );
+      store.getState().setUser(bob);
       mockFetch(() => jsonResponse({ error: 'invalid_grant' }, 400));
 
       await expect(obtainAccessToken('alice')).rejects.toBeInstanceOf(
          AllegroError,
       );
-      expect(user('alice')).toMatchObject({
-         accessToken: oldAccess,
-         refreshToken: oldRefresh,
-      });
+
+      expect(user('bob')).toEqual(bob);
    });
 
    // The seller has not confirmed the code on allegro.pl/skojarz-aplikacje yet. The code is
@@ -234,6 +338,107 @@ describe('obtainAccessToken: single user', () => {
 
       await expect(obtainAccessToken('alice')).resolves.toBe(newAccess);
       expect(user('alice').deviceCode?.used).toBe(true);
+   });
+
+   it('leaves the device code unused when Allegro asks to slow down', async () => {
+      store.getState().setUser(
+         makeUser('alice', {
+            deviceCode: { value: 'device-a', used: false },
+         }),
+      );
+      mockFetch(() => jsonResponse({ error: 'slow_down' }, 400));
+
+      await expect(obtainAccessToken('alice')).rejects.toBeInstanceOf(
+         AllegroError,
+      );
+      expect(user('alice').deviceCode?.used).toBe(false);
+   });
+
+   it.each([
+      ['the seller refused', { error: 'access_denied' }],
+      ['the code is wrong or already used', { error: 'Invalid device code' }],
+      ['the code expired', { error: 'expired_token' }],
+      ['Allegro gives no error name', {}],
+   ])(
+      'marks the device code used and rejects with BAD_DEVICE_CODE when %s',
+      async (_, body) => {
+         store.getState().setUser(
+            makeUser('alice', {
+               deviceCode: { value: 'device-a', used: false },
+            }),
+         );
+         const { fetchMock } = mockFetch(() => jsonResponse(body, 400));
+
+         const error = await catchError(obtainAccessToken('alice'));
+
+         expect(error.code).toBe('UNPROCESSABLE');
+         expect(error.status).toBe(422);
+         expect(error.details?.reason).toBe('BAD_DEVICE_CODE');
+         // Allegro's answer stays reachable through the cause chain.
+         expect((error.cause as AllegroError).code).toBe('UNAVAILABLE');
+         expect(
+            ((error.cause as AllegroError).cause as AllegroError).details,
+         ).toMatchObject({ originalStatus: 400, body });
+         expect(user('alice')).toMatchObject({
+            accessToken: null,
+            deviceCode: { value: 'device-a', used: true },
+         });
+
+         // The dead code is not sent to Allegro again.
+         const again = await catchError(obtainAccessToken('alice'));
+         expect(again.details?.reason).toBe('BAD_DEVICE_CODE');
+         expect(fetchMock).toHaveBeenCalledTimes(1);
+      },
+   );
+
+   it.each([
+      [
+         'Allegro is down (503)',
+         () => jsonResponse({ error: 'unavailable' }, 503),
+      ],
+      [
+         'the client credentials are wrong (401)',
+         () => jsonResponse({ error: 'unauthorized' }, 401),
+      ],
+      [
+         'the network fails',
+         () => {
+            throw new TypeError('fetch failed');
+         },
+      ],
+   ])('keeps the device code unused when %s', async (_, answer) => {
+      store.getState().setUser(
+         makeUser('alice', {
+            deviceCode: { value: 'device-a', used: false },
+         }),
+      );
+      mockFetch(answer);
+
+      const error = await catchError(obtainAccessToken('alice'));
+
+      expect(error.details?.reason).toBeUndefined();
+      expect(user('alice').deviceCode?.used).toBe(false);
+   });
+
+   it("marks only the rejected user's device code as used", async () => {
+      store.getState().setUser(
+         makeUser('alice', {
+            deviceCode: { value: 'device-a', used: false },
+         }),
+      );
+      store
+         .getState()
+         .setUser(
+            makeUser('bob', { deviceCode: { value: 'device-b', used: false } }),
+         );
+      mockFetch(() => jsonResponse({ error: 'Invalid device code' }, 400));
+
+      await expect(obtainAccessToken('alice')).rejects.toBeInstanceOf(
+         AllegroError,
+      );
+
+      expect(user('alice').deviceCode?.used).toBe(true);
+      expect(user('bob').deviceCode?.used).toBe(false);
    });
 });
 

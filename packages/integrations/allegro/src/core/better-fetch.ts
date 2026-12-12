@@ -1,9 +1,63 @@
 import assert from 'assert';
 import { GenericSchema, InferOutput } from 'valibot';
-import { AllegroError, contractMismatch, errorOccured } from '../error/';
 import * as v from 'valibot';
-import { BaseError, statusToCode } from '@wae/error';
+import { statusToCode } from '@wae/error';
+import { AllegroError, contractMismatch } from '../error/';
 
+type Body = { isJson: true; value: unknown } | { isJson: false; value: string };
+
+async function readBody(response: Response): Promise<Body> {
+   const text = await response.text();
+
+   try {
+      return { isJson: true, value: JSON.parse(text) };
+   } catch {
+      return { isJson: false, value: text };
+   }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+   typeof value === 'object' && value !== null;
+
+/**
+ * A short message from an Allegro error body. The auth endpoints answer with
+ * `{ error, error_description }`, the REST API with `{ errors: [{ code, message, userMessage }] }`.
+ */
+export function describeAllegroError(status: number, body: unknown): string {
+   if (isRecord(body)) {
+      const { error, error_description: description, errors } = body;
+
+      if (typeof error === 'string' && error) {
+         return typeof description === 'string' && description
+            ? `${error}: ${description}`
+            : error;
+      }
+
+      if (Array.isArray(errors) && isRecord(errors[0])) {
+         const { userMessage, message, code } = errors[0];
+         const text = [userMessage, message, code].find(
+            (value) => typeof value === 'string' && value,
+         );
+
+         if (typeof text === 'string') return text;
+      }
+   }
+
+   return `Allegro answered with status ${status}.`;
+}
+
+/**
+ * Sends a request to Allegro and validates the answer.
+ *
+ * Every failure is an AllegroError whose `message` is `generalErrorMessage` and whose
+ * `cause` says what happened:
+ * - Allegro answered with an error status: code UNAVAILABLE (502); the cause carries
+ *   Allegro's status (`originalStatus`), its body and a code mapped from that status.
+ * - Allegro answered 2xx with a body that is not JSON or does not match `schema`:
+ *   code UNAVAILABLE (502); the cause carries the status and the validation issues.
+ * - Allegro could not be reached: code UPSTREAM_TIMEOUT (504); the cause is the
+ *   network error.
+ */
 export async function fetchWithValidation<
    TSchema extends GenericSchema,
    TErrorSchema extends GenericSchema,
@@ -33,12 +87,12 @@ export async function fetchWithValidation<
    optionsOrGeneralErrorMessage?: RequestInit | string,
    possibleGeneralErrorMessage?: string,
 ): Promise<InferOutput<TSchema>> {
-   let request: Request | null = null;
-   let generalErrorMessage: unknown = null;
+   let request: Request;
+   let generalErrorMessage: string | undefined;
 
    if (requestOrUrl instanceof Request) {
       request = requestOrUrl.clone();
-      generalErrorMessage = optionsOrGeneralErrorMessage;
+      generalErrorMessage = optionsOrGeneralErrorMessage as string | undefined;
    } else {
       assert(typeof optionsOrGeneralErrorMessage === 'object');
 
@@ -46,87 +100,66 @@ export async function fetchWithValidation<
       generalErrorMessage = possibleGeneralErrorMessage;
    }
 
-   assert(
-      typeof request === 'object',
-      'Assertion failed: request is not instanceof Request.',
-   );
-   assert(
-      typeof generalErrorMessage === 'string',
-      'Assertion failed: generalErrorMessage is not string',
-   );
+   const message = generalErrorMessage || 'Request to Allegro failed.';
+
+   let response: Response;
+   let body: Body;
 
    try {
-      const response = await fetch(request);
-
-      if (!response.ok) {
-         try {
-            const rawErrorResult = await response.json();
-            const parsedErrorResult = v.safeParse(errorSchema, rawErrorResult);
-
-            if (parsedErrorResult.success) {
-               throw errorOccured(
-                  statusToCode(response.status),
-                  'Fetching failed.',
-                  undefined,
-                  {
-                     originalStatus: response.status,
-                     raw: JSON.stringify(parsedErrorResult.output),
-                  },
-               );
-            }
-
-            throw contractMismatch(
-               'Fetching failed. Obtaining error body failed due to schema mismatch. Probably allegro has changed its api recently.',
-               {
-                  originalStatus: response.status,
-                  issues: parsedErrorResult.issues,
-               },
-            );
-         } catch (error) {
-            if (error instanceof SyntaxError) {
-               throw contractMismatch('Fetching failed. Body is not json.', {
-                  originalStatus: response.status,
-               });
-            }
-
-            throw error;
-         }
-      }
-
-      try {
-         const rawResult = await response.json();
-         const parsedResult = v.safeParse(schema, rawResult);
-
-         if (!parsedResult.success) {
-            throw contractMismatch(
-               'Fetching succeeded, but obtaining body failed due to schema mismatch. Probably allegro has changed its api recently.',
-               { originalStatus: response.status, issues: parsedResult.issues },
-            );
-         }
-
-         return parsedResult.output;
-      } catch (error) {
-         if (error instanceof SyntaxError) {
-            throw contractMismatch(
-               'Fetching succeed, but obtaining body failed, because its format is not JSON.',
-               { originalStatus: response.status },
-            );
-         }
-         throw error;
-      }
+      response = await fetch(request);
+      body = await readBody(response);
    } catch (error) {
-      if (error instanceof AllegroError) {
-         throw errorOccured(
-            'UNAVAILABLE',
-            generalErrorMessage || 'Error occured during fetching.',
-            error,
-            error.details,
-         );
-      } else {
-         throw errorOccured('UNAVAILABLE', `Unexpected error.`, undefined, {
-            originalStatus: 0,
-            raw: JSON.stringify(error),
-         });
-      }
+      throw new AllegroError(
+         'UPSTREAM_TIMEOUT',
+         message,
+         error instanceof Error ? error : new Error(String(error)),
+      );
    }
+
+   if (!response.ok) {
+      const knownErrorShape = v.safeParse(errorSchema, body.value);
+
+      throw new AllegroError(
+         'UNAVAILABLE',
+         message,
+         new AllegroError(
+            statusToCode(response.status),
+            describeAllegroError(response.status, body.value),
+            undefined,
+            {
+               originalStatus: response.status,
+               body: body.value,
+               ...(!knownErrorShape.success && {
+                  issues: knownErrorShape.issues,
+               }),
+            },
+         ),
+      );
+   }
+
+   if (!body.isJson) {
+      throw new AllegroError(
+         'UNAVAILABLE',
+         message,
+         contractMismatch('Allegro answered with a body that is not JSON.', {
+            originalStatus: response.status,
+            body: body.value,
+         }),
+      );
+   }
+
+   const parsed = v.safeParse(schema, body.value);
+
+   if (!parsed.success) {
+      throw new AllegroError(
+         'UNAVAILABLE',
+         message,
+         contractMismatch(
+            'Allegro answered with data in an unexpected shape. Its API may have changed.',
+            { originalStatus: response.status, issues: parsed.issues },
+         ),
+      );
+   }
+
+   return parsed.output;
 }
