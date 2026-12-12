@@ -566,17 +566,17 @@ describe('checkAuthorization while the account changes', () => {
    });
 });
 
-describe('several requests using the same credentials at once', () => {
-   // Allegro accepts a device code or refresh token only once: the slower request
-   // is refused although the faster one just stored working tokens.
-   const fasterRequestConnects = (name: string, access: string) => {
-      saveTokens(name, {
-         access_token: access,
-         refresh_token: freshToken(name),
-      });
-      store.getState().markDeviceCodeAsUsed(name);
-   };
+// Allegro accepts a device code or refresh token only once: the slower request
+// is refused although the faster one just stored working tokens.
+const fasterRequestConnects = (name: string, access: string) => {
+   saveTokens(name, {
+      access_token: access,
+      refresh_token: freshToken(name),
+   });
+   store.getState().markDeviceCodeAsUsed(name);
+};
 
+describe('several requests using the same credentials at once', () => {
    it('page check loses to loading orders: the account stays CONNECTED with no problem', async () => {
       store.getState().setUser(pendingUser('alice'));
       mockFetch(() => {

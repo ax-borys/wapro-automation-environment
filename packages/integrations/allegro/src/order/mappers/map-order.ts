@@ -105,6 +105,14 @@ function mapOrderStatus(
    }
 }
 
+function createPointName(
+   pointId?: string | null,
+   pointName?: string | null,
+   deliveryMethod?: string | null,
+) {
+   return `${deliveryMethod ?? 'Delivery'} ${pointId ? '- ' + pointId : ''}`;
+}
+
 export function mapOrder(order: RawOrder, offers: Array<Offer>): Order {
    const involvedOffersByExternalId: Record<string, Offer> = {};
 
@@ -201,14 +209,6 @@ export function mapOrder(order: RawOrder, offers: Array<Offer>): Order {
       v.omit(addressSchema, ['id']),
       pickupPointAddress,
    );
-
-   const createPointName = (
-      pointId?: string | null,
-      pointName?: string | null,
-      deliveryMethod?: string | null,
-   ) => {
-      return `${deliveryMethod ?? 'Delivery'} ${pointId ? '- ' + pointId : ''}`;
-   };
 
    const delivery: Order['delivery'] = validatedPickupPointAddress.success
       ? {

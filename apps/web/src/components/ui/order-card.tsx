@@ -191,6 +191,12 @@ export function OrderCardTableBody({
    return <TableBody>{children}</TableBody>;
 }
 
+/** The offer's tax rate when all its products share one, otherwise 0. */
+function calculateTax(offer: OfferModel): ProductModel['tax'] {
+   const taxes = new Set(Object.values(offer.items).map((i) => i.tax));
+   return taxes.size === 1 ? [...taxes][0] : 0;
+}
+
 export function OrderCardTablePosition({
    className,
    position,
@@ -204,11 +210,6 @@ export function OrderCardTablePosition({
 }) {
    const isOfferLinked = !!Object.values(offer.items).length;
    const items = Object.values(offer.items);
-
-   const calculateTax = (offer: OfferModel): ProductModel['tax'] => {
-      const taxes = new Set(Object.values(offer.items).map((i) => i.tax));
-      return taxes.size === 1 ? [...taxes][0] : 0;
-   };
 
    const tax = calculateTax(offer);
 

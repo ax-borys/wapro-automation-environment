@@ -26,7 +26,6 @@ export default defineConfig({
       'quality/no-unsafe-dictionary-type': 'off', // 12
       'typescript/no-unsafe-type-assertion': 'off', // 51
       'typescript/only-throw-error': 'off', // 16
-      'unicorn/consistent-function-scoping': 'off', // 6
    },
    overrides: [
       // Code that doesn't type-check (missing getPendingOrders export, tx.execute);

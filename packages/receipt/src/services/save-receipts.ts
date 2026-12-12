@@ -10,6 +10,10 @@ import {
 import { and, eq, or } from 'drizzle-orm';
 import { businessRuleViolation } from '@wae/error';
 
+// A separator keeps ids apart: without one, (1, 23) and (12, 3) collide.
+const positionKey = (orderId: string | number, offerId: string | number) =>
+   `${orderId}:${offerId}`;
+
 export const saveReceiptInputSchema = v.object({
    ...v.omit(receiptInputSchema, ['id', 'createdAt', 'clientTag']).entries,
    positions: v.pipe(
@@ -97,11 +101,8 @@ export async function saveReceipts(
          .from(positionsTable)
          .where(positionsCondition);
 
-      const key = (key1: string | number, key2: string | number) =>
-         String(key1) + String(key2);
-
       const mappedPositions = new Map(
-         positions.map((i) => [key(i.orderId, i.offerId), i]),
+         positions.map((i) => [positionKey(i.orderId, i.offerId), i]),
       );
 
       const updatedPositions: Array<Position> = [];
@@ -112,7 +113,7 @@ export async function saveReceipts(
          );
 
          const position = mappedPositions.get(
-            key(receipt.orderId, taggedPosition.offerId),
+            positionKey(receipt.orderId, taggedPosition.offerId),
          );
 
          if (!position) {

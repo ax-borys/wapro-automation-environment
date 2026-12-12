@@ -34,18 +34,18 @@ describe('store: users', () => {
    });
 });
 
-describe('store: per-user setters change only the targeted user', () => {
-   const seed = () => {
-      state().setUser(
-         makeUser('alice', { deviceCode: { value: 'dc-a', used: false } }),
-      );
-      state().setUser(
-         makeUser('bob', { deviceCode: { value: 'dc-b', used: false } }),
-      );
-   };
+const seedAliceAndBob = () => {
+   state().setUser(
+      makeUser('alice', { deviceCode: { value: 'dc-a', used: false } }),
+   );
+   state().setUser(
+      makeUser('bob', { deviceCode: { value: 'dc-b', used: false } }),
+   );
+};
 
+describe('store: per-user setters change only the targeted user', () => {
    it('setAccessToken', () => {
-      seed();
+      seedAliceAndBob();
       state().setAccessToken('alice', 'access-a');
 
       expect(state().getUserByName('alice')?.accessToken).toBe('access-a');
@@ -53,7 +53,7 @@ describe('store: per-user setters change only the targeted user', () => {
    });
 
    it('setRefreshToken', () => {
-      seed();
+      seedAliceAndBob();
       state().setRefreshToken('bob', 'refresh-b');
 
       expect(state().getUserByName('bob')?.refreshToken).toBe('refresh-b');
@@ -61,7 +61,7 @@ describe('store: per-user setters change only the targeted user', () => {
    });
 
    it('setDeviceCode, including clearing it with null', () => {
-      seed();
+      seedAliceAndBob();
       state().setDeviceCode('alice', { value: 'dc-a2', used: false });
       state().setDeviceCode('bob', null);
 
@@ -73,7 +73,7 @@ describe('store: per-user setters change only the targeted user', () => {
    });
 
    it('markDeviceCodeAsUsed', () => {
-      seed();
+      seedAliceAndBob();
       state().markDeviceCodeAsUsed('alice');
 
       expect(state().getUserByName('alice')?.deviceCode?.used).toBe(true);
@@ -108,7 +108,7 @@ describe('store: per-user setters change only the targeted user', () => {
    });
 
    it('setCursor', () => {
-      seed();
+      seedAliceAndBob();
       state().setCursor('alice', 'processingOrders', {
          lastSyncUpdatedAt: '2026-12-01T00:00:00.000Z',
       });
