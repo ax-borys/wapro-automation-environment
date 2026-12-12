@@ -8,7 +8,6 @@ import {
    buildSrcExternalIdQueryCondition,
    filterNewOrdersBySrcExternalId,
 } from '../utils/filter-orders';
-import { db } from '@wae/db';
 import type { Tx } from '@wae/types';
 import { invoiceSchema, receiptSchema } from '@wae/types';
 
@@ -28,7 +27,7 @@ export async function obtainOrders(
 ): Promise<Array<ObtainOrderReturnOutput>> {
    const condition = buildSrcExternalIdQueryCondition(input);
 
-   const existingOrders = await db.query.ordersTable.findMany({
+   const existingOrders = await tx.query.ordersTable.findMany({
       with: {
          positions: {
             with: {
