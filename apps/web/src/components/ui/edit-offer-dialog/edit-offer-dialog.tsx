@@ -97,7 +97,9 @@ export function EditOfferDialogProduct({
                <span
                   className="flex items-center ml-3 cursor-ns-resize px-3 gap-1"
                   onWheel={(e) => {
-                     if (!onQuantityChange) return;
+                     if (!onQuantityChange) {
+                        return;
+                     }
                      e.preventDefault();
                      onQuantityChange(e.deltaY > 0 ? 1 : -1);
                   }}

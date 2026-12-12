@@ -36,11 +36,15 @@ export const useOffersStore = create<OffersStore>()(
       offers: {},
       add: (offer) =>
          set((s) => {
-            if (!s.offers[offer.id]) s.offers[offer.id] = offer;
+            if (!s.offers[offer.id]) {
+               s.offers[offer.id] = offer;
+            }
          }),
       addMany: (offers) =>
          set((s) => {
-            if (!offers.length) return;
+            if (!offers.length) {
+               return;
+            }
 
             offers.forEach((offer) => (s.offers[offer.id] = offer));
          }),
@@ -50,15 +54,18 @@ export const useOffersStore = create<OffersStore>()(
          }),
       replace: (offer) =>
          set((s) => {
-            if (!offer.id) return;
+            if (!offer.id) {
+               return;
+            }
 
             const mutant = { ...s.offers[offer.id], ...offer };
             s.offers[offer.id] = mutant;
          }),
       addItem: (id, item) =>
          set((s) => {
-            if (!s.offers[id].items[item.id])
+            if (!s.offers[id].items[item.id]) {
                s.offers[id].items[item.id] = item;
+            }
          }),
       setItems: (id, items) =>
          set((s) => {

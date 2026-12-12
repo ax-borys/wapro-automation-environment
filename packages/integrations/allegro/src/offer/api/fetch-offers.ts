@@ -20,7 +20,9 @@ const buildQueryParams = (queryParams: QueryParams): URLSearchParams => {
       keyof QueryParams,
       QueryParams[keyof QueryParams],
    ][]) {
-      if (value === undefined) continue;
+      if (value === undefined) {
+         continue;
+      }
 
       if (Array.isArray(value)) {
          for (const item of value) {

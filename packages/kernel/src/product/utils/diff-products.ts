@@ -19,7 +19,9 @@ export function diffProducts(
    ) as (keyof DifferableProduct)[]) {
       const isEqual: boolean = differableProduct[key] === storedProduct[key];
 
-      if (isEqual) continue;
+      if (isEqual) {
+         continue;
+      }
 
       assignKey(diff, differableProduct, key);
    }

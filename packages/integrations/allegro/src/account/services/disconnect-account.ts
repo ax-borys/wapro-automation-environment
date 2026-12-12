@@ -10,7 +10,9 @@ import { accountNotFound } from './get-accounts';
 export function disconnectAccount(name: User['name']): { name: string } {
    const { getUserByName, removeUser } = store.getState();
 
-   if (!getUserByName(name)) throw accountNotFound(name);
+   if (!getUserByName(name)) {
+      throw accountNotFound(name);
+   }
 
    removeUser(name);
 

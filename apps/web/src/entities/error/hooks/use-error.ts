@@ -11,7 +11,9 @@ import type { ErrorModel } from '../error-context';
 function toErrorModel(error: unknown): ErrorModel {
    const parsed = v.safeParse(errorModelSchema, error);
 
-   if (parsed.success) return parsed.output;
+   if (parsed.success) {
+      return parsed.output;
+   }
 
    return {
       code: 'INTERNAL',

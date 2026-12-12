@@ -39,7 +39,9 @@ export type Db = Awaited<ReturnType<typeof createDb>>;
 let instance: Db | null;
 
 export const initDb = async (options: DbOptions) => {
-   if (instance) return instance;
+   if (instance) {
+      return instance;
+   }
 
    instance = await createDb(options);
 

@@ -40,7 +40,9 @@ export async function obtainAccessToken(
    userName: User['name'],
 ): Promise<string> {
    const userToken = perUserTokens.get(userName);
-   if (userToken) return userToken;
+   if (userToken) {
+      return userToken;
+   }
 
    switch (behavior.type) {
       case 'success':

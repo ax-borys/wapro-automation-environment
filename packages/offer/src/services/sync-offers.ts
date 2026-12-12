@@ -48,7 +48,9 @@ export async function syncOffers(
    tx: Tx,
    input: SyncOffersInput,
 ): Promise<SyncOffersReturn> {
-   if (!input.length) return [];
+   if (!input.length) {
+      return [];
+   }
 
    const condition = buildSrcExternalIdQueryCondition(input);
 

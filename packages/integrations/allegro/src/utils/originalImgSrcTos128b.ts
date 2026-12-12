@@ -3,7 +3,9 @@ export function originalImgSrcTos128b(imgSrc: string) {
 
    const originalIndex = parts.indexOf('original');
 
-   if (originalIndex === -1) return imgSrc;
+   if (originalIndex === -1) {
+      return imgSrc;
+   }
 
    parts[originalIndex] = 's128b';
 

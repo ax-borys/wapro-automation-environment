@@ -16,7 +16,6 @@ export default defineConfig({
       // finding counts. Each is enabled (with fixes) or explained in its own commit.
       '@nkzw/no-instanceof': 'off', // 2
       '@nkzw/require-use-effect-arguments': 'off', // 2
-      curly: 'off', // 106
       'import/no-namespace': 'off', // 111
       'no-console': 'off', // 38
       'quality/no-chained-type-assertions': 'off', // 9

@@ -105,7 +105,9 @@ export function OrdersList() {
 
    useEffect(() => {
       // Update only user refreshes page manually.
-      if (!isFetching) return;
+      if (!isFetching) {
+         return;
+      }
 
       loadPendingOrders();
    }, [isFetching]);
@@ -122,7 +124,9 @@ export function OrdersList() {
          .map((order) => order.id)
          .indexOf(orderId);
 
-      if (currentReceiptIndex === -1) return;
+      if (currentReceiptIndex === -1) {
+         return;
+      }
 
       const restOrders = filtredOrders.slice(currentReceiptIndex + 1);
 
@@ -173,7 +177,9 @@ export function OrdersList() {
             .map((order) => order.id),
       );
 
-      if (!selectedOrdersIds.size) return;
+      if (!selectedOrdersIds.size) {
+         return;
+      }
 
       await fulfillOrders([...selectedOrdersIds]);
    };
@@ -275,7 +281,9 @@ export function OrdersList() {
                      <Order
                         id={order.id}
                         onChangeFiscalNumber={(value) => {
-                           if (!value) return;
+                           if (!value) {
+                              return;
+                           }
 
                            generateBulkFiscalNumber(order.id, String(value));
                         }}

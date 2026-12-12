@@ -36,7 +36,9 @@ export async function syncProducts(
          : unscopeProductsInput.map((productInput) => productInput.src),
    );
 
-   if (!scope.size) return [];
+   if (!scope.size) {
+      return [];
+   }
 
    const productsInput = unscopeProductsInput.filter((productInput) =>
       scope.has(productInput.src),
@@ -89,7 +91,9 @@ export async function syncProducts(
       }
    }
 
-   if (toDelete.size) await removeProductsById(tx, [...toDelete]);
+   if (toDelete.size) {
+      await removeProductsById(tx, [...toDelete]);
+   }
 
    const toInsert: SyncProductsInput = [];
 
@@ -98,8 +102,9 @@ export async function syncProducts(
          handled.has(
             keyOfProductsInputMap(productInput.src, productInput.externalId),
          )
-      )
+      ) {
          continue;
+      }
 
       toInsert.push(productInput);
    }

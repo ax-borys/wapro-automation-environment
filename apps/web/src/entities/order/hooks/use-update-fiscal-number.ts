@@ -11,7 +11,9 @@ export function useUpdateFiscalNumber(orderId: OrderModel['id']) {
    return async (number: number) => {
       const originalReceipt = order.receipt.original;
 
-      if (!originalReceipt) return;
+      if (!originalReceipt) {
+         return;
+      }
 
       const formattedFiscalNumber = formatFiscalNumber(number);
 

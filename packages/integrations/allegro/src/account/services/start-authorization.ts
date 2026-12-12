@@ -41,12 +41,16 @@ export async function connectAccount(
          `An Allegro account named "${name}" already exists.`,
       );
 
-   if (accountExists()) throw nameTaken();
+   if (accountExists()) {
+      throw nameTaken();
+   }
 
    // Ask Allegro first, so a failed request leaves no half-made account behind.
    const deviceCode = await newDeviceCode();
 
-   if (accountExists()) throw nameTaken();
+   if (accountExists()) {
+      throw nameTaken();
+   }
 
    const { initialCursorUpdatedAtIsoDate, setUser } = store.getState();
    const user: User = {
@@ -76,12 +80,16 @@ export async function connectAccount(
 export async function reauthorizeAccount(
    name: User['name'],
 ): Promise<AllegroAccount> {
-   if (!store.getState().getUserByName(name)) throw accountNotFound(name);
+   if (!store.getState().getUserByName(name)) {
+      throw accountNotFound(name);
+   }
 
    const deviceCode = await newDeviceCode();
    const { getUserByName, setDeviceCode, setAuthProblem } = store.getState();
 
-   if (!getUserByName(name)) throw accountNotFound(name);
+   if (!getUserByName(name)) {
+      throw accountNotFound(name);
+   }
 
    setDeviceCode(name, deviceCode);
    setAuthProblem(name, null);

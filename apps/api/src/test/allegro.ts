@@ -71,7 +71,9 @@ export function addAllegroUser(name: string, overrides: Partial<User> = {}) {
 
 export const storedUser = (name: string) => {
    const user = allegroStore.getState().getUserByName(name);
-   if (!user) throw new Error(`No stored Allegro user "${name}".`);
+   if (!user) {
+      throw new Error(`No stored Allegro user "${name}".`);
+   }
    return user;
 };
 

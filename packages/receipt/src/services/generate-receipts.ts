@@ -26,7 +26,9 @@ function calculatePaymentDeadline(
    paymentMethod: 'PREPAID' | 'POSTPAID',
    now: Date,
 ): Date {
-   if (paymentMethod === 'POSTPAID') return addDays(now, 7);
+   if (paymentMethod === 'POSTPAID') {
+      return addDays(now, 7);
+   }
 
    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
    const daysSinceStart = (today - CYCLE_START) / MS_PER_DAY;

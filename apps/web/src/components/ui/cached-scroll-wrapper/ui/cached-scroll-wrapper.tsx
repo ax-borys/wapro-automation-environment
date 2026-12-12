@@ -36,7 +36,9 @@ export function CachedScrollWrapper({
    // Restore once per key, before paint. Read imperatively so we don't subscribe.
    useLayoutEffect(() => {
       const el = wrapperRef.current;
-      if (!el) return;
+      if (!el) {
+         return;
+      }
       el.scrollTop = useScrollStore.getState().getPosition(cacheKey) ?? 0;
    }, [cacheKey]);
 

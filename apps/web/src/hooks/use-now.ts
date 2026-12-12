@@ -5,7 +5,9 @@ export function useNow(active = true, everyMs = 1000): number {
    const [now, setNow] = useState(() => Date.now());
 
    useEffect(() => {
-      if (!active) return;
+      if (!active) {
+         return;
+      }
 
       const id = setInterval(() => setNow(Date.now()), everyMs);
 

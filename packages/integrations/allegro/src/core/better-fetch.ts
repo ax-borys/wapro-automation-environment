@@ -39,7 +39,9 @@ export function describeAllegroError(status: number, body: unknown): string {
             (value) => typeof value === 'string' && value,
          );
 
-         if (typeof text === 'string') return text;
+         if (typeof text === 'string') {
+            return text;
+         }
       }
    }
 

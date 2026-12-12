@@ -18,7 +18,9 @@ export function getAccounts(): AllegroAccount[] {
 export function getAccount(name: User['name']): AllegroAccount {
    const user = store.getState().getUserByName(name);
 
-   if (!user) throw accountNotFound(name);
+   if (!user) {
+      throw accountNotFound(name);
+   }
 
    return mapAccount(user);
 }

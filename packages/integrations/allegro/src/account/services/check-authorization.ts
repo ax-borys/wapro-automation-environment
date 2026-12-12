@@ -31,11 +31,15 @@ export async function checkAuthorization(
    const state = store.getState();
    const user = state.getUserByName(name);
 
-   if (!user) throw accountNotFound(name);
+   if (!user) {
+      throw accountNotFound(name);
+   }
 
    const code = user.deviceCode;
 
-   if (!code || code.used) return getAccount(name);
+   if (!code || code.used) {
+      return getAccount(name);
+   }
 
    if (code.expiresAt && new Date(code.expiresAt).getTime() <= Date.now()) {
       state.markDeviceCodeAsUsed(name);
@@ -58,13 +62,19 @@ export async function checkAuthorization(
          deviceCode: code.value,
       });
 
-      if (!isStillWaitingFor()) return getAccount(name);
+      if (!isStillWaitingFor()) {
+         return getAccount(name);
+      }
 
       saveTokens(name, tokens);
       store.getState().markDeviceCodeAsUsed(name);
    } catch (error) {
-      if (!isStillWaitingFor()) return getAccount(name);
-      if (isAuthorizationPending(error)) return getAccount(name);
+      if (!isStillWaitingFor()) {
+         return getAccount(name);
+      }
+      if (isAuthorizationPending(error)) {
+         return getAccount(name);
+      }
 
       if (isSlowDown(error)) {
          store.getState().setDeviceCode(name, {

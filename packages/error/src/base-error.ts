@@ -13,7 +13,9 @@ export type FormattedCause =
    | undefined;
 
 export function formatCause(cause: unknown): FormattedCause {
-   if (cause instanceof BaseError) return cause.format();
+   if (cause instanceof BaseError) {
+      return cause.format();
+   }
 
    if (cause instanceof Error) {
       return {

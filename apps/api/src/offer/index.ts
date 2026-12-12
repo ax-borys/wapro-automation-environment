@@ -89,7 +89,9 @@ export async function convertImgSrcToS128b(): Promise<Offer[]> {
       }))
       .filter(({ imgSrc, previous }) => imgSrc !== previous);
 
-   if (!changed.length) return [];
+   if (!changed.length) {
+      return [];
+   }
 
    return db.transaction(async (tx) => {
       const updated: Offer[] = [];

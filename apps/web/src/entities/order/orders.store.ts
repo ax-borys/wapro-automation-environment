@@ -73,13 +73,17 @@ export const useOrdersStore = create<OrdersStore>()(
          }),
       attachReceipt: (orderId, receipt) =>
          set((draft) => {
-            if (draft.orders[orderId].receipt.original) return;
+            if (draft.orders[orderId].receipt.original) {
+               return;
+            }
 
             draft.orders[orderId].receipt.original = receipt;
          }),
       attachInvoice: (orderId, invoice) =>
          set((draft) => {
-            if (draft.orders[orderId].invoice.original) return;
+            if (draft.orders[orderId].invoice.original) {
+               return;
+            }
 
             draft.orders[orderId].invoice.original = invoice;
          }),
@@ -127,8 +131,11 @@ export const useOrdersStore = create<OrdersStore>()(
                (p) => p.offer.id === position.offer.id,
             );
 
-            if (index === -1) positions.push(position);
-            else positions[index] = position;
+            if (index === -1) {
+               positions.push(position);
+            } else {
+               positions[index] = position;
+            }
          }),
       removePosition: (orderId, positionId) =>
          set((draft) => {

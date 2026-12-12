@@ -28,7 +28,9 @@ function offersByAccount(
       const owner = Object.keys(tokens).find(
          (name) => tokens[name] === bearer(request),
       );
-      if (!owner) return jsonResponse({ errors: [{ code: 'Forbidden' }] }, 403);
+      if (!owner) {
+         return jsonResponse({ errors: [{ code: 'Forbidden' }] }, 403);
+      }
 
       const requested = new URL(request.url).searchParams.getAll('offer.id');
       const ids = owned[owner].filter(

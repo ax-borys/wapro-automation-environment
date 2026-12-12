@@ -12,7 +12,9 @@ export async function removeProductsById(
    tx: Tx,
    productIdsInput: RemoveProductsInput,
 ): Promise<{ items: Item[]; products: Product[] }> {
-   if (!productIdsInput.length) return { items: [], products: [] };
+   if (!productIdsInput.length) {
+      return { items: [], products: [] };
+   }
 
    const items = await tx
       .delete(itemsTable)

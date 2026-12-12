@@ -66,7 +66,9 @@ export function mapAccount(
 
 /** Why an account that is neither connected nor waiting must be connected again. */
 function problemOf(user: User, codeExpired: boolean): AllegroAccountProblem {
-   if (user.authProblem) return user.authProblem;
+   if (user.authProblem) {
+      return user.authProblem;
+   }
    if (user.deviceCode && !user.deviceCode.used && codeExpired) {
       return 'CODE_EXPIRED';
    }

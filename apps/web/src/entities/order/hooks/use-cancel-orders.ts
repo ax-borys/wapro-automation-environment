@@ -9,13 +9,17 @@ export function useCancelOrders() {
    const { raiseError } = useError();
 
    return async (ids: OrderModel['id'][]) => {
-      if (!ids.length) return;
+      if (!ids.length) {
+         return;
+      }
 
       const cancelledOrders = await cancelOrders(ids).catch((e: unknown) =>
          raiseError(e),
       );
 
-      if (!cancelledOrders) return;
+      if (!cancelledOrders) {
+         return;
+      }
 
       for (const order of cancelledOrders) {
          shallowPatchOrder(

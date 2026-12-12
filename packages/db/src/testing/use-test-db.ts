@@ -33,7 +33,9 @@ export function useTestDb() {
    });
 
    beforeEach(async () => {
-      if (!db) throw new Error('Database is not initialized.');
+      if (!db) {
+         throw new Error('Database is not initialized.');
+      }
 
       if (filePath !== testFilePath) {
          throw new Error(

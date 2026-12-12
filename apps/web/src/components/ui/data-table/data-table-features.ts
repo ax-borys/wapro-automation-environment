@@ -56,7 +56,9 @@ export const fuzzySort: SortFn<FuzzyFeatures, RowData> = (
    const rankA = rowA.columnFiltersMeta[columnId]?.itemRank;
    const rankB = rowB.columnFiltersMeta[columnId]?.itemRank;
 
-   if (rankA && rankB) dir = compareItems(rankA, rankB);
+   if (rankA && rankB) {
+      dir = compareItems(rankA, rankB);
+   }
 
    return dir === 0 ? sortFn_alphanumeric(rowA, rowB, columnId) : dir;
 };

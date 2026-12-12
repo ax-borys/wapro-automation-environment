@@ -17,7 +17,9 @@ export async function getOffersById(
 ): Promise<Offer[]> {
    const uniqueIds = [...new Set(offerIds)];
 
-   if (!uniqueIds.length) return [];
+   if (!uniqueIds.length) {
+      return [];
+   }
 
    const accessToken = await obtainAccessToken(userName);
    const offers: Offer[] = [];

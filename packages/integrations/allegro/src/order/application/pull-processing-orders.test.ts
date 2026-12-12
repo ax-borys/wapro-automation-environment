@@ -35,8 +35,9 @@ function fakeAllegro(accounts: Record<string, Account>) {
       const url = new URL(request.url);
       const owner = ownerOf(request);
 
-      if (!owner)
+      if (!owner) {
          return jsonResponse({ errors: [{ code: 'NotAuthorized' }] }, 401);
+      }
 
       const account = accounts[owner];
 

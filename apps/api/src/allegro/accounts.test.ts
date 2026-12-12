@@ -39,11 +39,14 @@ function fakeAllegroAuth(checkAnswers: (() => Response)[] = []) {
       async (input: RequestInfo | URL, init?: RequestInit) => {
          const url = new Request(input, init).url;
 
-         if (url.startsWith('https://allegro.pl/auth/oauth/device'))
+         if (url.startsWith('https://allegro.pl/auth/oauth/device')) {
             return deviceCodeAnswer();
+         }
          if (url === 'https://allegro.pl/auth/oauth/token') {
             const next = checkAnswers.shift();
-            if (next) return next();
+            if (next) {
+               return next();
+            }
          }
 
          return jsonResponse({ error: 'unexpected request' }, 500);

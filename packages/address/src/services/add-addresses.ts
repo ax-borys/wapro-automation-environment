@@ -13,7 +13,9 @@ export async function addAddresses(
    tx: Tx,
    inputAddresses: AddressInput[],
 ): Promise<AddressReturn[]> {
-   if (!inputAddresses.length) return [];
+   if (!inputAddresses.length) {
+      return [];
+   }
 
    const addresses = await tx
       .insert(addressesTable)

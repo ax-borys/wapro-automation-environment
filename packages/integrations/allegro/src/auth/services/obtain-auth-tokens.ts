@@ -57,10 +57,14 @@ export async function obtainAccessToken(
 
          return tokens.access_token;
       } catch (error) {
-         if (!isRefreshTokenRejected(error)) throw error;
+         if (!isRefreshTokenRejected(error)) {
+            throw error;
+         }
 
          const stored = tokenStoredMeanwhile(user.name);
-         if (stored) return stored;
+         if (stored) {
+            return stored;
+         }
 
          // The tokens are dead even though they have not expired by date. Without
          // clearing them, every call would send the same refresh token again.
@@ -88,10 +92,14 @@ export async function obtainAccessToken(
             deviceCode: user.deviceCode.value,
          });
       } catch (error) {
-         if (!isDeviceCodeRejected(error)) throw error;
+         if (!isDeviceCodeRejected(error)) {
+            throw error;
+         }
 
          const stored = tokenStoredMeanwhile(user.name);
-         if (stored) return stored;
+         if (stored) {
+            return stored;
+         }
 
          // Without this the dead code would be sent again on every call.
          markDeviceCodeAsUsed(user.name);

@@ -40,14 +40,18 @@ if (date.toString() === 'Invalid Date') {
 
 const fileStorage: StateStorage = {
    getItem: (name: string): string | null => {
-      if (!existsSync(name)) return null;
+      if (!existsSync(name)) {
+         return null;
+      }
       return readFileSync(name, 'utf8');
    },
    setItem: (name: string, value: string): void => {
       writeFileSync(name, value, 'utf8');
    },
    removeItem: (name: string): void => {
-      if (existsSync(name)) unlinkSync(name);
+      if (existsSync(name)) {
+         unlinkSync(name);
+      }
    },
 };
 

@@ -36,7 +36,9 @@ export function buildSrcExternalIdCondition<T extends SrcExternalId>(
       externalId: AnyColumn;
    },
 ) {
-   if (!rows.length) return undefined;
+   if (!rows.length) {
+      return undefined;
+   }
 
    return or(
       ...rows.map((row) =>

@@ -63,7 +63,9 @@ export async function requestAuthTokens({
    if (deviceCode && !refreshToken) {
       const done = checks.get(deviceCode) ?? 0;
 
-      if (done === -1) throw allegroAnswered('Invalid device code');
+      if (done === -1) {
+         throw allegroAnswered('Invalid device code');
+      }
 
       if (done < CHECKS_BEFORE_CONFIRMATION) {
          checks.set(deviceCode, done + 1);

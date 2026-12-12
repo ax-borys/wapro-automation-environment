@@ -100,7 +100,9 @@ export function EditOffer({
 
    const save = async () => {
       // F10 while picking a product must not save a half-done list.
-      if (addingItem) return false;
+      if (addingItem) {
+         return false;
+      }
 
       await causeUpdateAndUlinkItems({
          offerId: offer.id,
@@ -136,7 +138,9 @@ export function EditOffer({
                }
             }}
             onKeyDown={(e) => {
-               if (e.key === 'Insert') setAddingItem(true);
+               if (e.key === 'Insert') {
+                  setAddingItem(true);
+               }
             }}
          >
             <AppDialogHeader>
@@ -172,11 +176,15 @@ export function EditOffer({
                   <EditOfferDialogSelect<ProductData>
                      onClose={() => setAddingItem(false)}
                      onValueChange={(i) => {
-                        if (!i) return;
+                        if (!i) {
+                           return;
+                        }
                         const product = productsList.find((p) => p.id === i.id);
 
                         setAddingItem(false);
-                        if (!product) return;
+                        if (!product) {
+                           return;
+                        }
 
                         const item = {
                            quantity: 1,

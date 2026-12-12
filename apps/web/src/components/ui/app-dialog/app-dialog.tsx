@@ -107,14 +107,18 @@ export function AppDialog({
 
    const setOpen = useCallback(
       (next: boolean) => {
-         if (openProp === undefined) setUncontrolledOpen(next);
+         if (openProp === undefined) {
+            setUncontrolledOpen(next);
+         }
          propsRef.current.onOpenChange?.(next);
       },
       [openProp],
    );
 
    const cancel = useCallback(() => {
-      if (pendingRef.current) return;
+      if (pendingRef.current) {
+         return;
+      }
 
       propsRef.current.onCancel?.();
       setOpen(false);
@@ -122,7 +126,9 @@ export function AppDialog({
 
    const submit = useCallback(
       async (handler?: AppDialogSubmitHandler) => {
-         if (pendingRef.current) return;
+         if (pendingRef.current) {
+            return;
+         }
 
          pendingRef.current = true;
          setPending(true);
@@ -130,9 +136,13 @@ export function AppDialog({
          try {
             const result = await (handler ?? propsRef.current.onSubmit)?.();
 
-            if (result !== false) setOpen(false);
+            if (result !== false) {
+               setOpen(false);
+            }
          } catch (error) {
-            if (!propsRef.current.onSubmitError) throw error;
+            if (!propsRef.current.onSubmitError) {
+               throw error;
+            }
 
             propsRef.current.onSubmitError(error);
          } finally {
@@ -144,10 +154,14 @@ export function AppDialog({
    );
 
    useEffect(() => {
-      if (!open) return;
+      if (!open) {
+         return;
+      }
 
       const onKeyDown = (e: KeyboardEvent) => {
-         if (e.key !== 'F10') return;
+         if (e.key !== 'F10') {
+            return;
+         }
 
          e.preventDefault();
 
@@ -157,10 +171,14 @@ export function AppDialog({
                '[data-slot="dialog-content"][data-state="open"]',
             ),
          ];
-         if (openDialogs.at(-1) !== contentRef.current) return;
+         if (openDialogs.at(-1) !== contentRef.current) {
+            return;
+         }
 
          const entry = submitEntryRef.current;
-         if (entry && !entry.disabled) entry.run();
+         if (entry && !entry.disabled) {
+            entry.run();
+         }
       };
 
       window.addEventListener('keydown', onKeyDown, { capture: true });
@@ -214,11 +232,15 @@ export function AppDialogContent({
          ref={setContent}
          onInteractOutside={(e) => {
             onInteractOutside?.(e);
-            if (!closeOnOutsideClick || pending) e.preventDefault();
+            if (!closeOnOutsideClick || pending) {
+               e.preventDefault();
+            }
          }}
          onEscapeKeyDown={(e) => {
             onEscapeKeyDown?.(e);
-            if (pending) e.preventDefault();
+            if (pending) {
+               e.preventDefault();
+            }
          }}
          onAnimationEnd={(e) => {
             onAnimationEnd?.(e);

@@ -67,7 +67,9 @@ export function ConnectAllegroAccountDialog({
    // Start from the account asked for each time the dialog opens.
    if (open !== wasOpen) {
       setWasOpen(open);
-      if (open) setName(accountName);
+      if (open) {
+         setName(accountName);
+      }
    }
 
    const account = name
@@ -152,8 +154,9 @@ function NameStep({
             !parsed.success ||
             (parsed.output.code !== 'VALIDATION' &&
                parsed.output.code !== 'CONFLICT')
-         )
+         ) {
             throw e;
+         }
 
          setError(errorMessage(e, 'This name cannot be used.'));
       }
@@ -227,7 +230,9 @@ function ApproveStep({
    const [copied, setCopied] = useState(false);
 
    useEffect(() => {
-      if (!copied) return;
+      if (!copied) {
+         return;
+      }
 
       const id = setTimeout(() => setCopied(false), 1500);
 

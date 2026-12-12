@@ -19,7 +19,9 @@ const usedClaimsSchema = v.looseObject({
 export function decodeAllegroToken(
    token: string | null | undefined,
 ): v.InferOutput<typeof usedClaimsSchema> | null {
-   if (!token) return null;
+   if (!token) {
+      return null;
+   }
 
    const payload: JwtPayload | null = jwt.decode(token, { json: true });
    const parsed = v.safeParse(usedClaimsSchema, payload);

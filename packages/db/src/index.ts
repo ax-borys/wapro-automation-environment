@@ -10,7 +10,9 @@ let instance: Db | null = null;
 export let filePath: string | null;
 
 export const initDb = (pathToDbFile: string) => {
-   if (instance) return instance;
+   if (instance) {
+      return instance;
+   }
 
    instance = createDb(pathToDbFile);
    filePath = pathToDbFile;

@@ -33,7 +33,9 @@ function byClientTag<T extends { clientTag: string | null }>(
  * and addresses. Orders that already exist are left as they are.
  */
 export async function saveAllegroOrders(tx: Tx, allegroOrders: AllegroOrder[]) {
-   if (!allegroOrders.length) return;
+   if (!allegroOrders.length) {
+      return;
+   }
 
    await syncOffers(tx, allegro.extractInvolvedOffersFromOrders(allegroOrders));
 

@@ -103,7 +103,9 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user) return;
+                  if (!user) {
+                     return;
+                  }
 
                   user.accessToken = token;
                }),
@@ -111,7 +113,9 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user) return;
+                  if (!user) {
+                     return;
+                  }
 
                   user.refreshToken = token;
                }),
@@ -119,7 +123,9 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user) return;
+                  if (!user) {
+                     return;
+                  }
 
                   user.deviceCode = code;
                }),
@@ -127,7 +133,9 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user?.deviceCode) return;
+                  if (!user?.deviceCode) {
+                     return;
+                  }
 
                   user.deviceCode.used = true;
                }),
@@ -135,7 +143,9 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user) return;
+                  if (!user) {
+                     return;
+                  }
 
                   user.accessToken = null;
                   user.refreshToken = null;
@@ -144,7 +154,9 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user) return;
+                  if (!user) {
+                     return;
+                  }
 
                   user.allegroLogin = login;
                }),
@@ -152,7 +164,9 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user) return;
+                  if (!user) {
+                     return;
+                  }
 
                   user.authProblem = problem;
                }),
@@ -164,7 +178,9 @@ export const createPersistentStore = ({
                set((draft) => {
                   const user = draft._users[userName];
 
-                  if (!user) return;
+                  if (!user) {
+                     return;
+                  }
 
                   user.cursors[name] = cursor;
                }),

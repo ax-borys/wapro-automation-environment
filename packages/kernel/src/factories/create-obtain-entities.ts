@@ -85,7 +85,9 @@ export function createObtainEntities<
             (entity) => compare(entity, entityInput),
          );
 
-         if (!entity) throw new Error('Failed to obtain entity.');
+         if (!entity) {
+            throw new Error('Failed to obtain entity.');
+         }
 
          return typeof transform === 'function'
             ? transform(entity, entityInput)

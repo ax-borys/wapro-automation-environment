@@ -4,7 +4,9 @@ import { runtimeError } from './runtime-errors';
 export function requiredEnv(name: string): string {
    const value = process.env[name];
 
-   if (!value) throw runtimeError(`${name} is not provided.`);
+   if (!value) {
+      throw runtimeError(`${name} is not provided.`);
+   }
 
    return value;
 }

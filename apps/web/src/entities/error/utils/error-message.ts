@@ -17,7 +17,9 @@ const apiErrorMessageSchema = v.object({
 export function errorMessage(error: unknown, fallback: string): string {
    const parsed = v.safeParse(apiErrorMessageSchema, error);
 
-   if (!parsed.success) return fallback;
+   if (!parsed.success) {
+      return fallback;
+   }
 
    const { message, details } = parsed.output;
 

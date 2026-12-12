@@ -29,14 +29,18 @@ export function useFulfillOrders(orderIds: OrderModel['id'][]) {
    const fulfillOrders = async (orderIdsOverride?: typeof orderIds) => {
       const finalOrderIds = new Set(orderIdsOverride ?? orderIds);
 
-      if (!finalOrderIds.size) return;
+      if (!finalOrderIds.size) {
+         return;
+      }
 
       const fulfillOrdersInput: FulfillOrdersInput = [];
 
       for (const orderId of finalOrderIds) {
          const order = orders[orderId];
 
-         if (!isFulfillable(order)) continue;
+         if (!isFulfillable(order)) {
+            continue;
+         }
 
          startRecording(order.id);
 

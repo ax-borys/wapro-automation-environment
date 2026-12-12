@@ -130,7 +130,9 @@ describe('format() with causes', () => {
 
    it('formats the ValiError cause of a ValidationError', () => {
       const result = v.safeParse(v.string(), 1);
-      if (result.success) throw new Error('expected the parse to fail');
+      if (result.success) {
+         throw new Error('expected the parse to fail');
+      }
 
       const error = new ValidationError(
          'Validation failed.',

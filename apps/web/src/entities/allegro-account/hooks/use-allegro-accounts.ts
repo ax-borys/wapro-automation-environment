@@ -111,7 +111,9 @@ export function useAllegroAccounts() {
          const tick = async () => {
             try {
                const updated = await checkAllegroAuthorization(account.name);
-               if (stopped) return;
+               if (stopped) {
+                  return;
+               }
 
                setChecks((c) => ({ ...c, [account.name]: { failing: false } }));
                refresh(updated);
@@ -125,7 +127,9 @@ export function useAllegroAccounts() {
                   timers.push(setTimeout(() => void tick(), intervalMs));
                }
             } catch (error) {
-               if (stopped) return;
+               if (stopped) {
+                  return;
+               }
 
                // Disconnected elsewhere (another tab): drop it and stop polling.
                const parsed = v.safeParse(errorModelSchema, error);
