@@ -18,16 +18,15 @@ export function normalizeDateFields<T extends object, TKey extends DateKeys<T>>(
    obj: T,
    keys: Array<TKey>,
 ): NormalizedDates<T, TKey> {
-   const result: Record<keyof T, unknown> = { ...obj };
+   const dates = Object.fromEntries(
+      keys.flatMap((key) => {
+         const value = obj[key];
 
-   for (const key of keys) {
-      const value = obj[key];
+         return typeof value === 'string' || typeof value === 'number'
+            ? [[key, new Date(value)]]
+            : [];
+      }),
+   );
 
-      result[key] =
-         typeof value === 'string' || typeof value === 'number'
-            ? new Date(value)
-            : value;
-   }
-
-   return result as NormalizedDates<T, TKey>;
+   return { ...obj, ...dates } as NormalizedDates<T, TKey>;
 }

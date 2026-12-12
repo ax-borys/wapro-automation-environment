@@ -121,7 +121,9 @@ function AccountStep({
          return (
             <FailedStep
                account={account}
-               onRetry={() => controller.reauthorize(account.name)}
+               onRetry={async () => {
+                  await controller.reauthorize(account.name);
+               }}
             />
          );
    }
@@ -366,7 +368,7 @@ function FailedStep({
    onRetry,
 }: {
    account: Extract<AllegroAccount, { status: 'REAUTHORIZATION_REQUIRED' }>;
-   onRetry: () => Promise<unknown>;
+   onRetry: () => Promise<void>;
 }) {
    return (
       <>

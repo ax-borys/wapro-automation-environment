@@ -1,3 +1,4 @@
+import type { DateRangeFilter } from '@wae/types';
 import { db } from '@wae/db';
 import { fullOrderShema } from '@wae/types';
 import * as v from 'valibot';
@@ -27,7 +28,7 @@ export type GetFulfilledOrdersByFilterReturnOutput = v.InferOutput<
 export async function getFulfilledOrdersByFilter({
    dateRange,
 }: GetOrderByFilterInput): Promise<GetFulfilledOrdersByFilterReturnOutput> {
-   const range: { gte?: Date; lte?: Date } = {};
+   const range: DateRangeFilter = {};
 
    if (dateRange?.from) {
       range.gte = new Date(dateRange.from);

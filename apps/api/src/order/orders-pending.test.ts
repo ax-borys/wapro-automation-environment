@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseErrorBody } from '../test/error-body';
 import { testClient } from 'hono/testing';
 import { fetchCursor } from '@wae/allegro';
 import { db, offersTable, ordersTable } from '@wae/db';
@@ -276,11 +277,7 @@ describe('GET /order/orders/pending', () => {
       });
 
       const response = await pullPending();
-      // Error bodies come from app.onError, which the route types do not describe.
-      const body = (await response.json()) as unknown as {
-         data: null;
-         error: Record<string, unknown>;
-      };
+      const body = parseErrorBody(await response.json());
 
       expect(response.status).toBe(502);
       expect(body.data).toBeNull();
@@ -315,10 +312,7 @@ describe('GET /order/orders/pending', () => {
       const { fetchMock } = fakeAllegro({});
 
       const response = await pullPending();
-      // Error bodies come from app.onError, which the route types do not describe.
-      const body = (await response.json()) as unknown as {
-         error: { code: string; details: { reason: string } };
-      };
+      const body = parseErrorBody(await response.json());
 
       expect(response.status).toBe(422);
       expect(body.error).toMatchObject({
@@ -338,9 +332,7 @@ describe('GET /order/orders/pending', () => {
       });
 
       const response = await pullPending();
-      const body = (await response.json()) as unknown as {
-         error: Record<string, unknown>;
-      };
+      const body = parseErrorBody(await response.json());
 
       expect(response.status).toBe(504);
       expect(body.error).toEqual({
@@ -371,9 +363,7 @@ describe('GET /order/orders/pending', () => {
       );
 
       const first = await pullPending();
-      const body = (await first.json()) as unknown as {
-         error: Record<string, any>;
-      };
+      const body = parseErrorBody(await first.json());
 
       expect(first.status).toBe(422);
       expect(body.error).toMatchObject({
@@ -418,9 +408,7 @@ describe('GET /order/orders/pending', () => {
       );
 
       const response = await pullPending();
-      const body = (await response.json()) as unknown as {
-         error: Record<string, any>;
-      };
+      const body = parseErrorBody(await response.json());
 
       expect(response.status).toBe(422);
       expect(body.error).toMatchObject({

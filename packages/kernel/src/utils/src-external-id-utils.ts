@@ -1,10 +1,7 @@
 import type { AnyColumn } from 'drizzle-orm';
 import { and, eq, or } from 'drizzle-orm';
 
-export type SrcExternalId = Record<string, unknown> & {
-   src: string;
-   externalId: string;
-};
+export type SrcExternalId = { src: string; externalId: string };
 
 export type keySrcExternalId = (
    keySrc: string,
@@ -46,10 +43,12 @@ export function buildSrcExternalIdCondition<T extends SrcExternalId>(
    );
 }
 
+type SrcExternalIdCondition = { OR: Array<SrcExternalId> };
+
 export function buildSrcExternalIdQueryCondition<T extends SrcExternalId>(
    rows: Array<T>,
 ) {
-   const condition: { OR: Array<SrcExternalId> } = { OR: [] };
+   const condition: SrcExternalIdCondition = { OR: [] };
 
    rows.forEach((row) => {
       condition.OR.push({ src: row.src, externalId: row.externalId });

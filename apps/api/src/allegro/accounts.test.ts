@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { parseErrorBody } from '../test/error-body';
 import { testClient } from 'hono/testing';
 import { app } from '../app';
 import {
@@ -10,8 +11,6 @@ import {
 
 const client = testClient(app);
 const accounts = client.allegro.accounts;
-
-type ErrorBody = { data: null; error: Record<string, any> };
 
 const deviceCodeAnswer = () =>
    jsonResponse({
@@ -120,13 +119,19 @@ describe('Allegro accounts API', () => {
       const fetchMock = fakeAllegroAuth();
 
       const response = await connect('shop/1');
-      const body = (await response.json()) as unknown as ErrorBody;
+      const body = parseErrorBody(await response.json());
 
       expect(response.status).toBe(400);
       expect(body.error.code).toBe('VALIDATION');
-      expect(body.error.details.issues[0].message).toContain(
-         'Use letters, digits',
-      );
+      expect(body.error).toMatchObject({
+         details: {
+            issues: [
+               expect.objectContaining({
+                  message: expect.stringContaining('Use letters, digits'),
+               }),
+            ],
+         },
+      });
       expect(fetchMock).not.toHaveBeenCalled();
    });
 
@@ -142,7 +147,12 @@ describe('Allegro accounts API', () => {
    it('answers 400 when the name is missing', async () => {
       fakeAllegroAuth();
 
-      const response = await accounts.$post({ json: {} as { name: string } });
+      // A raw request: the typed client won't send a body without a name.
+      const response = await app.request('/allegro/accounts', {
+         method: 'POST',
+         headers: { 'content-type': 'application/json' },
+         body: '{}',
+      });
 
       expect(response.status).toBe(400);
    });
@@ -152,7 +162,7 @@ describe('Allegro accounts API', () => {
       fakeAllegroAuth();
 
       const response = await connect('main-shop');
-      const body = (await response.json()) as unknown as ErrorBody;
+      const body = parseErrorBody(await response.json());
 
       expect(response.status).toBe(409);
       expect(body.error).toMatchObject({ code: 'CONFLICT', source: 'app' });
@@ -165,7 +175,7 @@ describe('Allegro accounts API', () => {
       );
 
       const response = await connect('main-shop');
-      const body = (await response.json()) as unknown as ErrorBody;
+      const body = parseErrorBody(await response.json());
 
       expect(response.status).toBe(502);
       expect(body.error.cause).toMatchObject({
@@ -244,7 +254,7 @@ describe('Allegro accounts API', () => {
          ]);
 
          for (const response of responses) {
-            const body = (await response.json()) as unknown as ErrorBody;
+            const body = parseErrorBody(await response.json());
 
             expect(response.status).toBe(400);
             expect(body.error.code).toBe('VALIDATION');

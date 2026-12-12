@@ -28,6 +28,8 @@ import {
  * Return `false` to keep the dialog open (e.g. invalid input, or the next step
  * of a flow); anything else closes it.
  */
+// Any return value is allowed: only `false` (or a promise of it) is looked at.
+// oxlint-disable-next-line quality/no-unknown-returns
 export type AppDialogSubmitHandler = () => unknown;
 
 type SubmitEntry = { run: () => void; disabled: boolean };

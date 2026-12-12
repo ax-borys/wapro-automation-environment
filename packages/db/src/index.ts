@@ -27,6 +27,8 @@ export const db = new Proxy({} as Db, {
          throw new Error('Database is not initialized.');
       }
 
+      // A Proxy forwards any key, so there is no typed property to read.
+      // oxlint-disable-next-line quality/no-reflect-get
       const value: unknown = Reflect.get(instance, property, receiver);
 
       if (typeof value === 'function') {

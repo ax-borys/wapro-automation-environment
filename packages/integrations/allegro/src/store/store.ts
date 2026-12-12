@@ -213,6 +213,8 @@ export const store: AppStore = new Proxy({} as AppStore, {
    get: (_, property) => {
       assertStore(instance);
 
+      // A Proxy forwards any key, so there is no typed property to read.
+      // oxlint-disable-next-line quality/no-reflect-get
       const value: unknown = Reflect.get(instance, property);
       return value;
    },

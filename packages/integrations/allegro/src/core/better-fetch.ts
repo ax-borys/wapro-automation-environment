@@ -16,32 +16,48 @@ async function readBody(response: Response): Promise<Body> {
    }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-   typeof value === 'object' && value !== null;
+// A field of the wrong type is dropped instead of failing the whole body.
+const optionalText = v.fallback(v.optional(v.string()), undefined);
+
+const allegroErrorBodySchema = v.object({
+   error: optionalText,
+   error_description: optionalText,
+   errors: v.fallback(
+      v.optional(
+         v.array(
+            v.fallback(
+               v.object({
+                  userMessage: optionalText,
+                  message: optionalText,
+                  code: optionalText,
+               }),
+               {},
+            ),
+         ),
+      ),
+      undefined,
+   ),
+});
 
 /**
  * A short message from an Allegro error body. The auth endpoints answer with
  * `{ error, error_description }`, the REST API with `{ errors: [{ code, message, userMessage }] }`.
  */
 export function describeAllegroError(status: number, body: unknown): string {
-   if (isRecord(body)) {
-      const { error, error_description: description, errors } = body;
+   const parsed = v.safeParse(allegroErrorBodySchema, body);
 
-      if (typeof error === 'string' && error) {
-         return typeof description === 'string' && description
-            ? `${error}: ${description}`
-            : error;
+   if (parsed.success) {
+      const { error, error_description: description, errors } = parsed.output;
+
+      if (error) {
+         return description ? `${error}: ${description}` : error;
       }
 
-      if (Array.isArray(errors) && isRecord(errors[0])) {
-         const { userMessage, message, code } = errors[0];
-         const text = [userMessage, message, code].find(
-            (value) => typeof value === 'string' && value,
-         );
+      const first = errors?.[0];
+      const text = first?.userMessage || first?.message || first?.code;
 
-         if (typeof text === 'string') {
-            return text;
-         }
+      if (text) {
+         return text;
       }
    }
 

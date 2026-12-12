@@ -28,7 +28,9 @@ type User = NonNullable<
    ReturnType<ReturnType<typeof allegroStore.getState>['getUserByName']>
 >;
 
-const base64url = (value: object) =>
+type JwtPart = Record<string, string | number | boolean | Array<string>>;
+
+const base64url = (value: JwtPart) =>
    Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /**

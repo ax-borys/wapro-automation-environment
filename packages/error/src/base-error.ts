@@ -7,8 +7,17 @@ import { codeToStatus } from './utils';
  * chain of causes keeps each level's code, message and details. Any other error keeps
  * its name and message, which JSON.stringify would otherwise drop.
  */
+/** What every error of this package's format() returns, at the least. */
+export type FormattedBaseError = {
+   code: ErrorCode;
+   message: string;
+   source: string;
+   cause?: FormattedCause;
+   details?: unknown;
+};
+
 export type FormattedCause =
-   | Record<string, unknown>
+   | FormattedBaseError
    | { name: string; message: string; cause?: FormattedCause }
    | undefined;
 
@@ -64,5 +73,5 @@ export abstract class BaseError extends Error {
       } - caused by ${this.cause?.toString()}`;
    }
 
-   abstract format(): Record<string, unknown>;
+   abstract format(): FormattedBaseError;
 }

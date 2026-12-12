@@ -23,3 +23,6 @@ type Prefixes<T extends ReadonlyArray<unknown>> = T extends readonly [
    : never;
 
 export type PrefixUnion<U> = Prefixes<UnionToTuple<U>>;
+
+/** A drizzle relational-query filter for a date column: from `gte`, until `lte`. */
+export type DateRangeFilter = { gte?: Date; lte?: Date };

@@ -8,10 +8,7 @@ export const filterOrdersInputSchema = v.array(
    v.pick(addOrderInputSchema, ['src', 'externalId']),
 );
 
-type SrcExternalId = Record<string, unknown> & {
-   src: string;
-   externalId: string;
-};
+type SrcExternalId = { src: string; externalId: string };
 
 type keySrcExternalId = (keySrc: string, keyExternalId: string) => string;
 
@@ -50,10 +47,12 @@ export function buildSrcExternalIdCondition<T extends SrcExternalId>(
    );
 }
 
+type SrcExternalIdCondition = { OR: Array<SrcExternalId> };
+
 export function buildSrcExternalIdQueryCondition<T extends SrcExternalId>(
    rows: Array<T>,
 ) {
-   const condition: { OR: Array<SrcExternalId> } = { OR: [] };
+   const condition: SrcExternalIdCondition = { OR: [] };
 
    rows.forEach((row) => {
       condition.OR.push({ src: row.src, externalId: row.externalId });

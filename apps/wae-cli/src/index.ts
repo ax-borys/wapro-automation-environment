@@ -9,32 +9,33 @@ import { getCustomers } from './commands/get-customers';
 import { exportProductsToWordpress } from './commands/export-products-to-wordpress';
 import path from 'node:path';
 
-const commands: Record<
-   string,
-   (...args: Array<string>) => void | Promise<void>
-> = {
-   'create-receipts': createReceiptsCommand,
-   'get-all-offers': getAllOffersCommand,
-   'get-pending-orders': getPendingOrdersCommand,
-   'sync-products': syncProductsCommand,
-   'convert-imgs': convertImgSrcCommnd,
-   'show-customers': async () => {
-      const customers = await getCustomers();
-      process.stdout.write(JSON.stringify(customers, null, 3));
-   },
-   'export-products': async (...args) => {
-      const result = await exportProductsToWordpress();
-      const __dirname = process.cwd();
+type Command = (...args: Array<string>) => void | Promise<void>;
 
-      if (args[0] === '-o' && args[1]) {
-         const pathName = path.resolve(__dirname, args[1]);
+const commands = new Map<string, Command>(
+   Object.entries({
+      'create-receipts': createReceiptsCommand,
+      'get-all-offers': getAllOffersCommand,
+      'get-pending-orders': getPendingOrdersCommand,
+      'sync-products': syncProductsCommand,
+      'convert-imgs': convertImgSrcCommnd,
+      'show-customers': async () => {
+         const customers = await getCustomers();
+         process.stdout.write(JSON.stringify(customers, null, 3));
+      },
+      'export-products': async (...args) => {
+         const result = await exportProductsToWordpress();
+         const __dirname = process.cwd();
 
-         fs.writeFileSync(pathName, result);
-      } else {
-         process.stdout.write(result);
-      }
-   },
-};
+         if (args[0] === '-o' && args[1]) {
+            const pathName = path.resolve(__dirname, args[1]);
+
+            fs.writeFileSync(pathName, result);
+         } else {
+            process.stdout.write(result);
+         }
+      },
+   }),
+);
 
 async function convertImgSrcCommnd() {
    const result = await convertImgSrcToS128b();
@@ -91,7 +92,7 @@ async function syncProductsCommand() {
 for (let i = 0; i < process.argv.length; i++) {
    const arg = process.argv[i];
 
-   await commands[arg]?.(...process.argv.splice(i + 1));
+   await commands.get(arg)?.(...process.argv.splice(i + 1));
 }
 
 if (process.argv.length <= 2) {

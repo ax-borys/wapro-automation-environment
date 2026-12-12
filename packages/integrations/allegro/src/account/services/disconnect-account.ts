@@ -7,7 +7,9 @@ import { accountNotFound } from './get-accounts';
  * linked until the seller removes it on allegro.pl; connecting the same name again
  * starts syncing from the initial date (orders already stored are not duplicated).
  */
-export function disconnectAccount(name: User['name']): { name: string } {
+export type DisconnectedAccount = { name: User['name'] };
+
+export function disconnectAccount(name: User['name']): DisconnectedAccount {
    const { getUserByName, removeUser } = store.getState();
 
    if (!getUserByName(name)) {

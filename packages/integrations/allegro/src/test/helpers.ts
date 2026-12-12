@@ -35,7 +35,7 @@ export function allegroJwt(
    {
       expiresIn = 3600,
       ...payload
-   }: { expiresIn?: number } & Record<string, unknown> = {},
+   }: { expiresIn?: number } & jwt.JwtPayload = {},
 ): string {
    return jwt.sign(
       {

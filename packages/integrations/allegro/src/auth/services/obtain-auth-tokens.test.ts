@@ -480,11 +480,11 @@ describe('obtainAccessToken: multiple users', () => {
    });
 
    it('refreshes two expired users with their own refresh tokens and stores each result separately', async () => {
-      const refreshes: Record<string, string> = {
+      const refreshes = {
          alice: freshToken('alice'),
          bob: freshToken('bob'),
       };
-      const issued: Record<string, string> = {
+      const issued = {
          alice: freshToken('alice'),
          bob: freshToken('bob'),
       };
@@ -502,9 +502,7 @@ describe('obtainAccessToken: multiple users', () => {
       );
       mockFetch(async (request) => {
          const sent = formBody(await request.text()).refresh_token;
-         const owner = Object.keys(refreshes).find(
-            (name) => refreshes[name] === sent,
-         )!;
+         const owner = sent === refreshes.alice ? 'alice' : 'bob';
          return tokenResponse(issued[owner], `rotated-${owner}`);
       });
 

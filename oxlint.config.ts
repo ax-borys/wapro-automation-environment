@@ -18,12 +18,6 @@ export default defineConfig({
       '@nkzw/require-use-effect-arguments': 'off', // 2
       'import/no-namespace': 'off', // 111
       'no-console': 'off', // 38
-      'quality/no-chained-type-assertions': 'off', // 9
-      'quality/no-known-value-widening': 'off', // 7
-      'quality/no-object-parameters': 'off', // 1
-      'quality/no-reflect-get': 'off', // 3
-      'quality/no-unknown-returns': 'off', // 2
-      'quality/no-unsafe-dictionary-type': 'off', // 12
       'typescript/no-unsafe-type-assertion': 'off', // 51
    },
    overrides: [
