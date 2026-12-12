@@ -12,7 +12,7 @@ export type keySrcExternalId = (
 ) => string;
 
 export function mapBySrcExternalId<T extends SrcExternalId>(
-   values: T[],
+   values: Array<T>,
 ): [Map<string, T>, keySrcExternalId] {
    const key = (
       keySrc: SrcExternalId['src'],
@@ -26,7 +26,7 @@ export function mapBySrcExternalId<T extends SrcExternalId>(
 }
 
 export function buildSrcExternalIdCondition<T extends SrcExternalId>(
-   rows: T[],
+   rows: Array<T>,
    columnMap: {
       src: AnyColumn;
       externalId: AnyColumn;
@@ -47,9 +47,9 @@ export function buildSrcExternalIdCondition<T extends SrcExternalId>(
 }
 
 export function buildSrcExternalIdQueryCondition<T extends SrcExternalId>(
-   rows: T[],
+   rows: Array<T>,
 ) {
-   const condition: { OR: SrcExternalId[] } = { OR: [] };
+   const condition: { OR: Array<SrcExternalId> } = { OR: [] };
 
    rows.forEach((row) => {
       condition.OR.push({ src: row.src, externalId: row.externalId });

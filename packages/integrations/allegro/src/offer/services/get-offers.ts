@@ -13,8 +13,8 @@ const OFFER_IDS_PER_REQUEST = 100;
  */
 export async function getOffersById(
    userName: User['name'],
-   offerIds: string[],
-): Promise<Offer[]> {
+   offerIds: Array<string>,
+): Promise<Array<Offer>> {
    const uniqueIds = [...new Set(offerIds)];
 
    if (!uniqueIds.length) {
@@ -22,7 +22,7 @@ export async function getOffersById(
    }
 
    const accessToken = await obtainAccessToken(userName);
-   const offers: Offer[] = [];
+   const offers: Array<Offer> = [];
 
    for (let i = 0; i < uniqueIds.length; i += OFFER_IDS_PER_REQUEST) {
       const response = await fetchOffers(accessToken, {

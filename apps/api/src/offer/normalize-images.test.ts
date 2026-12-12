@@ -5,7 +5,7 @@ import { app } from '../app';
 
 const client = testClient(app);
 
-const seedOffers = (imgSrcs: string[]) =>
+const seedOffers = (imgSrcs: Array<string>) =>
    db
       .insert(offersTable)
       .values(

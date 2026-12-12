@@ -1,13 +1,13 @@
 import type { QueryParams } from './fetch-offers';
 
 type ApiResponseRawOffer = {
-   offers: {
+   offers: Array<{
       id: string;
       name: string;
       primaryImage: {
          url: string;
       };
-   }[];
+   }>;
    count: number;
    totalCount: number;
 };

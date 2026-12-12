@@ -25,7 +25,11 @@ import { useDataTable } from '@/hooks/use-data-table';
 import { useFetchFulfilledOrders, useOrdersStore } from '@/entities/order';
 import { Order } from './order';
 
-export function OrdersDataTable({ initialData }: { initialData: OrderData[] }) {
+export function OrdersDataTable({
+   initialData,
+}: {
+   initialData: Array<OrderData>;
+}) {
    const [date, setDate] = useState<DateRange | undefined>(() => ({
       from: new Date(),
       to: new Date(),

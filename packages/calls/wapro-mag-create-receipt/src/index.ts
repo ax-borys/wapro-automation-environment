@@ -32,14 +32,14 @@ export async function createReceipt(
       positions,
    }: Receipt,
 ): Promise<ReceiptInfo> {
-   let result: IResult<ReceiptInfo[]>;
+   let result: IResult<Array<ReceiptInfo>>;
 
    const queryPositions = positions.map((p) => {
       return `(${p.productId},${p.quantity},${p.priceNetto},${p.priceBrutto},'${p.vatCode}', ${p.discount})`;
    });
 
    try {
-      result = await tx.execute<ReceiptInfo[]>(`
+      result = await tx.execute<Array<ReceiptInfo>>(`
               DECLARE @poz dbo.TYP_POZYCJE_PARAGONU;
               INSERT INTO @poz (Id_Artykulu, Ilosc, Cena_Netto, Cena_Brutto, Kod_Vat, Rabat)
               VALUES ${queryPositions.join(',')};

@@ -16,7 +16,7 @@ type NormalizedDates<T, TKey extends keyof T> = {
 
 export function normalizeDateFields<T extends object, TKey extends DateKeys<T>>(
    obj: T,
-   keys: TKey[],
+   keys: Array<TKey>,
 ): NormalizedDates<T, TKey> {
    const result: Record<keyof T, unknown> = { ...obj };
 

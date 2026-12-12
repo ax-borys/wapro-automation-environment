@@ -38,8 +38,8 @@ function calculatePaymentDeadline(
    return addDays(now, CYCLE_DAYS - daysIntoCycle);
 }
 
-function shrinkNumbersList(numbers: number[]) {
-   const uniqueNumbers: { value: number; times: number }[] = [];
+function shrinkNumbersList(numbers: Array<number>) {
+   const uniqueNumbers: Array<{ value: number; times: number }> = [];
 
    numbers.forEach((number) => {
       const index = uniqueNumbers.findIndex((i) => i.value === number);
@@ -61,7 +61,7 @@ const vatCodes: Record<RecordReceiptWaproPosition['vatCode'], number> = {
 } as const;
 
 export function generateReceipts(
-   receiptInputs: GenerateReceiptInput[],
+   receiptInputs: Array<GenerateReceiptInput>,
    map: Mapping,
    {
       companyId,
@@ -71,10 +71,10 @@ export function generateReceipts(
       stockId,
       bankAccountNumber,
    }: WaproConfig,
-): RecordReceiptInput[] {
+): Array<RecordReceiptInput> {
    const now = new Date();
 
-   const receipts: RecordReceiptInput[] = [];
+   const receipts: Array<RecordReceiptInput> = [];
 
    // Order beggining
    for (const receiptInput of receiptInputs) {
@@ -84,7 +84,7 @@ export function generateReceipts(
          throw unsupportedPaymentMethod(paymentMethod);
       }
 
-      const positions: RecordReceiptWaproPosition[] = [];
+      const positions: Array<RecordReceiptWaproPosition> = [];
 
       receiptInput.items.forEach((item) => {
          const mappedOffer = map[item.offerId];

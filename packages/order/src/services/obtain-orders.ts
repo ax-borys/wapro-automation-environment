@@ -24,8 +24,8 @@ type ObtainOrderReturnOutput = v.InferOutput<typeof obtainOrderReturnSchema>;
 
 export async function obtainOrders(
    tx: Tx,
-   input: ObtainOrderOutput[],
-): Promise<ObtainOrderReturnOutput[]> {
+   input: Array<ObtainOrderOutput>,
+): Promise<Array<ObtainOrderReturnOutput>> {
    const condition = buildSrcExternalIdQueryCondition(input);
 
    const existingOrders = await db.query.ordersTable.findMany({

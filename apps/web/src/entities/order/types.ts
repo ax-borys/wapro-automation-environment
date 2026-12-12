@@ -51,7 +51,7 @@ export type OrderModel = {
    original: OrderServer;
    receipt: ReceiptModel;
    invoice: InvoiceModel;
-   positions: PositionModel[];
+   positions: Array<PositionModel>;
    isSelected: boolean;
    requiredDocumentType: Order['requiredDocumentType'];
 };

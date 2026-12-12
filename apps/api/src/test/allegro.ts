@@ -106,7 +106,7 @@ export function rawOrder(
       updatedAt = '2026-12-01T10:00:00.000Z',
       buyerLogin = `login-${id}`,
    }: {
-      offerIds?: string[];
+      offerIds?: Array<string>;
       fulfillmentStatus?: FulfillmentStatus;
       updatedAt?: string;
       buyerLogin?: string;
@@ -166,14 +166,18 @@ export function rawOrder(
 }
 
 export type RawOrder = ReturnType<typeof rawOrder>;
-export type Account = { token: string; orders: RawOrder[]; offers: string[] };
+export type Account = {
+   token: string;
+   orders: Array<RawOrder>;
+   offers: Array<string>;
+};
 
 /**
  * Replaces global fetch with a fake Allegro REST API for several seller accounts.
  * The access token decides which account a request belongs to, as on the real API.
  */
 export function fakeAllegro(accounts: Record<string, Account>) {
-   const requests: Request[] = [];
+   const requests: Array<Request> = [];
 
    const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {

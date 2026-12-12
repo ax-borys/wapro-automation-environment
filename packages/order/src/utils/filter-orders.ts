@@ -16,7 +16,7 @@ type SrcExternalId = Record<string, unknown> & {
 type keySrcExternalId = (keySrc: string, keyExternalId: string) => string;
 
 function mapBySrcExternalId<T extends SrcExternalId>(
-   values: T[],
+   values: Array<T>,
 ): [Map<string, T>, keySrcExternalId] {
    const key = (
       keySrc: SrcExternalId['src'],
@@ -30,7 +30,7 @@ function mapBySrcExternalId<T extends SrcExternalId>(
 }
 
 export function buildSrcExternalIdCondition<T extends SrcExternalId>(
-   rows: T[],
+   rows: Array<T>,
    columnMap: {
       src: AnyColumn;
       externalId: AnyColumn;
@@ -51,9 +51,9 @@ export function buildSrcExternalIdCondition<T extends SrcExternalId>(
 }
 
 export function buildSrcExternalIdQueryCondition<T extends SrcExternalId>(
-   rows: T[],
+   rows: Array<T>,
 ) {
-   const condition: { OR: SrcExternalId[] } = { OR: [] };
+   const condition: { OR: Array<SrcExternalId> } = { OR: [] };
 
    rows.forEach((row) => {
       condition.OR.push({ src: row.src, externalId: row.externalId });
@@ -63,9 +63,9 @@ export function buildSrcExternalIdQueryCondition<T extends SrcExternalId>(
 }
 
 export function filterNewOrdersBySrcExternalId<T extends SrcExternalId>(
-   ordersInput: T[],
-   existingOrders: Pick<Order, 'src' | 'externalId'>[],
-): T[] {
+   ordersInput: Array<T>,
+   existingOrders: Array<Pick<Order, 'src' | 'externalId'>>,
+): Array<T> {
    const [mappedExistingOrders, key] = mapBySrcExternalId(existingOrders);
 
    const nonExistingOrders = ordersInput.filter((orderInput) =>

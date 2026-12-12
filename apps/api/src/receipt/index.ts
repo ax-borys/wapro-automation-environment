@@ -21,7 +21,7 @@ export const receipt = new Hono()
 
       const receipts = await getReceipts(getReceiptsInput);
 
-      return c.json<ApiResponse<GetReceiptOutput[]>>({
+      return c.json<ApiResponse<Array<GetReceiptOutput>>>({
          data: receipts,
          error: null,
       });

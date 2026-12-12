@@ -32,7 +32,7 @@ type FetchOrdersFilter = v.InferOutput<typeof fetchOrdersFilterSchema>;
 export async function fetchOrders(
    tx: Tx,
    filter?: FetchOrdersFilter,
-): Promise<FullOrder[]> {
+): Promise<Array<FullOrder>> {
    const orders = await tx.query.ordersTable.findMany({
       with: {
          customer: { with: { address: true } },

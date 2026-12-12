@@ -8,7 +8,7 @@ import { fulfillOrders as fulfillOrdersApi } from '../api/fulfill-orders';
 import { isFulfillable } from '../utils/is-fulfillable';
 import type { OrderModel } from '../types';
 
-export function useFulfillOrders(orderIds: OrderModel['id'][]) {
+export function useFulfillOrders(orderIds: Array<OrderModel['id']>) {
    const { raiseError } = useError();
 
    const orders = useOrdersStore((s) => s.orders);

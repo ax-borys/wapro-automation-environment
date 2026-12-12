@@ -17,7 +17,7 @@ type CancelOrdersInput = v.InferOutput<typeof cancelOrdersInputSchema>;
 export async function cancelOrders(
    tx: Tx,
    input: CancelOrdersInput,
-): Promise<Order[]> {
+): Promise<Array<Order>> {
    const ids = [...new Set(input)];
 
    const orders = await tx

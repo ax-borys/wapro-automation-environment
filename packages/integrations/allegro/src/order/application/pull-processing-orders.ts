@@ -8,9 +8,9 @@ import { fetchOrders } from '../api';
 import { mapOrder } from '../mappers/map-order';
 import type { Order } from '../mappers/map-order';
 
-type PullOrdersResult = { orders: Order[]; cursor: SyncCursor };
+type PullOrdersResult = { orders: Array<Order>; cursor: SyncCursor };
 
-function pickLowestDate(dates: Date[]): Date {
+function pickLowestDate(dates: Array<Date>): Date {
    if (!dates.length) {
       throw errorOccured(
          'UNPROCESSABLE',
@@ -25,7 +25,7 @@ function pickLowestDate(dates: Date[]): Date {
    return lowestDate;
 }
 
-function pickHighestDate(dates: Date[]): Date {
+function pickHighestDate(dates: Array<Date>): Date {
    if (!dates.length) {
       throw errorOccured(
          'UNPROCESSABLE',
@@ -108,10 +108,10 @@ async function pullUserProcessingOrdersSince(
  * Rejects if any account fails, so no cursor gets saved for a partial result.
  */
 export async function pullProcessingOrdersSince(
-   usersInfo: {
+   usersInfo: Array<{
       name: User['name'];
       cursor: SyncCursor;
-   }[],
+   }>,
 ): Promise<Record<User['name'], PullOrdersResult>> {
    const results = await Promise.all(
       usersInfo.map((userInfo) =>

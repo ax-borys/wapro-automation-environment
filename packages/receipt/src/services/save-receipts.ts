@@ -51,15 +51,19 @@ export type SaveReceiptReturnOutput = v.InferOutput<
 
 export async function saveReceipts(
    tx: Tx,
-   receiptsInput: SaveReceiptInput[],
-): Promise<SaveReceiptReturnOutput[]> {
+   receiptsInput: Array<SaveReceiptInput>,
+): Promise<Array<SaveReceiptReturnOutput>> {
    return await tx.transaction(async () => {
-      const taggedInput: (Omit<SaveReceiptInput, 'positions'> & {
-         clientTag: string;
-         positions: (SaveReceiptInput['positions'][number] & {
+      const taggedInput: Array<
+         Omit<SaveReceiptInput, 'positions'> & {
             clientTag: string;
-         })[];
-      })[] = receiptsInput.map((receipt, i) => ({
+            positions: Array<
+               SaveReceiptInput['positions'][number] & {
+                  clientTag: string;
+               }
+            >;
+         }
+      > = receiptsInput.map((receipt, i) => ({
          ...receipt,
          clientTag: String(i),
          positions: receipt.positions.map((position) => ({
@@ -100,7 +104,7 @@ export async function saveReceipts(
          positions.map((i) => [key(i.orderId, i.offerId), i]),
       );
 
-      const updatedPositions: Position[] = [];
+      const updatedPositions: Array<Position> = [];
       for (const taggedPosition of taggedInput.flatMap((i) => i.positions)) {
          const receipt = v.parse(
             receiptSchema,

@@ -24,7 +24,7 @@ const accountNameParam = valibotParamMiddleware(
  */
 export const allegroRoutes = new Hono()
    .get('/accounts', (c) =>
-      c.json<ApiResponse<Account[]>>({
+      c.json<ApiResponse<Array<Account>>>({
          data: allegro.getAccounts(),
          error: null,
       }),

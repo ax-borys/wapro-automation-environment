@@ -12,8 +12,8 @@ import { useState, useSyncExternalStore } from 'react';
 import type { DateRange } from 'react-day-picker';
 
 export function useDataTable<TData extends RowData>(
-   data: TData[],
-   columns: ColumnDef<DataTableFeatures, TData>[],
+   data: Array<TData>,
+   columns: Array<ColumnDef<DataTableFeatures, TData>>,
    options?: {
       initialSortingState?: SortingState;
       autoResetPageIndex?: boolean;
@@ -22,7 +22,7 @@ export function useDataTable<TData extends RowData>(
          pageSize?: number;
       };
       columnVisibility?: ColumnVisibilityState;
-      resetPaginationDeps?: unknown[];
+      resetPaginationDeps?: Array<unknown>;
    },
 ) {
    const [date, setDate] = useState<DateRange | undefined>();
@@ -99,5 +99,5 @@ export function useDataTable<TData extends RowData>(
 
 const subscribeToNothing = () => () => {};
 
-const sameValues = (a: unknown[], b: unknown[]) =>
+const sameValues = (a: Array<unknown>, b: Array<unknown>) =>
    a.length === b.length && a.every((value, i) => Object.is(value, b[i]));

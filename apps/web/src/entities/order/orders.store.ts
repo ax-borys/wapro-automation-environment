@@ -18,14 +18,14 @@ import { assignKey } from '@wae/kernel';
 export type OrdersStore = {
    orders: Record<OrderModel['id'], OrderModel>;
    add: (order: OrderModel) => void;
-   addMany: (orders: OrderModel[]) => void;
+   addMany: (orders: Array<OrderModel>) => void;
    attachReceipt: (orderId: OrderModel['id'], receipt: OriginalReceipt) => void;
    attachInvoice: (orderId: OrderModel['id'], invoice: OriginalInvoice) => void;
    remove: (orderId: OrderModel['id']) => void;
    select: (id: OrderModel['id']) => void;
    unselect: (id: OrderModel['id']) => void;
-   selectMany: (ids: OrderModel['id'][]) => void;
-   unselectMany: (ids: OrderModel['id'][]) => void;
+   selectMany: (ids: Array<OrderModel['id']>) => void;
+   unselectMany: (ids: Array<OrderModel['id']>) => void;
    selectAll: () => void;
    unselectAll: () => void;
    selectToggle: (id: OrderModel['id']) => void;
@@ -228,9 +228,9 @@ export const useOrdersStore = create<OrdersStore>()(
       },
       shallowPatchOrder: (patchingOrder) =>
          set((draft) => {
-            for (const key of Object.keys(
-               patchingOrder,
-            ) as (keyof typeof patchingOrder)[]) {
+            for (const key of Object.keys(patchingOrder) as Array<
+               keyof typeof patchingOrder
+            >) {
                const order = draft.orders[patchingOrder.id];
 
                assignKey(order.original, patchingOrder, key);

@@ -19,8 +19,8 @@ type CreateInvoiceReturnOutput = v.InferOutput<
 
 export async function createInvoices(
    tx: Tx,
-   input: CreateInvoiceOutput[],
-): Promise<CreateInvoiceReturnOutput[]> {
+   input: Array<CreateInvoiceOutput>,
+): Promise<Array<CreateInvoiceReturnOutput>> {
    const orders = await tx
       .select()
       .from(ordersTable)

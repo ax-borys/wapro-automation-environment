@@ -8,7 +8,7 @@ export function useCancelOrders() {
    const { shallowPatchOrder } = useOrdersStore();
    const { raiseError } = useError();
 
-   return async (ids: OrderModel['id'][]) => {
+   return async (ids: Array<OrderModel['id']>) => {
       if (!ids.length) {
          return;
       }

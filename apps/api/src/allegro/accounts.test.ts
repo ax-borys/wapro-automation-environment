@@ -34,7 +34,7 @@ const tokensAnswer = (login: string) =>
    });
 
 /** Fake Allegro auth: device codes, then answers queued per status check. */
-function fakeAllegroAuth(checkAnswers: (() => Response)[] = []) {
+function fakeAllegroAuth(checkAnswers: Array<() => Response> = []) {
    const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
          const url = new Request(input, init).url;

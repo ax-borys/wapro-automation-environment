@@ -26,8 +26,8 @@ type ObtainCustomerReturnOutput = v.InferOutput<
 
 export async function obtainCustomers(
    tx: Tx,
-   customersInput: ObtainCustomerInput[],
-): Promise<ObtainCustomerReturnOutput[]> {
+   customersInput: Array<ObtainCustomerInput>,
+): Promise<Array<ObtainCustomerReturnOutput>> {
    const obtainEntities = createObtainEntities({
       table: customersTable,
       equal: (table, row) =>

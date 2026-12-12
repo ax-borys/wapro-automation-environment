@@ -14,8 +14,8 @@ type AddressReturn = v.InferOutput<typeof addAddressReturnSchema>;
 
 export async function obtainAddresses(
    tx: Tx,
-   inputAddresses: AddressInput[],
-): Promise<AddressReturn[]> {
+   inputAddresses: Array<AddressInput>,
+): Promise<Array<AddressReturn>> {
    const obtainEntities = createObtainEntities({
       table: addressesTable,
       schema: addAddressesInputSchema,

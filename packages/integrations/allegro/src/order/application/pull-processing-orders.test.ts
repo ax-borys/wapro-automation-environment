@@ -19,7 +19,11 @@ import {
 const SINCE = new Date('2026-12-01T00:00:00.000Z');
 const cursorAt = (iso: string) => ({ lastSyncUpdatedAt: new Date(iso) });
 
-type Account = { token: string; orders: RawOrder[]; offers: string[] };
+type Account = {
+   token: string;
+   orders: Array<RawOrder>;
+   offers: Array<string>;
+};
 
 /**
  * Fakes the Allegro REST API for several seller accounts. The access token decides which
@@ -60,7 +64,7 @@ function fakeAllegro(accounts: Record<string, Account>) {
    });
 }
 
-function seed(...names: string[]) {
+function seed(...names: Array<string>) {
    const tokens: Record<string, string> = {};
    for (const name of names) {
       tokens[name] = freshToken(name);
@@ -69,7 +73,7 @@ function seed(...names: string[]) {
    return tokens;
 }
 
-const ids = (result: { orders: { externalId: string }[] }) =>
+const ids = (result: { orders: Array<{ externalId: string }> }) =>
    result.orders.map((o) => o.externalId);
 
 describe('pullProcessingOrdersSince: one user', () => {

@@ -22,7 +22,7 @@ function seedUsers() {
 /** Each seller account owns different offers on Allegro. */
 function offersByAccount(
    tokens: Record<string, string>,
-   owned: Record<string, string[]>,
+   owned: Record<string, Array<string>>,
 ) {
    return (request: Request) => {
       const owner = Object.keys(tokens).find(

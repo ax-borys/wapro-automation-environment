@@ -18,7 +18,7 @@ type CheckState = { failing: boolean };
  * on its own once the seller approves access, whether a dialog is open or not.
  */
 export function useAllegroAccounts() {
-   const [accounts, setAccounts] = useState<AllegroAccount[] | null>(null);
+   const [accounts, setAccounts] = useState<Array<AllegroAccount> | null>(null);
    const [loadError, setLoadError] = useState<unknown>(null);
    const [checks, setChecks] = useState<Record<string, CheckState>>({});
 
@@ -96,14 +96,14 @@ export function useAllegroAccounts() {
    );
 
    useEffect(() => {
-      const timers: ReturnType<typeof setTimeout>[] = [];
+      const timers: Array<ReturnType<typeof setTimeout>> = [];
       let stopped = false;
 
       // pendingKey is our own JSON.stringify of this shape (see above).
-      const pending = JSON.parse(pendingKey) as {
+      const pending = JSON.parse(pendingKey) as Array<{
          name: string;
          interval: number;
-      }[];
+      }>;
 
       for (const account of pending) {
          const intervalMs = account.interval * 1000;

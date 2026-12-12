@@ -15,7 +15,11 @@ import {
 import { useDataTable } from '@/hooks/use-data-table';
 import { useGetAndStoreOffers } from '@/entities/offer/hooks/use-get-and-store-offers';
 
-export function OffersDataTable({ initialData }: { initialData: OfferData[] }) {
+export function OffersDataTable({
+   initialData,
+}: {
+   initialData: Array<OfferData>;
+}) {
    const { offers } = useOffersStore();
 
    const [initialized, setInitialized] = useState<boolean>(false);

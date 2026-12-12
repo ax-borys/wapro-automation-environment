@@ -15,8 +15,8 @@ type ObtainDeliveryReturnOutput = v.InferOutput<
 
 export const obtainDeliveries: (
    tx: Tx,
-   deliveriesInput: ObtainDeliveryOutput[],
-) => Promise<ObtainDeliveryReturnOutput[]> = createObtainEntities({
+   deliveriesInput: Array<ObtainDeliveryOutput>,
+) => Promise<Array<ObtainDeliveryReturnOutput>> = createObtainEntities({
    table: deliveriesTable,
    equal: (table, delivery) => [eq(table.addressId, delivery.addressId)],
    schema: obtainDeliveryInputSchema,

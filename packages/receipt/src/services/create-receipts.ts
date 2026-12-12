@@ -35,9 +35,9 @@ export type CreateReceiptReturnOutput = v.InferOutput<
 
 export async function createReceipts(
    tx: Tx,
-   receiptsInput: CreateReceiptInput[],
+   receiptsInput: Array<CreateReceiptInput>,
    config: WaproConfig,
-): Promise<CreateReceiptReturnOutput[]> {
+): Promise<Array<CreateReceiptReturnOutput>> {
    const orders = await tx.query.ordersTable.findMany({
       with: {
          positions: {
@@ -81,10 +81,14 @@ export async function createReceipts(
       }
    }
 
-   const taggedReceiptsInput: (CreateReceiptInput & { clientTag: string })[] =
-      receiptsInput.map((receipt, i) => ({ ...receipt, clientTag: String(i) }));
+   const taggedReceiptsInput: Array<
+      CreateReceiptInput & { clientTag: string }
+   > = receiptsInput.map((receipt, i) => ({
+      ...receipt,
+      clientTag: String(i),
+   }));
 
-   const generateReceiptsInput: GenerateReceiptInput[] =
+   const generateReceiptsInput: Array<GenerateReceiptInput> =
       taggedReceiptsInput.map((receipt) => {
          const order = v.parse(
             orderWithPositionsWithOfferSchema,
@@ -146,8 +150,8 @@ export async function createReceipts(
             receiptsInfo[result.id] = result;
          }
 
-         const saveReceiptsInput: SaveReceiptInput[] = taggedReceiptsInput.map(
-            (receipt) => {
+         const saveReceiptsInput: Array<SaveReceiptInput> =
+            taggedReceiptsInput.map((receipt) => {
                return {
                   ...receipt,
                   number: receiptsInfo[Number(receipt.clientTag)].receiptNumber,
@@ -160,8 +164,7 @@ export async function createReceipts(
                         offerId: position.offerId,
                      })),
                };
-            },
-         );
+            });
 
          return await saveReceipts(tx, saveReceiptsInput);
       });

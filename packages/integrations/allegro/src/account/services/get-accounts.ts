@@ -4,7 +4,7 @@ import { store } from '../../store/store';
 import { mapAccount } from '../map-account';
 import type { AllegroAccount } from '../types';
 
-export function getAccounts(): AllegroAccount[] {
+export function getAccounts(): Array<AllegroAccount> {
    const { getUserNamesList, getUserByName } = store.getState();
 
    return getUserNamesList()

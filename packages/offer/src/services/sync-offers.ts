@@ -24,7 +24,7 @@ const syncOffersInputSchema = v.pipe(v.array(syncableOfferInputSchema));
 
 type SyncOffersInput = v.InferOutput<typeof syncOffersInputSchema>;
 
-type SyncOffersReturn = Offer[];
+type SyncOffersReturn = Array<Offer>;
 
 async function updateOfferData(
    tx: Tx,
@@ -61,7 +61,7 @@ export async function syncOffers(
    const [storedOffersBySrcExternalId, mapKey] =
       mapBySrcExternalId(storedOffers);
 
-   const upsertedOffers: Offer[] = [];
+   const upsertedOffers: Array<Offer> = [];
 
    for (const offerInput of input) {
       const storedOffer = storedOffersBySrcExternalId.get(

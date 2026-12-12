@@ -16,8 +16,8 @@ type FulfillOrderReturnOutput = v.InferOutput<typeof fulfillOrderReturnSchema>;
 
 export async function fulfillOrders(
    tx: Tx,
-   ordersInput: FulfillOrderOutput[],
-): Promise<FulfillOrderReturnOutput[]> {
+   ordersInput: Array<FulfillOrderOutput>,
+): Promise<Array<FulfillOrderReturnOutput>> {
    const orders = await tx
       .select()
       .from(ordersTable)

@@ -1,7 +1,7 @@
 export default function distributeNumber(
    total: number,
    parts: number,
-): number[] {
+): Array<number> {
    const base = Math.floor(total / parts);
 
    const remainder = total % parts;

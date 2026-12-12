@@ -15,7 +15,7 @@ type UnionToTuple<U, L = LastOf<U>> = [U] extends [never]
    ? []
    : [...UnionToTuple<Exclude<U, L>>, L];
 
-type Prefixes<T extends readonly unknown[]> = T extends readonly [
+type Prefixes<T extends ReadonlyArray<unknown>> = T extends readonly [
    ...infer Init,
    unknown,
 ]

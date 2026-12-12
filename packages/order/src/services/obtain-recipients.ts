@@ -15,8 +15,8 @@ type ObtainRecipientReturnOutput = v.InferOutput<
 
 export const obtainRecipients: (
    tx: Tx,
-   recipientsInput: ObtainRecipientOutput[],
-) => Promise<ObtainRecipientReturnOutput[]> = createObtainEntities({
+   recipientsInput: Array<ObtainRecipientOutput>,
+) => Promise<Array<ObtainRecipientReturnOutput>> = createObtainEntities({
    table: recipientsTable,
    equal: (table, recipient) => eq(table.addressId, recipient.addressId),
    schema: obtainRecipientInputSchema,

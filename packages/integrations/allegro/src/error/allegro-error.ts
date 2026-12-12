@@ -8,7 +8,7 @@ export type AllegroErrorDetails = {
    /** Body Allegro answered with: parsed JSON, or text when it is not JSON. */
    body?: unknown;
    /** Why Allegro's response did not match the expected schema. */
-   issues?: InferIssue<GenericSchema>[];
+   issues?: Array<InferIssue<GenericSchema>>;
    reason?: 'BAD_DEVICE_CODE';
 };
 

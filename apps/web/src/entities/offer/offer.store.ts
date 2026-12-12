@@ -20,7 +20,7 @@ export type OfferModel = {
 type OffersStore = {
    offers: Record<OfferModel['id'], OfferModel>;
    add: (offer: OfferModel) => void;
-   addMany: (offers: OfferModel[]) => void;
+   addMany: (offers: Array<OfferModel>) => void;
    remove: (id: OfferModel['id']) => void;
    replace: (offer: Partial<OfferModel>) => void;
    addItem: (id: OfferModel['id'], item: ProductModel) => void;

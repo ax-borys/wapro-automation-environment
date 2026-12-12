@@ -58,7 +58,7 @@ export const orderValidationSchema = v.object({
       'READY_FOR_PROCESSING',
       'PROCESSING',
       'CANCELLED',
-   ] satisfies v.InferOutput<typeof orderSchema>['status'][]),
+   ] satisfies Array<v.InferOutput<typeof orderSchema>['status']>),
    customer: customerSchema,
    recipient: recipientSchema,
    delivery: deliveryWithAddressSchema,
@@ -105,7 +105,7 @@ function mapOrderStatus(
    }
 }
 
-export function mapOrder(order: RawOrder, offers: Offer[]): Order {
+export function mapOrder(order: RawOrder, offers: Array<Offer>): Order {
    const involvedOffersByExternalId: Record<string, Offer> = {};
 
    for (const incomeOffer of order.lineItems.map((i) => i.offer)) {

@@ -36,7 +36,7 @@ export const offer = new Hono()
    .get('/', async (c) => {
       const offers = await getAllOffers();
 
-      return c.json<ApiResponse<Offer[]>>({
+      return c.json<ApiResponse<Array<Offer>>>({
          data: offers,
          error: null,
       });
@@ -78,7 +78,7 @@ export const offer = new Hono()
  * Switches stored Allegro image links to the 128px version. Only offers whose link
  * changes are written; returns those offers.
  */
-export async function convertImgSrcToS128b(): Promise<Offer[]> {
+export async function convertImgSrcToS128b(): Promise<Array<Offer>> {
    const offers = await getAllOffers();
 
    const changed = offers
@@ -94,7 +94,7 @@ export async function convertImgSrcToS128b(): Promise<Offer[]> {
    }
 
    return db.transaction(async (tx) => {
-      const updated: Offer[] = [];
+      const updated: Array<Offer> = [];
 
       for (const { id, imgSrc } of changed) {
          const [offer] = await tx

@@ -4,7 +4,7 @@ import type { OrderModel } from '../types';
 
 export function useFetchPendingOrders(
    storedOrders: Record<OrderModel['id'], OrderModel>,
-): () => Promise<OrderModel[]> {
+): () => Promise<Array<OrderModel>> {
    return async () => {
       const orders = await fetchPendingOrders();
 

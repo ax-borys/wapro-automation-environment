@@ -14,12 +14,14 @@ function customDeliveryOffer(): Offer {
    };
 }
 
-export async function getAllOffers(): Promise<Offer[]> {
+export async function getAllOffers(): Promise<Array<Offer>> {
    const { getUserNamesList } = store.getState();
 
-   const offers: Offer[] = [];
+   const offers: Array<Offer> = [];
 
-   const retrieveUserOffers = async (userName: string): Promise<Offer[]> => {
+   const retrieveUserOffers = async (
+      userName: string,
+   ): Promise<Array<Offer>> => {
       const accessToken = await obtainAccessToken(userName);
 
       const queryParams: QueryParams = {

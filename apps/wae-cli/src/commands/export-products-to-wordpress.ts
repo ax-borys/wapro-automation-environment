@@ -14,7 +14,7 @@ type WoocommercCollumn = {
 
 export async function exportProductsToWordpress() {
    const products = await wapro.getProducts();
-   const data: WoocommercCollumn[] = products.map((product) => ({
+   const data: Array<WoocommercCollumn> = products.map((product) => ({
       ID: product.id,
       Type: 'simple',
       'In stock': product.stock > 0 ? 1 : 0,

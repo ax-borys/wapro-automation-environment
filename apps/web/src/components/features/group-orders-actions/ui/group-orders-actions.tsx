@@ -18,7 +18,7 @@ import { useShallow } from 'zustand/shallow';
 export function GroupOrdersActions({
    orderIds,
 }: {
-   orderIds: OrderModel['id'][];
+   orderIds: Array<OrderModel['id']>;
 }) {
    const orders = useOrdersStore(
       useShallow((s) =>

@@ -69,8 +69,8 @@ export const order = new Hono()
          const ordersDataInput = c.req.valid('json');
 
          const result = await db.transaction(async (tx) => {
-            const createReceiptsInput: CreateReceiptInput[] = [];
-            const approveInvoicesInput: ApproveInvoiceInput[] = [];
+            const createReceiptsInput: Array<CreateReceiptInput> = [];
+            const approveInvoicesInput: Array<ApproveInvoiceInput> = [];
 
             ordersDataInput.forEach((orderDataInput) => {
                if ('fiscalNumber' in orderDataInput) {
@@ -88,7 +88,7 @@ export const order = new Hono()
                ? await approveInvoices(tx, approveInvoicesInput)
                : [];
 
-            const receiptsAndInvoices: (Receipt | Invoice)[] = [
+            const receiptsAndInvoices: Array<Receipt | Invoice> = [
                ...receipts,
                ...invoices,
             ];
@@ -115,7 +115,7 @@ export const order = new Hono()
 
          const data = await getFulfilledOrdersByFilter(input);
 
-         return c.json<ApiResponse<FullOrder[]>>({
+         return c.json<ApiResponse<Array<FullOrder>>>({
             data,
             error: null,
          });
@@ -153,7 +153,7 @@ export const order = new Hono()
          allegro.saveCursor(name, cursorName, cursor);
       }
 
-      return c.json<ApiResponse<FullOrder[]>>({
+      return c.json<ApiResponse<Array<FullOrder>>>({
          data: result,
          error: null,
       });

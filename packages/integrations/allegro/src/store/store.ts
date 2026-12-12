@@ -55,7 +55,7 @@ type AppState = {
    userAgent: Config['userAgent'];
    initialCursorUpdatedAtIsoDate: Config['initialCursorUpdatedAtIsoDate'];
    getUserByName: (userName: User['name']) => User | undefined;
-   getUserNamesList: () => User['name'][];
+   getUserNamesList: () => Array<User['name']>;
    setUser: (user: User) => void;
    setAccessToken: (userName: User['name'], token: Token) => void;
    setRefreshToken: (userName: User['name'], token: Token) => void;

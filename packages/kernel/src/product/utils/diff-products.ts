@@ -14,9 +14,9 @@ export function diffProducts(
 ): DiffProductsResult {
    const diff: ProductDifference = {};
 
-   for (const key of Object.keys(
-      differableProduct,
-   ) as (keyof DifferableProduct)[]) {
+   for (const key of Object.keys(differableProduct) as Array<
+      keyof DifferableProduct
+   >) {
       const isEqual: boolean = differableProduct[key] === storedProduct[key];
 
       if (isEqual) {

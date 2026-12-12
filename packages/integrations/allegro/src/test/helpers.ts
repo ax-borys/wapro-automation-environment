@@ -97,7 +97,7 @@ type Handler = (request: Request) => Response | Promise<Response>;
  * (with its body read up front) so tests can assert on what was sent to Allegro.
  */
 export function mockFetch(handler: Handler) {
-   const requests: { request: Request; body: string }[] = [];
+   const requests: Array<{ request: Request; body: string }> = [];
 
    const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -125,7 +125,7 @@ export function rawOrder(
       fulfillmentStatus = 'NEW',
       updatedAt = '2026-12-01T10:00:00.000Z',
    }: {
-      offerIds?: string[];
+      offerIds?: Array<string>;
       fulfillmentStatus?: RawOrder['fulfillment']['status'];
       updatedAt?: string;
    } = {},
@@ -183,8 +183,10 @@ export function rawOrder(
    };
 }
 
-export const ordersPage = (orders: RawOrder[], totalCount = orders.length) =>
-   jsonResponse({ checkoutForms: orders, count: orders.length, totalCount });
+export const ordersPage = (
+   orders: Array<RawOrder>,
+   totalCount = orders.length,
+) => jsonResponse({ checkoutForms: orders, count: orders.length, totalCount });
 
 export const rawOffer = (id: string) => ({
    id,
@@ -192,7 +194,7 @@ export const rawOffer = (id: string) => ({
    primaryImage: { url: `https://a.allegroimg.com/original/${id}.jpg` },
 });
 
-export const offersPage = (ids: string[]) =>
+export const offersPage = (ids: Array<string>) =>
    jsonResponse({
       offers: ids.map(rawOffer),
       count: ids.length,

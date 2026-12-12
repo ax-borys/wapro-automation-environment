@@ -20,12 +20,12 @@ export type UpdateAndUnlinkItemsInput = v.InferInput<
 const itemOutputSchema = createSelectSchema(itemsTable);
 
 type Item = v.InferOutput<typeof itemOutputSchema>;
-export type UpdateAndUnlinkItemsOutput = Item[];
+export type UpdateAndUnlinkItemsOutput = Array<Item>;
 
 export async function updateAndUnlinkItems(
    tx: Tx,
    itemsInput: UpdateAndUnlinkItemsInput,
-): Promise<Item[]> {
+): Promise<Array<Item>> {
    const offer = await tx
       .select()
       .from(offersTable)

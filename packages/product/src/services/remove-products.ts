@@ -11,7 +11,7 @@ type RemoveProductsInput = v.InferOutput<typeof removeProductsInputSchema>;
 export async function removeProductsById(
    tx: Tx,
    productIdsInput: RemoveProductsInput,
-): Promise<{ items: Item[]; products: Product[] }> {
+): Promise<{ items: Array<Item>; products: Array<Product> }> {
    if (!productIdsInput.length) {
       return { items: [], products: [] };
    }

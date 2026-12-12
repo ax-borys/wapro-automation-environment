@@ -49,7 +49,7 @@ export function EditOffer({
 }) {
    const { replace } = useOffersStore();
    const [addingItem, setAddingItem] = useState<boolean>(false);
-   const [productsList, setProductsList] = useState<ProductData[]>([]);
+   const [productsList, setProductsList] = useState<Array<ProductData>>([]);
    const [draft, setDraft] = useState<OfferData>({ ...offer });
 
    const { raiseError } = useError();

@@ -103,7 +103,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('items', {
       header: () => <div className="text-center">Products</div>,
       cell: ({ row: r }) => {
-         const items = r.getValue<ProductModel[]>('items');
+         const items = r.getValue<Array<ProductModel>>('items');
          const quantity = Object.values(items)
             .map((i) => i.quantity)
             .reduce((a, b) => a + b, 0);

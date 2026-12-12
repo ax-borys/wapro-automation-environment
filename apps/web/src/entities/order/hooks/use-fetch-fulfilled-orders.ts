@@ -6,7 +6,7 @@ type FetchFulfilledOrdersParams = Parameters<typeof fetchFulfilledOrders>;
 
 export function useFetchFulfilledOrders(
    storedOrders: Record<OrderModel['id'], OrderModel>,
-): (...args: FetchFulfilledOrdersParams) => Promise<OrderModel[]> {
+): (...args: FetchFulfilledOrdersParams) => Promise<Array<OrderModel>> {
    return async (...args: FetchFulfilledOrdersParams) => {
       const orders = await fetchFulfilledOrders(...args);
 

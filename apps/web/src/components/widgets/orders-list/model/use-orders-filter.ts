@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import type { OrderModel } from '@/entities/order';
 import { useOrdersListStore } from './store';
 
-type Filter = (orders: OrderModel[]) => OrderModel[];
+type Filter = (orders: Array<OrderModel>) => Array<OrderModel>;
 
 export const useOrdersFilter = (): Filter => {
    const filters = useOrdersListStore((s) => s.filters);

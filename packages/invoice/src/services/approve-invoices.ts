@@ -16,8 +16,8 @@ type ApproveInvoiceReturnOutput = v.InferOutput<typeof invoiceSchema>;
 
 export async function approveInvoices(
    tx: Tx,
-   invoicesInput: ApproveInvoiceInput[],
-): Promise<ApproveInvoiceReturnOutput[]> {
+   invoicesInput: Array<ApproveInvoiceInput>,
+): Promise<Array<ApproveInvoiceReturnOutput>> {
    //check whether each invoice exists in wapro as document with provided number
    for (const { number } of invoicesInput) {
       const exists = await wapro.hasOrderWithNumber({ number });

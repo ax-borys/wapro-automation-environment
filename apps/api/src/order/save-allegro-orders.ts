@@ -23,7 +23,7 @@ export type AllegroOrder = Awaited<
 
 /** Indexes entities by the clientTag (the Allegro order id) they were created for. */
 function byClientTag<T extends { clientTag: string | null }>(
-   entities: T[],
+   entities: Array<T>,
 ): Map<string | null, T> {
    return new Map(entities.map((entity) => [entity.clientTag, entity]));
 }
@@ -32,7 +32,10 @@ function byClientTag<T extends { clientTag: string | null }>(
  * Saves orders pulled from Allegro with their offers, customers, recipients, deliveries
  * and addresses. Orders that already exist are left as they are.
  */
-export async function saveAllegroOrders(tx: Tx, allegroOrders: AllegroOrder[]) {
+export async function saveAllegroOrders(
+   tx: Tx,
+   allegroOrders: Array<AllegroOrder>,
+) {
    if (!allegroOrders.length) {
       return;
    }

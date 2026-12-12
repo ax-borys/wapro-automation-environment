@@ -11,8 +11,8 @@ type AddressReturn = v.InferOutput<typeof addAddressReturnSchema>;
 
 export async function addAddresses(
    tx: Tx,
-   inputAddresses: AddressInput[],
-): Promise<AddressReturn[]> {
+   inputAddresses: Array<AddressInput>,
+): Promise<Array<AddressReturn>> {
    if (!inputAddresses.length) {
       return [];
    }

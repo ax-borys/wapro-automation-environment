@@ -22,7 +22,7 @@ export type SyncProductsInput = v.InferOutput<typeof syncProductsInputSchema>;
 export type SyncProductsReturn = v.InferOutput<typeof syncProductsReturnSchema>;
 
 export type SyncProductsOptions = {
-   scope?: Product['src'][];
+   scope?: Array<Product['src']>;
 };
 
 export async function syncProducts(

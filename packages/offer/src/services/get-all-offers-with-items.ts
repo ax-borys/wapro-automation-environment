@@ -3,9 +3,11 @@ import { db, itemsTable } from '@wae/db';
 import { and, inArray } from 'drizzle-orm';
 import type { Product } from '@wae/types';
 
-export type GetAllOffersWithItemsOutput = (Offer & {
-   items: (Product & { quantity: number })[];
-})[];
+export type GetAllOffersWithItemsOutput = Array<
+   Offer & {
+      items: Array<Product & { quantity: number }>;
+   }
+>;
 export async function getAllOffersWithItems(): Promise<GetAllOffersWithItemsOutput> {
    const offersWithItems = await db.query.offersTable.findMany({
       with: {

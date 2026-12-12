@@ -21,7 +21,7 @@ export function createObtainEntities<
    returnSchema,
 }: {
    table: T;
-   equal: (table: T, value: Input<TSchema>) => SQL[] | SQL | undefined;
+   equal: (table: T, value: Input<TSchema>) => Array<SQL> | SQL | undefined;
    compare: (
       input1: Input<TSchema> | Entity<TReturnSchema>,
       input2: Input<TSchema> | Entity<TReturnSchema>,
@@ -34,8 +34,8 @@ export function createObtainEntities<
    ) => Entity<TReturnSchema>;
 }): (
    tx: Tx,
-   input: Input<TSchema>[],
-) => Promise<v.InferOutput<TReturnSchema>[]> {
+   input: Array<Input<TSchema>>,
+) => Promise<Array<v.InferOutput<TReturnSchema>>> {
    return async (tx, input) => {
       const condition = or(
          ...input.map((row) => {
@@ -49,7 +49,7 @@ export function createObtainEntities<
          }),
       );
 
-      const existingEntities: Entity<TReturnSchema>[] = await tx
+      const existingEntities: Array<Entity<TReturnSchema>> = await tx
          .select()
          .from(table)
          .where(condition);
@@ -72,12 +72,12 @@ export function createObtainEntities<
          },
       );
 
-      const createdEntities: Entity<TReturnSchema>[] =
+      const createdEntities: Array<Entity<TReturnSchema>> =
          uniqueNonExistingEntitiesInput.length
             ? ((await tx
                  .insert(table)
                  .values(uniqueNonExistingEntitiesInput as InferInsertModel<T>)
-                 .returning()) as Entity<TReturnSchema>[])
+                 .returning()) as Array<Entity<TReturnSchema>>)
             : [];
 
       const mappedEntities = input.map((entityInput) => {

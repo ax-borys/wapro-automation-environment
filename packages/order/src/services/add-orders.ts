@@ -111,14 +111,16 @@ type AddOrderReturnOutput = v.InferOutput<typeof addOrderReturnSchema>;
 
 export async function addOrders(
    tx: Tx,
-   input: AddOrderInputSchema[],
-): Promise<AddOrderReturnOutput[]> {
+   input: Array<AddOrderInputSchema>,
+): Promise<Array<AddOrderReturnOutput>> {
    const inputMap = new Map<
       string,
       Omit<AddOrderInputSchema, 'positions'> & {
-         positions: (AddOrderInputSchema['positions'][number] & {
-            clientTag: string;
-         })[];
+         positions: Array<
+            AddOrderInputSchema['positions'][number] & {
+               clientTag: string;
+            }
+         >;
          clientTag: string;
       }
    >();
@@ -184,7 +186,7 @@ export async function addOrders(
    }
 
    console.log('Building positions...');
-   const positionsInput: PositionInput[] = [...inputMap.values()].flatMap(
+   const positionsInput: Array<PositionInput> = [...inputMap.values()].flatMap(
       (order) =>
          order.positions.map((position): PositionInput => {
             const offer = v.parse(
@@ -219,7 +221,7 @@ export async function addOrders(
       .values(validatedPositionsInput)
       .returning();
 
-   const completeOrders: AddOrderReturnInput[] = validatedOrders.map(
+   const completeOrders: Array<AddOrderReturnInput> = validatedOrders.map(
       (order): AddOrderReturnInput => ({
          ...order,
          positions: positions

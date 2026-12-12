@@ -9,7 +9,10 @@ import { getCustomers } from './commands/get-customers';
 import { exportProductsToWordpress } from './commands/export-products-to-wordpress';
 import path from 'node:path';
 
-const commands: Record<string, (...args: string[]) => void | Promise<void>> = {
+const commands: Record<
+   string,
+   (...args: Array<string>) => void | Promise<void>
+> = {
    'create-receipts': createReceiptsCommand,
    'get-all-offers': getAllOffersCommand,
    'get-pending-orders': getPendingOrdersCommand,
@@ -45,7 +48,7 @@ async function createReceiptsCommand(arg: string) {
    const receiptsData = JSON.parse(fs.readFileSync(arg, 'utf8'));
 
    await db.transaction(async (tx) => {
-      const receiptsParams: Parameters<typeof recordReceipt>[1][] =
+      const receiptsParams: Array<Parameters<typeof recordReceipt>[1]> =
          receiptsData.map(
             (
                d: Omit<

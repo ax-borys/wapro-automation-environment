@@ -11,7 +11,7 @@ export class ValidationError<
 > extends BaseError {
    readonly source = 'app';
    readonly name = 'ValidationError';
-   readonly details?: { issues: InferIssue<TSchema>[] };
+   readonly details?: { issues: Array<InferIssue<TSchema>> };
 
    constructor(
       message: string,

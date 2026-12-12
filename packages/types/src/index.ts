@@ -34,13 +34,13 @@ export type RecordReceiptWapro = {
    paymentFormat: 'przelew' | 'gotówka' | 'pobranie' | 'przedpłata';
    pricingType: 'Brutto' | 'Netto';
    stockId: number;
-   positions: RecordReceiptWaproPosition[];
+   positions: Array<RecordReceiptWaproPosition>;
 };
 
 export type Mapping = {
    [key: string]: {
       offerName: string;
-      products: { sid: number; quantity: number; vat: '23' | '8' | '0' }[];
+      products: Array<{ sid: number; quantity: number; vat: '23' | '8' | '0' }>;
    };
 };
 

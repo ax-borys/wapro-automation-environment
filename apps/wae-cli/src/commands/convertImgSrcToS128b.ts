@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 export async function convertImgSrcToS128b() {
    const offers = await getAllOffers();
 
-   const newOffers: Offer[] = [];
+   const newOffers: Array<Offer> = [];
    for (const offer of offers) {
       const [newOffer] = await db
          .update(offersTable)
