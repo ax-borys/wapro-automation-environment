@@ -4,6 +4,8 @@ Internal tooling that automates back-office tasks for a company selling products
 
 The first key feature: automatically generate **receipts in WAPRO Mag** based on Allegro order data.
 
+> Keep this file short and simple: only facts and rules an agent can't easily learn from the code. One line per rule, no long explanations.
+
 ## Tech stack
 
 - **TypeScript** everywhere (ESM), pnpm workspaces
@@ -30,3 +32,9 @@ Packages are imported as `@wae/<name>` and resolve to their built `dist/`, so re
 - `pnpm build` – build all packages and apps
 - `pnpm dev:api` / `pnpm dev:web` – run API / web in dev mode
 - `pnpm test` – run Vitest across `packages/*`
+
+## Rules
+
+- Never trust the frontend, external APIs or the user: validate every input at a boundary (request body, params, query, external API responses).
+- Validate input at the app boundary (e.g. Hono route middleware), not inside package services. Packages export their valibot schemas for the boundary to use; services accept already-parsed values.
+- Ask before changes that touch architecture (package boundaries, error model, data flow, new patterns): propose the best options, recommend one, and explain clearly why.
