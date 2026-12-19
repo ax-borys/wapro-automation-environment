@@ -2,41 +2,36 @@
 import { UpdateFiscalNumber } from '@/components/features/update-fiscal-number';
 import { InvoiceNumberBadge, ReceiptNumberBadge } from '@/components/ui/badges';
 import { Button } from '@/components/ui/button';
-import { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
+import type { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
 import {
    DropdownMenu,
    DropdownMenuContent,
    DropdownMenuGroup,
    DropdownMenuItem,
    DropdownMenuLabel,
-   DropdownMenuPortal,
-   DropdownMenuSeparator,
    DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
    BadgeFiskalNumber,
    BadgePaid,
    BadgePickup,
-   BadgeReceiptNumber,
 } from '@/components/ui/receipt-card';
-import { Separator } from '@/components/ui/separator';
-import { formatFullname, OrderModel } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
+import { formatFullname } from '@/entities/order';
 import {
    ArrowSquareOutIcon,
    CaretDownIcon,
    CaretRightIcon,
    CashRegisterIcon,
-   LinkIcon,
    PenIcon,
 } from '@phosphor-icons/react';
-import { ArrowSquareOut } from '@phosphor-icons/react/dist/ssr';
 import { createColumnHelper } from '@tanstack/react-table';
-import { GetReceiptOutput, GetReceiptsInput } from '@wae/receipt';
-import { Customer, Invoice, Order, Receipt, Recipient } from '@wae/types';
+import type { Order } from '@wae/types';
 import currency from 'currency.js';
-import { EditIcon, EllipsisVerticalIcon } from 'lucide-react';
+import { EllipsisVerticalIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import type { ComponentProps } from 'react';
 
 export type OrderData = OrderModel;
 
@@ -74,7 +69,7 @@ export const columns = columnHelper.columns([
          id: 'recipient full name',
          header: () => <div className="w-30">Recipient</div>,
          cell: ({ row: r }) => {
-            const value = r.getValue('recipient full name') as string;
+            const value = r.getValue<string>('recipient full name');
 
             return <div className="w-50 max-w-50 overflow-x-auto">{value}</div>;
          },
@@ -84,7 +79,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('original.customer.externalId', {
       header: () => <div className="text-left">Buyer</div>,
       cell: ({ row: r }) => {
-         const value = r.getValue('original_customer_externalId') as string;
+         const value = r.getValue<string>('original_customer_externalId');
 
          return <div className="text-left">{value}</div>;
       },
@@ -93,7 +88,7 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('original.packages', {
       header: () => <div className="text-center">Packages</div>,
       cell: ({ row: r }) => {
-         const value = r.getValue('original_packages') as number;
+         const value = r.getValue<number>('original_packages');
 
          return <div className="text-center">{value}</div>;
       },
@@ -124,9 +119,9 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('receipt.original.fiscalNumber', {
       header: () => <div className="text-center">Fiscal number</div>,
       cell: ({ row: r }) => {
-         const fiscalNumber = r.getValue('receipt_original_fiscalNumber') as
-            | string
-            | undefined;
+         const fiscalNumber = r.getValue<string | undefined>(
+            'receipt_original_fiscalNumber',
+         );
 
          return (
             <div className="text-center">
@@ -143,9 +138,9 @@ export const columns = columnHelper.columns([
    columnHelper.accessor('original.paymentMethod', {
       header: () => <div className="text-center">Payment method</div>,
       cell: ({ row: r }) => {
-         const value = r.getValue(
+         const value = r.getValue<Order['paymentMethod']>(
             'original_paymentMethod',
-         ) as Order['paymentMethod'];
+         );
 
          return (
             <div className="text-center">
@@ -168,7 +163,7 @@ export const columns = columnHelper.columns([
          header: () => <div className="text-right">Total</div>,
          id: 'totalToPay',
          cell: ({ row: r }) => {
-            const total = r.getValue('totalToPay') as string;
+            const total = r.getValue<string>('totalToPay');
 
             return <div className="text-right font-medium">{total}</div>;
          },
@@ -207,47 +202,58 @@ export const columns = columnHelper.columns([
    }),
    columnHelper.display({
       id: 'actions',
-      cell: ({ row: r }) => {
-         const [selected, setSelected] = useState<'FISCAL_NUMBER' | null>(null);
-
-         const receiptId = r.original.receipt.original?.id;
-         const orderId = r.original.id;
-
-         return (
-            <div className="flex flex-col w-full">
-               <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                     <Button variant={'ghost'}>
-                        <EllipsisVerticalIcon />
-                     </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent onChange={() => {}} className="min-w-40">
-                     <DropdownMenuGroup>
-                        <DropdownMenuLabel className="flex items-center gap-1">
-                           <PenIcon />
-                           Edit
-                        </DropdownMenuLabel>
-                        {receiptId ? (
-                           <DropdownMenuItem
-                              onSelect={() => setSelected('FISCAL_NUMBER')}
-                           >
-                              <CashRegisterIcon /> Fiscal number
-                           </DropdownMenuItem>
-                        ) : null}
-                     </DropdownMenuGroup>
-                  </DropdownMenuContent>
-               </DropdownMenu>
-               {selected === 'FISCAL_NUMBER' && receiptId ? (
-                  <UpdateFiscalNumber
-                     orderId={orderId}
-                     defaultOpen={true}
-                     onClosed={() => setSelected(null)}
-                  />
-               ) : null}
-            </div>
-         );
-      },
+      cell: ({ row: r }) => (
+         <OrderActions
+            orderId={r.original.id}
+            hasReceipt={!!r.original.receipt.original}
+         />
+      ),
       size: 40,
       minSize: 40,
    }),
 ]);
+
+/** Row actions: edit the receipt's fiscal number. A component so it can hold state. */
+function OrderActions({
+   orderId,
+   hasReceipt,
+}: {
+   orderId: ComponentProps<typeof UpdateFiscalNumber>['orderId'];
+   hasReceipt: boolean;
+}) {
+   const [selected, setSelected] = useState<'FISCAL_NUMBER' | null>(null);
+
+   return (
+      <div className="flex flex-col w-full">
+         <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+               <Button variant={'ghost'}>
+                  <EllipsisVerticalIcon />
+               </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent onChange={() => {}} className="min-w-40">
+               <DropdownMenuGroup>
+                  <DropdownMenuLabel className="flex items-center gap-1">
+                     <PenIcon />
+                     Edit
+                  </DropdownMenuLabel>
+                  {hasReceipt ? (
+                     <DropdownMenuItem
+                        onSelect={() => setSelected('FISCAL_NUMBER')}
+                     >
+                        <CashRegisterIcon /> Fiscal number
+                     </DropdownMenuItem>
+                  ) : null}
+               </DropdownMenuGroup>
+            </DropdownMenuContent>
+         </DropdownMenu>
+         {selected === 'FISCAL_NUMBER' && hasReceipt ? (
+            <UpdateFiscalNumber
+               orderId={orderId}
+               defaultOpen={true}
+               onClosed={() => setSelected(null)}
+            />
+         ) : null}
+      </div>
+   );
+}

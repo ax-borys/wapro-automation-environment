@@ -1,6 +1,7 @@
-import { db, invoicesTable, ordersTable } from '@wae/db';
+import { invoicesTable, ordersTable } from '@wae/db';
 import { invalidReference } from '@wae/error';
-import { invoiceInputSchema, invoiceSchema, Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
+import { invoiceInputSchema, invoiceSchema } from '@wae/types';
 import { inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 
@@ -18,8 +19,8 @@ type CreateInvoiceReturnOutput = v.InferOutput<
 
 export async function createInvoices(
    tx: Tx,
-   input: CreateInvoiceOutput[],
-): Promise<CreateInvoiceReturnOutput[]> {
+   input: Array<CreateInvoiceOutput>,
+): Promise<Array<CreateInvoiceReturnOutput>> {
    const orders = await tx
       .select()
       .from(ordersTable)
@@ -30,10 +31,10 @@ export async function createInvoices(
          ),
       );
 
-   const ordersIds = orders.map((order) => order.id);
+   const ordersIds = new Set(orders.map((order) => order.id));
 
    for (const { orderId } of input) {
-      if (!ordersIds.includes(orderId)) {
+      if (!ordersIds.has(orderId)) {
          throw invalidReference(`Order with id=${orderId} does not exist.`);
       }
    }

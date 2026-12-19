@@ -4,12 +4,10 @@ import {
    addOrders,
 } from './add-orders';
 import * as v from 'valibot';
-import {
-   buildSrcExternalIdQueryCondition,
-   filterNewOrdersBySrcExternalId,
-} from '../utils/filter-orders';
-import { db } from '@wae/db';
-import { invoiceSchema, Order, receiptSchema, Tx } from '@wae/types';
+import { buildSrcExternalIdQueryCondition } from '@wae/kernel';
+import { filterNewOrdersBySrcExternalId } from '../utils/filter-orders';
+import type { Tx } from '@wae/types';
+import { invoiceSchema, receiptSchema } from '@wae/types';
 
 export const obtainOrderInputSchema = addOrderInputSchema;
 export const obtainOrderReturnSchema = v.object({
@@ -23,11 +21,11 @@ type ObtainOrderReturnOutput = v.InferOutput<typeof obtainOrderReturnSchema>;
 
 export async function obtainOrders(
    tx: Tx,
-   input: ObtainOrderOutput[],
-): Promise<ObtainOrderReturnOutput[]> {
+   input: Array<ObtainOrderOutput>,
+): Promise<Array<ObtainOrderReturnOutput>> {
    const condition = buildSrcExternalIdQueryCondition(input);
 
-   const existingOrders = await db.query.ordersTable.findMany({
+   const existingOrders = await tx.query.ordersTable.findMany({
       with: {
          positions: {
             with: {

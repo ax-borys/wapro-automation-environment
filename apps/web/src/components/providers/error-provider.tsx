@@ -1,18 +1,18 @@
 'use client';
-import React, { createContext, useState } from 'react';
+import React, { useState } from 'react';
+import { WarningCircleIcon } from '@phosphor-icons/react';
 import {
-   Dialog,
-   DialogHeader,
-   DialogTitle,
-   DialogContent,
-   DialogDescription,
-} from '../ui/dialog';
-import {
-   ErrorModel,
-   ErrorState,
-   errorContext,
-   setErrorContext,
-} from '@/entities/error';
+   AppDialog,
+   AppDialogCancel,
+   AppDialogContent,
+   AppDialogDescription,
+   AppDialogFooter,
+   AppDialogHeader,
+   AppDialogTitle,
+} from '../ui/app-dialog';
+import type { ErrorModel, ErrorState } from '@/entities/error';
+import { errorContext, setErrorContext } from '@/entities/error';
+import { useRetained } from '@/hooks/use-retained';
 
 function ErrorDialog({
    error,
@@ -21,24 +21,32 @@ function ErrorDialog({
    error: ErrorModel | null;
    onClose?: () => void;
 }) {
+   const shown = useRetained(error);
+
    return (
-      <Dialog
-         open={error ? true : false}
+      <AppDialog
+         open={!!error}
          onOpenChange={(open) => (!open ? onClose?.() : null)}
+         closeOnOutsideClick
       >
-         <DialogContent>
-            <DialogHeader>
-               <DialogTitle className="text-destructive">
-                  Error occured: {error?.provider ?? 'application'}
-               </DialogTitle>
-            </DialogHeader>
-            <div className="flex flex-col gap-2 text-destructive">
-               <p className="text-primary/80 bg-muted p-2 rounded-md">
-                  {error?.message}
-               </p>
-            </div>
-         </DialogContent>
-      </Dialog>
+         <AppDialogContent>
+            <AppDialogHeader>
+               <AppDialogTitle className="text-destructive">
+                  <WarningCircleIcon /> Error occurred:{' '}
+                  {shown?.provider ?? 'application'}
+               </AppDialogTitle>
+               <AppDialogDescription className="sr-only">
+                  Details of the error
+               </AppDialogDescription>
+            </AppDialogHeader>
+            <p className="text-primary/80 bg-muted p-2 rounded-md">
+               {shown?.message}
+            </p>
+            <AppDialogFooter>
+               <AppDialogCancel>Close</AppDialogCancel>
+            </AppDialogFooter>
+         </AppDialogContent>
+      </AppDialog>
    );
 }
 

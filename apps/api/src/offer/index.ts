@@ -1,17 +1,19 @@
 import { Hono } from 'hono';
+import type {
+   CreateOfferOutput,
+   GetAllOffersWithItemsOutput,
+   Offer,
+   UpdateAndUnlinkItemsOutput,
+} from '@wae/offer';
 import {
    createOffer,
    createOfferInputSchema,
-   CreateOfferOutput,
    getAllOffers,
    getAllOffersWithItems,
-   GetAllOffersWithItemsOutput,
-   Offer,
    updateAndUnlinkItems,
-   UpdateAndUnlinkItemsOutput,
    updateAndUnlinkItemsSchema,
 } from '@wae/offer';
-import { ApiResponse } from '@wae/types';
+import type { ApiResponse } from '@wae/types';
 import { valibotJsonMiddleware } from '../helpers/valibot-middleware';
 
 import * as allegro from '@wae/allegro';
@@ -34,7 +36,7 @@ export const offer = new Hono()
    .get('/', async (c) => {
       const offers = await getAllOffers();
 
-      return c.json<ApiResponse<Offer[]>>({
+      return c.json<ApiResponse<Array<Offer>>>({
          data: offers,
          error: null,
       });
@@ -72,21 +74,38 @@ export const offer = new Hono()
       return c.json<ApiResponse<typeof data>>({ data, error: null });
    });
 
-export async function convertImgSrcToS128b() {
+/**
+ * Switches stored Allegro image links to the 128px version. Only offers whose link
+ * changes are written; returns those offers.
+ */
+export async function convertImgSrcToS128b(): Promise<Array<Offer>> {
    const offers = await getAllOffers();
 
-   const newOffers: Offer[] = [];
-   for (const offer of offers) {
-      const [newOffer] = await db
-         .update(offersTable)
-         .set({
-            imgSrc: allegro.originalImgSrcTos128b(offer.imgSrc) ?? offer.imgSrc,
-         })
-         .where(eq(offersTable.id, offer.id))
-         .returning();
+   const changed = offers
+      .map((offer) => ({
+         id: offer.id,
+         imgSrc: allegro.originalImgSrcTos128b(offer.imgSrc),
+         previous: offer.imgSrc,
+      }))
+      .filter(({ imgSrc, previous }) => imgSrc !== previous);
 
-      newOffers.push(newOffer);
+   if (!changed.length) {
+      return [];
    }
 
-   return newOffers;
+   return db.transaction(async (tx) => {
+      const updated: Array<Offer> = [];
+
+      for (const { id, imgSrc } of changed) {
+         const [offer] = await tx
+            .update(offersTable)
+            .set({ imgSrc })
+            .where(eq(offersTable.id, id))
+            .returning();
+
+         updated.push(offer);
+      }
+
+      return updated;
+   });
 }

@@ -7,15 +7,19 @@
       "build": "pnpm -r build",
       "dev:api": "pnpm --filter @wae/api dev",
       "dev:web": "pnpm --filter @wae/web dev",
-      "test": "vitest"
+      "test": "vitest",
+      "lint": "oxlint ."
    },
    "keywords": [],
    "author": "Alex Borysiuk",
    "license": "ISC",
    "type": "module",
    "devDependencies": {
+      "@cloudflare/oxlint-config": "^0.2.0",
       "@types/node": "^26.2.0",
+      "oxlint": "^1.97.0",
       "tsdown": "^0.22.14",
+      "tsrs": "7.1.0-rc.3",
       "tsx": "^4.23.11",
       "typescript": "^7.0.2",
       "vitest": "^5.0.5"

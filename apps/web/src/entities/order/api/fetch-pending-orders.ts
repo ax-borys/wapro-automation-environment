@@ -1,3 +1,4 @@
+import { ApiError } from '@/entities/error';
 import { client } from '@/lib/client';
 
 export async function fetchPendingOrders() {
@@ -5,7 +6,7 @@ export async function fetchPendingOrders() {
 
    if (!response.ok) {
       const { error } = await response.json();
-      throw error;
+      throw new ApiError(error);
    }
 
    const { data: orders } = await response.json();

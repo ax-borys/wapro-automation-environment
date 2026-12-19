@@ -1,21 +1,22 @@
 import { Button } from '@/components/ui/button';
-import { DialogTitle } from '@/components/ui/dialog';
 import {
-   EditDialog,
-   EditDialogCancel,
-   EditDialogContent,
-   EditDialogDescription,
-   EditDialogFooter,
-   EditDialogHeader,
-   EditDialogSave,
-   EditDialogTrigger,
-} from '@/components/ui/edit-dalog';
+   AppDialog,
+   AppDialogCancel,
+   AppDialogContent,
+   AppDialogDescription,
+   AppDialogFooter,
+   AppDialogHeader,
+   AppDialogSubmit,
+   AppDialogTitle,
+   AppDialogTrigger,
+} from '@/components/ui/app-dialog';
 import { Field, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { OrderModel, useFiscalNumber, useOrdersStore } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
+import { useFiscalNumber, useOrdersStore } from '@/entities/order';
 import { CashRegisterIcon } from '@phosphor-icons/react';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 export function SetFiscalNumber({
    orderId,
@@ -26,56 +27,58 @@ export function SetFiscalNumber({
 }) {
    const fiscalNumber = useFiscalNumber(orderId);
    const status = useOrdersStore((s) => s.getStatus)(orderId);
-   const setDraftFiscalNumber = useOrdersStore(
-      (s) => s.setDraftFiscalNumber,
-   ).bind(null, orderId);
+   const setDraftFiscalNumber = useOrdersStore((s) => s.setDraftFiscalNumber);
 
    const [fiscalNumberInput, setFiscalNumberInput] = useState<string>('');
 
-   const submitFiscalNumber = useCallback(() => {
-      setDraftFiscalNumber(Number(fiscalNumberInput));
+   const submitFiscalNumber = () => {
+      setDraftFiscalNumber(orderId, Number(fiscalNumberInput));
       onFiscalNumberSet?.(Number(fiscalNumberInput));
-   }, [fiscalNumberInput, setDraftFiscalNumber]);
+   };
 
    return (
-      <EditDialog
-         onSave={submitFiscalNumber}
+      <AppDialog
+         onSubmit={submitFiscalNumber}
          onClosed={() => setFiscalNumberInput('')}
       >
-         <EditDialogTrigger asChild>
+         <AppDialogTrigger asChild>
             <Button
                variant={fiscalNumber ? 'outline' : 'default'}
                disabled={status !== 'RECORD'}
             >
                <CashRegisterIcon />
             </Button>
-         </EditDialogTrigger>
-         <EditDialogContent>
-            <EditDialogHeader>
-               <DialogTitle>Enter receipt's fiscal number</DialogTitle>
-            </EditDialogHeader>
-            <EditDialogDescription>
-               Make sure you are writing correct fiscal number.
-            </EditDialogDescription>
+         </AppDialogTrigger>
+         <AppDialogContent>
+            <AppDialogHeader>
+               <AppDialogTitle>
+                  <CashRegisterIcon /> Enter receipt’s fiscal number
+               </AppDialogTitle>
+               <AppDialogDescription>
+                  Make sure you are writing the correct fiscal number.
+               </AppDialogDescription>
+            </AppDialogHeader>
             <FieldGroup>
                <Field>
                   <Label>Fiscal number</Label>
                   <Input
-                     autoFocus={true}
+                     autoFocus
+                     inputMode="numeric"
                      value={fiscalNumberInput}
                      onChange={(e) => {
-                        if (Number.isInteger(Number(e.target.value))) {
+                        // Fiscal numbers are positive whole numbers: digits only.
+                        if (/^\d*$/.test(e.target.value)) {
                            setFiscalNumberInput(e.target.value);
                         }
                      }}
                   />
                </Field>
             </FieldGroup>
-            <EditDialogFooter className="-m-6 p-6 py-4 mt-0 bg-sidebar rounded-b-xl border-t border-border">
-               <EditDialogCancel />
-               <EditDialogSave />
-            </EditDialogFooter>
-         </EditDialogContent>
-      </EditDialog>
+            <AppDialogFooter>
+               <AppDialogCancel />
+               <AppDialogSubmit disabled={!Number(fiscalNumberInput)} />
+            </AppDialogFooter>
+         </AppDialogContent>
+      </AppDialog>
    );
 }

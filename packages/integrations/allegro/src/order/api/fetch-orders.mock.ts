@@ -1,12 +1,12 @@
-import * as v from 'valibot';
-import { rawOrderSchema } from '../schema';
+import type * as v from 'valibot';
+import type { rawOrderSchema } from '../schema';
 import { MOCK_OFFERS } from '../../offer/api/'; // adjust path to your mock offers file
-import { FetchOrdersOptions } from './fetch-orders';
+import type { FetchOrdersOptions } from './fetch-orders';
 
 type RawOrder = v.InferOutput<typeof rawOrderSchema>;
 
 type ApiResponseRawOrder = {
-   checkoutForms: RawOrder[];
+   checkoutForms: Array<RawOrder>;
    count: number;
    totalCount: number;
 };
@@ -20,7 +20,7 @@ const MOCK_ORDERS_COUNT = 120;
 const BASE_TIME = new Date().getTime();
 const HOUR = 60 * 60 * 1000;
 
-const STATUSES: RawOrder['status'][] = [
+const STATUSES: Array<RawOrder['status']> = [
    'READY_FOR_PROCESSING',
    'READY_FOR_PROCESSING',
    'READY_FOR_PROCESSING',
@@ -30,7 +30,7 @@ const STATUSES: RawOrder['status'][] = [
    'CANCELLED',
 ];
 
-const FULFILLMENT: RawOrder['fulfillment']['status'][] = [
+const FULFILLMENT: Array<RawOrder['fulfillment']['status']> = [
    'NEW',
    'PROCESSING',
    'SENT',
@@ -147,12 +147,15 @@ const buildOrder = (i: number): RawOrder => {
    };
 };
 
-const MOCK_ORDERS: RawOrder[] = Array.from(
+const MOCK_ORDERS: Array<RawOrder> = Array.from(
    { length: MOCK_ORDERS_COUNT },
    (_, i) => buildOrder(i),
 );
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms: number) =>
+   new Promise((resolve) => {
+      setTimeout(resolve, ms);
+   });
 
 export async function fetchOrders(
    _auth: AuthOptions,

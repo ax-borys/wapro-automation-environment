@@ -11,10 +11,10 @@ import {
    recipientWithCompanyNameSchema,
    recipientWithFullNameSchema,
 } from '@wae/types';
-import { RawOrder } from '../types';
+import type { RawOrder } from '../types';
 import * as v from 'valibot';
 import currency from 'currency.js';
-import { Offer } from '../../offer';
+import type { Offer } from '../../offer';
 
 const customerSchema = v.union([
    v.object({
@@ -58,7 +58,7 @@ export const orderValidationSchema = v.object({
       'READY_FOR_PROCESSING',
       'PROCESSING',
       'CANCELLED',
-   ] satisfies v.InferOutput<typeof orderSchema>['status'][]),
+   ] satisfies Array<v.InferOutput<typeof orderSchema>['status']>),
    customer: customerSchema,
    recipient: recipientSchema,
    delivery: deliveryWithAddressSchema,
@@ -105,7 +105,15 @@ function mapOrderStatus(
    }
 }
 
-export function mapOrder(order: RawOrder, offers: Offer[]): Order {
+function createPointName(
+   pointId?: string | null,
+   pointName?: string | null,
+   deliveryMethod?: string | null,
+) {
+   return `${deliveryMethod ?? 'Delivery'} ${pointId ? '- ' + pointId : ''}`;
+}
+
+export function mapOrder(order: RawOrder, offers: Array<Offer>): Order {
    const involvedOffersByExternalId: Record<string, Offer> = {};
 
    for (const incomeOffer of order.lineItems.map((i) => i.offer)) {
@@ -141,7 +149,8 @@ export function mapOrder(order: RawOrder, offers: Offer[]): Order {
       throw new Error("CompanyName and Customer's names cannot be null");
    }
 
-   const customer: Order['customer'] = {
+   // Checked by customerSchema below.
+   const customer = {
       firstName: order.buyer.firstName,
       lastName: order.buyer.lastName,
       companyName: order.buyer.companyName,
@@ -152,7 +161,7 @@ export function mapOrder(order: RawOrder, offers: Offer[]): Order {
          ? validatedCustomerAddress.output
          : null,
       clientTag: order.id,
-   } as Order['customer'];
+   };
 
    const validatedCustomer = v.parse(customerSchema, customer);
 
@@ -201,14 +210,6 @@ export function mapOrder(order: RawOrder, offers: Offer[]): Order {
       v.omit(addressSchema, ['id']),
       pickupPointAddress,
    );
-
-   const createPointName = (
-      pointId?: string | null,
-      pointName?: string | null,
-      deliveryMethod?: string | null,
-   ) => {
-      return `${deliveryMethod ?? 'Delivery'} ${pointId ? '- ' + pointId : ''}`;
-   };
 
    const delivery: Order['delivery'] = validatedPickupPointAddress.success
       ? {

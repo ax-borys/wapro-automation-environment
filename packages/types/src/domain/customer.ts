@@ -1,4 +1,4 @@
-import { addressesTable, customersTable } from '@wae/db';
+import { customersTable } from '@wae/db';
 import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
 import * as v from 'valibot';
 import { addressInputSchema, addressSchema } from './address';

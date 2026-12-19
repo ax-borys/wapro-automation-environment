@@ -1,6 +1,7 @@
-import { Tx } from '@wae/types';
-import { and, InferInsertModel, or, SQL } from 'drizzle-orm';
-import { SQLiteTable, TableConfig } from 'drizzle-orm/sqlite-core';
+import type { Tx } from '@wae/types';
+import type { InferInsertModel, SQL } from 'drizzle-orm';
+import { and, or } from 'drizzle-orm';
+import type { SQLiteTable, TableConfig } from 'drizzle-orm/sqlite-core';
 import * as v from 'valibot';
 
 type Table = SQLiteTable<TableConfig>;
@@ -20,7 +21,7 @@ export function createObtainEntities<
    returnSchema,
 }: {
    table: T;
-   equal: (table: T, value: Input<TSchema>) => SQL[] | SQL | undefined;
+   equal: (table: T, value: Input<TSchema>) => Array<SQL> | SQL | undefined;
    compare: (
       input1: Input<TSchema> | Entity<TReturnSchema>,
       input2: Input<TSchema> | Entity<TReturnSchema>,
@@ -33,8 +34,8 @@ export function createObtainEntities<
    ) => Entity<TReturnSchema>;
 }): (
    tx: Tx,
-   input: Input<TSchema>[],
-) => Promise<v.InferOutput<TReturnSchema>[]> {
+   input: Array<Input<TSchema>>,
+) => Promise<Array<v.InferOutput<TReturnSchema>>> {
    return async (tx, input) => {
       const condition = or(
          ...input.map((row) => {
@@ -48,7 +49,7 @@ export function createObtainEntities<
          }),
       );
 
-      const existingEntities: Entity<TReturnSchema>[] = await tx
+      const existingEntities: Array<Entity<TReturnSchema>> = await tx
          .select()
          .from(table)
          .where(condition);
@@ -71,12 +72,16 @@ export function createObtainEntities<
          },
       );
 
-      const createdEntities: Entity<TReturnSchema>[] =
+      const createdEntities: Array<Entity<TReturnSchema>> =
          uniqueNonExistingEntitiesInput.length
-            ? ((await tx
+            ? // Drizzle can't type insert/returning for a generic table; the
+              // input and output match the table T by construction.
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+              ((await tx
                  .insert(table)
+                 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
                  .values(uniqueNonExistingEntitiesInput as InferInsertModel<T>)
-                 .returning()) as Entity<TReturnSchema>[])
+                 .returning()) as Array<Entity<TReturnSchema>>)
             : [];
 
       const mappedEntities = input.map((entityInput) => {
@@ -84,7 +89,9 @@ export function createObtainEntities<
             (entity) => compare(entity, entityInput),
          );
 
-         if (!entity) throw new Error('Failed to obtain entity.');
+         if (!entity) {
+            throw new Error('Failed to obtain entity.');
+         }
 
          return typeof transform === 'function'
             ? transform(entity, entityInput)

@@ -1,10 +1,10 @@
 import { fetchPendingOrders } from '../api/fetch-pending-orders';
 import { serverFullOrderToOrderModel } from '../mappers/server-full-order-to-order-model';
-import { OrderModel } from '../types';
+import type { OrderModel } from '../types';
 
 export function useFetchPendingOrders(
    storedOrders: Record<OrderModel['id'], OrderModel>,
-): () => Promise<OrderModel[]> {
+): () => Promise<Array<OrderModel>> {
    return async () => {
       const orders = await fetchPendingOrders();
 

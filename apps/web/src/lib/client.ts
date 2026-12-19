@@ -1,3 +1,3 @@
 import { hc } from 'hono/client';
-import { type AppType } from '@wae/api-types';
+import type { AppType } from '@wae/api-types';
 export const client = hc<AppType>('/api');

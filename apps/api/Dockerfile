@@ -21,9 +21,11 @@ COPY packages/invoice/package.json packages/invoice/package.json
 COPY packages/core/package.json packages/core/package.json
 COPY packages/kernel/package.json packages/kernel/package.json
 COPY packages/db/package.json packages/db/package.json
+COPY packages/test/package.json packages/test/package.json
 
 COPY packages/integrations/wapro/package.json packages/integrations/wapro/package.json
 COPY packages/integrations/allegro/package.json packages/integrations/allegro/package.json
+
 
 RUN  --mount=type=cache,target=/root/.local/share/pnpm/store \
     corepack enable pnpm && corepack use pnpm@latest && pnpm install --frozen-lockfile --filter @wae/api...

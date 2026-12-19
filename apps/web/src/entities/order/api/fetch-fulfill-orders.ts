@@ -1,5 +1,6 @@
+import { ApiError } from '@/entities/error';
 import { client } from '@/lib/client';
-import { InferRequestType } from 'hono/client';
+import type { InferRequestType } from 'hono/client';
 
 type Input = InferRequestType<
    typeof client.order.orders.fulfilled.$post
@@ -12,7 +13,7 @@ export async function fetchFulfilledOrders(input: Input) {
    if (!response.ok) {
       const { error } = await response.json();
 
-      throw error;
+      throw new ApiError(error);
    }
 
    const { data: orders } = await response.json();

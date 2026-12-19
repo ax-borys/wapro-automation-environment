@@ -1,10 +1,5 @@
-import {
-   BaseError,
-   ErrorCode,
-   UpstreamError,
-   AppError,
-   businessRuleViolation,
-} from '@wae/error';
+import type { BaseError, ErrorCode } from '@wae/error';
+import { AppError, businessRuleViolation } from '@wae/error';
 import { WaproError } from '@wae/wapro';
 
 export const errorOccured = (

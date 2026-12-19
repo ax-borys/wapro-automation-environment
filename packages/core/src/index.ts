@@ -1,7 +1,7 @@
 export default function distributeNumber(
    total: number,
    parts: number,
-): number[] {
+): Array<number> {
    const base = Math.floor(total / parts);
 
    const remainder = total % parts;
@@ -16,4 +16,5 @@ export default function distributeNumber(
 }
 
 export { runtimeError } from './runtime-errors';
+export { requiredEnv } from './env';
 export { type HandledStatusCodes } from './app-error';

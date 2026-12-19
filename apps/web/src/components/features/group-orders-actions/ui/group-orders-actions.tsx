@@ -8,7 +8,8 @@ import {
    DropdownMenuItem,
    DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { OrderModel, useCancelOrders, useOrdersStore } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
+import { useCancelOrders, useOrdersStore } from '@/entities/order';
 import { ProhibitIcon } from '@phosphor-icons/react/dist/ssr';
 import { isCancellable } from '@wae/kernel';
 import { EllipsisVerticalIcon } from 'lucide-react';
@@ -17,7 +18,7 @@ import { useShallow } from 'zustand/shallow';
 export function GroupOrdersActions({
    orderIds,
 }: {
-   orderIds: OrderModel['id'][];
+   orderIds: Array<OrderModel['id']>;
 }) {
    const orders = useOrdersStore(
       useShallow((s) =>
@@ -29,8 +30,6 @@ export function GroupOrdersActions({
    const cancellableOrders = orders.filter(({ original }) =>
       isCancellable(original),
    );
-   const everyIsCancellable =
-      orders.length > 0 && orders.length === cancellableOrders.length;
    const atLeastOneIsCancellable = cancellableOrders.length > 0;
 
    return (

@@ -1,8 +1,9 @@
 import { recipientsTable } from '@wae/db';
 import { compareRecipient, createObtainEntities } from '@wae/kernel';
-import { recipientInputSchema, recipientSchema, Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
+import { recipientInputSchema, recipientSchema } from '@wae/types';
 import { eq } from 'drizzle-orm';
-import * as v from 'valibot';
+import type * as v from 'valibot';
 
 export const obtainRecipientInputSchema = recipientInputSchema;
 export const obtainRecipientReturnSchema = recipientSchema;
@@ -14,8 +15,8 @@ type ObtainRecipientReturnOutput = v.InferOutput<
 
 export const obtainRecipients: (
    tx: Tx,
-   recipientsInput: ObtainRecipientOutput[],
-) => Promise<ObtainRecipientReturnOutput[]> = createObtainEntities({
+   recipientsInput: Array<ObtainRecipientOutput>,
+) => Promise<Array<ObtainRecipientReturnOutput>> = createObtainEntities({
    table: recipientsTable,
    equal: (table, recipient) => eq(table.addressId, recipient.addressId),
    schema: obtainRecipientInputSchema,

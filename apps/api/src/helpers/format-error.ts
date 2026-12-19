@@ -1,25 +1,18 @@
-import { AllegroError } from '@wae/allegro';
-import {
-   UpstreamError,
-   AppError,
-   ValidationError,
-   type InferErrorFormat,
-} from '@wae/error';
-import { WaproError } from '@wae/wapro';
-import { GenericSchema } from 'valibot';
+import type { AllegroError } from '@wae/allegro';
+import { UpstreamError, AppError, ValidationError } from '@wae/error';
+import type { InferErrorFormat } from '@wae/error';
+import type { GenericSchema } from 'valibot';
 
 export type FormattedError =
    | InferErrorFormat<AppError>
-   | InferErrorFormat<AppError<{ originalMessage?: string; raw?: string }>>
    | InferErrorFormat<UpstreamError>
    | InferErrorFormat<AllegroError>
-   | InferErrorFormat<WaproError>
    | InferErrorFormat<ValidationError<GenericSchema>>;
 
 export function formatError<
    T extends {
       details?: FormattedError['details'];
-      cause?: any;
+      cause?: unknown;
       message?: string;
    },
 >(error: T): FormattedError {
@@ -33,8 +26,7 @@ export function formatError<
       return new AppError(
          'INTERNAL',
          error.message ?? 'Something went wrong',
-         undefined,
-         { originalMessage: error.message, raw: JSON.stringify(error) },
+         error instanceof Error ? error : undefined,
       ).format();
    }
 }

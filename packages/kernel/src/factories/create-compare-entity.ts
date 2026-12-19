@@ -1,9 +1,7 @@
-type Primitive = string | number | boolean | bigint | symbol | null | undefined;
-
-export type CompareEntityKeys<T> = (keyof Partial<T>)[];
+export type CompareEntityKeys<T> = Array<keyof Partial<T>>;
 
 export function createShallowCompareEntity<const TKey extends PropertyKey>(
-   comparableKeys: TKey[],
+   comparableKeys: Array<TKey>,
 ) {
    return <TComparableEntity extends Partial<Record<TKey, unknown>>>(
       entity1: TComparableEntity,

@@ -1,26 +1,11 @@
-import {
-   Address,
-   Customer,
-   Delivery,
-   Invoice,
-   Item,
-   Offer,
-   Order,
-   OrderPoisition,
-   Product,
-   Receipt,
-   Recipient,
-} from '@wae/types';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
-import { OfferModel, ProductModel } from '../offer';
-import {
-   InvoiceModel,
+import type { OfferModel } from '../offer';
+import type {
    OrderModel,
    OriginalInvoice,
    OriginalReceipt,
    PositionModel,
-   ReceiptModel,
    Status,
 } from './types';
 import {
@@ -28,19 +13,19 @@ import {
    getReceiptStatus,
 } from './utils/get-document-status';
 import { formatFiscalNumber } from './utils/format-fiscal-number';
-import { assignKey } from '@wae/kernel';
+import { assignKey, objectKeys } from '@wae/kernel';
 
 export type OrdersStore = {
    orders: Record<OrderModel['id'], OrderModel>;
    add: (order: OrderModel) => void;
-   addMany: (orders: OrderModel[]) => void;
+   addMany: (orders: Array<OrderModel>) => void;
    attachReceipt: (orderId: OrderModel['id'], receipt: OriginalReceipt) => void;
    attachInvoice: (orderId: OrderModel['id'], invoice: OriginalInvoice) => void;
    remove: (orderId: OrderModel['id']) => void;
    select: (id: OrderModel['id']) => void;
    unselect: (id: OrderModel['id']) => void;
-   selectMany: (ids: OrderModel['id'][]) => void;
-   unselectMany: (ids: OrderModel['id'][]) => void;
+   selectMany: (ids: Array<OrderModel['id']>) => void;
+   unselectMany: (ids: Array<OrderModel['id']>) => void;
    selectAll: () => void;
    unselectAll: () => void;
    selectToggle: (id: OrderModel['id']) => void;
@@ -88,13 +73,17 @@ export const useOrdersStore = create<OrdersStore>()(
          }),
       attachReceipt: (orderId, receipt) =>
          set((draft) => {
-            if (draft.orders[orderId].receipt.original) return;
+            if (draft.orders[orderId].receipt.original) {
+               return;
+            }
 
             draft.orders[orderId].receipt.original = receipt;
          }),
       attachInvoice: (orderId, invoice) =>
          set((draft) => {
-            if (draft.orders[orderId].invoice.original) return;
+            if (draft.orders[orderId].invoice.original) {
+               return;
+            }
 
             draft.orders[orderId].invoice.original = invoice;
          }),
@@ -134,13 +123,26 @@ export const useOrdersStore = create<OrdersStore>()(
                receipt.isSelected = false;
             });
          }),
+      // Positions are an array: one per offer, matched by offer id.
       addPosition: (orderId, position) =>
          set((draft) => {
-            draft.orders[orderId].positions[position.offer.id] = position;
+            const positions = draft.orders[orderId].positions;
+            const index = positions.findIndex(
+               (p) => p.offer.id === position.offer.id,
+            );
+
+            if (index === -1) {
+               positions.push(position);
+            } else {
+               positions[index] = position;
+            }
          }),
       removePosition: (orderId, positionId) =>
          set((draft) => {
-            delete draft.orders[orderId].positions[positionId];
+            const order = draft.orders[orderId];
+            order.positions = order.positions.filter(
+               (p) => p.offer.id !== positionId,
+            );
          }),
       setDraftInvoiceNumber: (orderId, value) =>
          set((draft) => {
@@ -211,7 +213,7 @@ export const useOrdersStore = create<OrdersStore>()(
       hasReceiptWithId: (receiptId) => {
          const orders = Object.values(get().orders);
 
-         return !!orders.find(
+         return orders.some(
             (order) => order.receipt.original?.id === receiptId,
          );
       },
@@ -226,9 +228,7 @@ export const useOrdersStore = create<OrdersStore>()(
       },
       shallowPatchOrder: (patchingOrder) =>
          set((draft) => {
-            for (const key of Object.keys(
-               patchingOrder,
-            ) as (keyof typeof patchingOrder)[]) {
+            for (const key of objectKeys(patchingOrder)) {
                const order = draft.orders[patchingOrder.id];
 
                assignKey(order.original, patchingOrder, key);

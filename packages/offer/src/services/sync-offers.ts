@@ -4,7 +4,8 @@ import {
    compareOffer,
    mapBySrcExternalId,
 } from '@wae/kernel';
-import { Offer, offerSchema, Tx } from '@wae/types';
+import type { Offer, Tx } from '@wae/types';
+import { offerSchema } from '@wae/types';
 import { and, eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { createOffer } from './create-offer';
@@ -23,7 +24,7 @@ const syncOffersInputSchema = v.pipe(v.array(syncableOfferInputSchema));
 
 type SyncOffersInput = v.InferOutput<typeof syncOffersInputSchema>;
 
-type SyncOffersReturn = Offer[];
+type SyncOffersReturn = Array<Offer>;
 
 async function updateOfferData(
    tx: Tx,
@@ -47,7 +48,9 @@ export async function syncOffers(
    tx: Tx,
    input: SyncOffersInput,
 ): Promise<SyncOffersReturn> {
-   if (!input.length) return [];
+   if (!input.length) {
+      return [];
+   }
 
    const condition = buildSrcExternalIdQueryCondition(input);
 
@@ -58,7 +61,7 @@ export async function syncOffers(
    const [storedOffersBySrcExternalId, mapKey] =
       mapBySrcExternalId(storedOffers);
 
-   const upsertedOffers: Offer[] = [];
+   const upsertedOffers: Array<Offer> = [];
 
    for (const offerInput of input) {
       const storedOffer = storedOffersBySrcExternalId.get(

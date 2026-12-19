@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { drizzle } from 'drizzle-orm/libsql';
 import { relations } from './schemas';
 
@@ -6,11 +7,16 @@ export const createDb = (pathToDbFile: string) =>
 
 export type Db = ReturnType<typeof createDb>;
 
+/** The migrations folder; resolved from the built dist/ next to it. */
+export const migrationsFolder = resolve(import.meta.dirname, '../drizzle');
+
 let instance: Db | null = null;
 export let filePath: string | null;
 
 export const initDb = (pathToDbFile: string) => {
-   if (instance) return instance;
+   if (instance) {
+      return instance;
+   }
 
    instance = createDb(pathToDbFile);
    filePath = pathToDbFile;
@@ -19,16 +25,21 @@ export const initDb = (pathToDbFile: string) => {
 };
 
 // Hack to prevent exported db to be possible null
+// The target is never read: every access goes to `instance` through get().
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 export const db = new Proxy({} as Db, {
    get(_, property, receiver) {
       if (!instance) {
          throw new Error('Database is not initialized.');
       }
 
-      const value = Reflect.get(instance, property, receiver);
+      // A Proxy forwards any key, so there is no typed property to read.
+      // oxlint-disable-next-line quality/no-reflect-get
+      const value: unknown = Reflect.get(instance, property, receiver);
 
       if (typeof value === 'function') {
-         return value.bind(instance);
+         const bound: unknown = value.bind(instance);
+         return bound;
       }
 
       return value;
@@ -49,4 +60,3 @@ export {
    invoicesTable,
 } from './schemas';
 
-export * from './testing';

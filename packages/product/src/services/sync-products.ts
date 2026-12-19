@@ -1,12 +1,7 @@
 import { productsTable } from '@wae/db';
 import { diffProducts, mapBySrcExternalId } from '@wae/kernel';
-import {
-   Product,
-   ProductInput,
-   productInputSchema,
-   productSchema,
-   Tx,
-} from '@wae/types';
+import type { Product, Tx } from '@wae/types';
+import { productInputSchema, productSchema } from '@wae/types';
 import { eq, inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 import { removeProductsById } from './remove-products';
@@ -27,7 +22,7 @@ export type SyncProductsInput = v.InferOutput<typeof syncProductsInputSchema>;
 export type SyncProductsReturn = v.InferOutput<typeof syncProductsReturnSchema>;
 
 export type SyncProductsOptions = {
-   scope?: Product['src'][];
+   scope?: Array<Product['src']>;
 };
 
 export async function syncProducts(
@@ -41,7 +36,9 @@ export async function syncProducts(
          : unscopeProductsInput.map((productInput) => productInput.src),
    );
 
-   if (!scope.size) return [];
+   if (!scope.size) {
+      return [];
+   }
 
    const productsInput = unscopeProductsInput.filter((productInput) =>
       scope.has(productInput.src),
@@ -94,7 +91,9 @@ export async function syncProducts(
       }
    }
 
-   if (toDelete.size) await removeProductsById(tx, [...toDelete]);
+   if (toDelete.size) {
+      await removeProductsById(tx, [...toDelete]);
+   }
 
    const toInsert: SyncProductsInput = [];
 
@@ -103,8 +102,9 @@ export async function syncProducts(
          handled.has(
             keyOfProductsInputMap(productInput.src, productInput.externalId),
          )
-      )
+      ) {
          continue;
+      }
 
       toInsert.push(productInput);
    }

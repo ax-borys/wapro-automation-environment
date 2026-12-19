@@ -1,11 +1,10 @@
-import { addressesTable, db } from '@wae/db';
-import { addressInputSchema, addressSchema, Tx } from '@wae/types';
-import { and, eq, or, SQL, Table } from 'drizzle-orm';
+import { addressesTable } from '@wae/db';
+import type { Tx } from '@wae/types';
+import { addressInputSchema, addressSchema } from '@wae/types';
+import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { compareAddresses } from '../utils/compare-addresses';
-import { addAddresses } from './add-addresses';
 import { createObtainEntities } from '@wae/kernel';
-import { createSelectSchema } from 'drizzle-orm/valibot';
 
 const addAddressesInputSchema = v.omit(addressInputSchema, ['id']);
 const addAddressReturnSchema = addressSchema;
@@ -15,8 +14,8 @@ type AddressReturn = v.InferOutput<typeof addAddressReturnSchema>;
 
 export async function obtainAddresses(
    tx: Tx,
-   inputAddresses: AddressInput[],
-): Promise<AddressReturn[]> {
+   inputAddresses: Array<AddressInput>,
+): Promise<Array<AddressReturn>> {
    const obtainEntities = createObtainEntities({
       table: addressesTable,
       schema: addAddressesInputSchema,

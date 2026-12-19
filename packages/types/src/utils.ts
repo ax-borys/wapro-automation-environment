@@ -15,7 +15,7 @@ type UnionToTuple<U, L = LastOf<U>> = [U] extends [never]
    ? []
    : [...UnionToTuple<Exclude<U, L>>, L];
 
-type Prefixes<T extends readonly unknown[]> = T extends readonly [
+type Prefixes<T extends ReadonlyArray<unknown>> = T extends readonly [
    ...infer Init,
    unknown,
 ]
@@ -23,3 +23,6 @@ type Prefixes<T extends readonly unknown[]> = T extends readonly [
    : never;
 
 export type PrefixUnion<U> = Prefixes<UnionToTuple<U>>;
+
+/** A drizzle relational-query filter for a date column: from `gte`, until `lte`. */
+export type DateRangeFilter = { gte?: Date; lte?: Date };

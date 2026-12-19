@@ -1,5 +1,4 @@
-import { IResult } from 'mssql';
-import { db } from '../db';
+import type { db } from '../db';
 import { toWaproDate } from '../utils/to-wapro-date';
 import * as v from 'valibot';
 import { errorOccured } from '../errors';
@@ -31,7 +30,7 @@ export type CreateReceiptInput = {
    paymentFormat: 'przelew' | 'gotówka' | 'pobranie' | 'przedpłata';
    pricingType: 'Brutto' | 'Netto';
    stockId: number;
-   positions: ReceiptPosition[];
+   positions: Array<ReceiptPosition>;
 };
 
 export async function createReceipt(
@@ -58,7 +57,7 @@ export async function createReceipt(
    });
 
    try {
-      const receiptInfo = await tx.execute<CreateReceiptOutput[]>(`
+      const receiptInfo = await tx.execute<Array<CreateReceiptOutput>>(`
               DECLARE @poz dbo.TYP_POZYCJE_PARAGONU;
               INSERT INTO @poz (Id_Artykulu, Ilosc, Cena_Netto, Cena_Brutto, Kod_Vat, Rabat)
               VALUES ${queryPositions.join(',')};

@@ -23,6 +23,7 @@ COPY packages/api-types/package.json packages/api-types/package.json
 COPY packages/core/package.json packages/core/package.json
 COPY packages/kernel/package.json packages/kernel/package.json
 COPY packages/db/package.json packages/db/package.json
+COPY packages/test/package.json packages/test/package.json
 
 COPY packages/integrations/wapro/package.json packages/integrations/wapro/package.json
 COPY packages/integrations/allegro/package.json packages/integrations/allegro/package.json

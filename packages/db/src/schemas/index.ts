@@ -1,10 +1,5 @@
 import { defineRelations } from 'drizzle-orm';
-import {
-   AnySQLiteColumn,
-   primaryKey,
-   real,
-   unique,
-} from 'drizzle-orm/sqlite-core';
+import { primaryKey, real, unique } from 'drizzle-orm/sqlite-core';
 import { int, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 export const addressesTable = sqliteTable('addresses', {

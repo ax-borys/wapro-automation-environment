@@ -1,25 +1,22 @@
 import {
-   EditDialog,
-   EditDialogCancel,
-   EditDialogContent,
-   EditDialogDescription,
-   EditDialogFooter,
-   EditDialogHeader,
-   EditDialogSave,
-   EditDialogTitle,
-   EditDialogTrigger,
-} from '@/components/ui/edit-dalog';
+   AppDialog,
+   AppDialogCancel,
+   AppDialogContent,
+   AppDialogDescription,
+   AppDialogFooter,
+   AppDialogHeader,
+   AppDialogSubmit,
+   AppDialogTitle,
+   AppDialogTrigger,
+} from '@/components/ui/app-dialog';
 import { Field, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-   OrderModel,
-   OriginalReceipt,
-   useUpdateFiscalNumber,
-} from '@/entities/order';
-import { Receipt } from '@wae/types';
+import type { OriginalReceipt } from '@/entities/order';
+import { useUpdateFiscalNumber } from '@/entities/order';
+import { useError } from '@/entities/error';
 import { EditIcon } from 'lucide-react';
-import { ChangeEventHandler, useCallback, useState } from 'react';
+import { useState } from 'react';
 
 export function UpdateFiscalNumber({
    orderId,
@@ -32,62 +29,53 @@ export function UpdateFiscalNumber({
    defaultOpen?: boolean;
    onClosed?: () => void;
 }) {
-   const [fiscalNumber, setFiscalNumber] = useState<number | null>(null);
+   const [fiscalNumber, setFiscalNumber] = useState('');
    const updateFiscalNumber = useUpdateFiscalNumber(orderId);
-
-   const save = useCallback(async () => {
-      if (!fiscalNumber) {
-         return;
-      }
-
-      await updateFiscalNumber(fiscalNumber);
-   }, [fiscalNumber]);
-
-   const onChangeFiscalNumberHander: ChangeEventHandler<HTMLInputElement> = (
-      e,
-   ) => {
-      const value = Number(e.target.value);
-
-      if (isNaN(value)) {
-         return;
-      }
-
-      setFiscalNumber(value);
-   };
+   const { raiseError } = useError();
 
    return (
-      <EditDialog
-         onSave={save}
+      <AppDialog
+         defaultOpen={defaultOpen}
+         onSubmit={() => updateFiscalNumber(Number(fiscalNumber))}
+         onSubmitError={raiseError}
          onClosed={() => {
-            setFiscalNumber(null);
+            setFiscalNumber('');
             onClosed?.();
          }}
-         defaultOpen={defaultOpen}
       >
-         <EditDialogTrigger asChild>{trigger}</EditDialogTrigger>
-         <EditDialogContent>
-            <EditDialogHeader>
-               <EditDialogTitle>
+         {trigger ? (
+            <AppDialogTrigger asChild>{trigger}</AppDialogTrigger>
+         ) : null}
+         <AppDialogContent>
+            <AppDialogHeader>
+               <AppDialogTitle>
                   <EditIcon /> Edit fiscal number
-               </EditDialogTitle>
-            </EditDialogHeader>
-            <EditDialogDescription>
-               Please, make sure you are writing correct fiscal number.
-            </EditDialogDescription>
+               </AppDialogTitle>
+               <AppDialogDescription>
+                  Make sure you are writing the correct fiscal number.
+               </AppDialogDescription>
+            </AppDialogHeader>
             <FieldGroup>
                <Field>
                   <Label>Fiscal number</Label>
                   <Input
-                     value={fiscalNumber ?? ''}
-                     onChange={onChangeFiscalNumberHander}
+                     autoFocus
+                     inputMode="numeric"
+                     value={fiscalNumber}
+                     onChange={(e) => {
+                        // Fiscal numbers are positive whole numbers: digits only.
+                        if (/^\d*$/.test(e.target.value)) {
+                           setFiscalNumber(e.target.value);
+                        }
+                     }}
                   />
                </Field>
             </FieldGroup>
-            <EditDialogFooter>
-               <EditDialogCancel />
-               <EditDialogSave />
-            </EditDialogFooter>
-         </EditDialogContent>
-      </EditDialog>
+            <AppDialogFooter>
+               <AppDialogCancel />
+               <AppDialogSubmit disabled={!Number(fiscalNumber)} />
+            </AppDialogFooter>
+         </AppDialogContent>
+      </AppDialog>
    );
 }

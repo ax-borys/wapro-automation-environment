@@ -1,3 +1,4 @@
+import type { DateRangeFilter } from '@wae/types';
 import { db } from '@wae/db';
 import { customerSchema, orderSchema, receiptSchema } from '@wae/types';
 import * as v from 'valibot';
@@ -21,8 +22,8 @@ export type GetReceiptOutput = v.InferOutput<typeof getReceiptsOutputSchema>;
 
 export async function getReceipts({
    dateRange,
-}: GetReceiptsInput): Promise<GetReceiptOutput[]> {
-   const range: any = {};
+}: GetReceiptsInput): Promise<Array<GetReceiptOutput>> {
+   const range: DateRangeFilter = {};
 
    if (dateRange?.from) {
       range.gte = new Date(dateRange.from);

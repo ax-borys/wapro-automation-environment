@@ -1,6 +1,7 @@
 import { deliveriesTable } from '@wae/db';
 import { compareDelivery, createObtainEntities } from '@wae/kernel';
-import { deliveryInputSchema, deliverySchema, Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
+import { deliveryInputSchema, deliverySchema } from '@wae/types';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 
@@ -14,8 +15,8 @@ type ObtainDeliveryReturnOutput = v.InferOutput<
 
 export const obtainDeliveries: (
    tx: Tx,
-   deliveriesInput: ObtainDeliveryOutput[],
-) => Promise<ObtainDeliveryReturnOutput[]> = createObtainEntities({
+   deliveriesInput: Array<ObtainDeliveryOutput>,
+) => Promise<Array<ObtainDeliveryReturnOutput>> = createObtainEntities({
    table: deliveriesTable,
    equal: (table, delivery) => [eq(table.addressId, delivery.addressId)],
    schema: obtainDeliveryInputSchema,

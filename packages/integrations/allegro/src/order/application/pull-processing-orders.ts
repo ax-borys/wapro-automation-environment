@@ -1,14 +1,16 @@
-import { obtainAuthTokens } from '../../auth';
-import { SyncCursor } from '../../core';
+import { obtainAccessToken } from '../../auth';
+import type { SyncCursor } from '../../core';
 import { errorOccured } from '../../error';
 import { getOffersById } from '../../offer';
+import type { User } from '../../store/store';
 import { store } from '../../store/store';
 import { fetchOrders } from '../api';
-import { mapOrder, type Order } from '../mappers/map-order';
+import { mapOrder } from '../mappers/map-order';
+import type { Order } from '../mappers/map-order';
 
-type PullOrdersResult = { orders: Order[]; cursor: SyncCursor };
+type PullOrdersResult = { orders: Array<Order>; cursor: SyncCursor };
 
-function pickLowestDate(dates: Date[]): Date {
+function pickLowestDate(dates: Array<Date>): Date {
    if (!dates.length) {
       throw errorOccured(
          'UNPROCESSABLE',
@@ -23,7 +25,7 @@ function pickLowestDate(dates: Date[]): Date {
    return lowestDate;
 }
 
-function pickHighestDate(dates: Date[]): Date {
+function pickHighestDate(dates: Array<Date>): Date {
    if (!dates.length) {
       throw errorOccured(
          'UNPROCESSABLE',
@@ -38,11 +40,12 @@ function pickHighestDate(dates: Date[]): Date {
    return highestDate;
 }
 
-export async function pullProcessingOrdersSince(
+async function pullUserProcessingOrdersSince(
+   userName: User['name'],
    cursor: SyncCursor,
 ): Promise<PullOrdersResult> {
    const { userAgent } = store.getState();
-   const { accessToken } = await obtainAuthTokens();
+   const accessToken = await obtainAccessToken(userName);
 
    const { checkoutForms: rawOrders } = await fetchOrders(
       { accessToken, userAgent },
@@ -59,13 +62,12 @@ export async function pullProcessingOrdersSince(
       (rawOrder) => rawOrder.fulfillment.status !== 'CANCELLED',
    );
 
-   const involvedOffers = await getOffersById([
-      ...new Set(
-         filteredRawOrders.flatMap((rawOrder) =>
-            rawOrder.lineItems.map((i) => i.offer.id),
-         ),
+   const involvedOffers = await getOffersById(
+      userName,
+      filteredRawOrders.flatMap((rawOrder) =>
+         rawOrder.lineItems.map((i) => i.offer.id),
       ),
-   ]);
+   );
 
    const orders = filteredRawOrders.map((i) => mapOrder(i, involvedOffers));
    const processingOrders = orders.filter(
@@ -99,4 +101,25 @@ export async function pullProcessingOrdersSince(
       orders: processingOrders,
       cursor: newCursor,
    };
+}
+
+/**
+ * Pulls orders that moved to PROCESSING for each given account, all accounts at once.
+ * Rejects if any account fails, so no cursor gets saved for a partial result.
+ */
+export async function pullProcessingOrdersSince(
+   usersInfo: Array<{
+      name: User['name'];
+      cursor: SyncCursor;
+   }>,
+): Promise<Record<User['name'], PullOrdersResult>> {
+   const results = await Promise.all(
+      usersInfo.map((userInfo) =>
+         pullUserProcessingOrdersSince(userInfo.name, userInfo.cursor),
+      ),
+   );
+
+   return Object.fromEntries(
+      usersInfo.map((userInfo, i) => [userInfo.name, results[i]]),
+   );
 }

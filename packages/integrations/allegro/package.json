@@ -3,6 +3,16 @@
    "private": true,
    "main": "./dist/index.mjs",
    "types": "./dist/index.d.ts",
+   "exports": {
+      ".": {
+         "types": "./dist/index.d.ts",
+         "import": "./dist/index.mjs"
+      },
+      "./testing": {
+         "types": "./dist/testing/index.d.ts",
+         "import": "./dist/testing/index.mjs"
+      }
+   },
    "type": "module",
    "scripts": {
       "build": "tsc -b && tsdown"
@@ -24,5 +34,8 @@
       "nanoid": "^6.0.1",
       "valibot": "^1.4.2",
       "zustand": "^5.0.15"
+   },
+   "devDependencies": {
+      "@wae/test": "workspace:*"
    }
 }

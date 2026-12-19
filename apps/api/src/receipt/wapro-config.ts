@@ -1,49 +1,22 @@
-import { runtimeError } from '@wae/core';
-import { WaproConfig } from '@wae/types';
+import { requiredEnv, runtimeError } from '@wae/core';
+import type { WaproConfig } from '@wae/types';
 
-if (!process.env.WAPRO_COMPANY_ID) {
-   throw runtimeError('WAPRO_COMPANY_ID is not provided.');
-} else if (isNaN(Number(process.env.WAPRO_COMPANY_ID))) {
-   throw runtimeError('Failed to parse number from WAPRO_COMPANY_ID.');
-}
+/** A required numeric env var; throws at startup when it is missing or not a number. */
+function requiredNumber(name: string): number {
+   const value = Number(requiredEnv(name));
 
-if (!process.env.WAPRO_CASH_REGISTER_ID) {
-   throw runtimeError('WAPRO_CASH_REGISTER_ID is not provided.');
-} else if (isNaN(Number(process.env.WAPRO_COMPANY_ID))) {
-   throw runtimeError('Failed to parse number from WAPRO_CASH_REGISTER_ID.');
-}
+   if (Number.isNaN(value)) {
+      throw runtimeError(`Failed to parse number from ${name}.`);
+   }
 
-if (!process.env.WAPRO_USER_ID) {
-   throw runtimeError('WAPRO_USER_ID is not provided.');
-} else if (isNaN(Number(process.env.WAPRO_COMPANY_ID))) {
-   throw runtimeError('Failed to parse number from WAPRO_USER_ID.');
-}
-
-if (!process.env.WAPRO_COUNTER_PARTY_ID) {
-   throw runtimeError('WAPRO_COUNTER_PARTY_ID is not provided.');
-} else if (isNaN(Number(process.env.WAPRO_COMPANY_ID))) {
-   throw runtimeError('Failed to parse number from WAPRO_COUNTER_PARTY_ID.');
-}
-
-if (!process.env.WAPRO_STOCK_ID) {
-   throw runtimeError('WAPRO_STOCK_ID is not provided.');
-} else if (isNaN(Number(process.env.WAPRO_COMPANY_ID))) {
-   throw runtimeError('Failed to parse number from WAPRO_STOCK_ID.');
-}
-
-if (!process.env.WAPRO_BANK_ACCOUNT_NUMBER_ID) {
-   throw runtimeError('WAPRO_BANK_ACCOUNT_NUMBER_ID is not provided.');
-} else if (isNaN(Number(process.env.WAPRO_COMPANY_ID))) {
-   throw runtimeError(
-      'Failed to parse number from WAPRO_BANK_ACCOUNT_NUMBER_ID.',
-   );
+   return value;
 }
 
 export const waproConfig: WaproConfig = {
-   companyId: Number(process.env.WAPRO_COMPANY_ID),
-   cashRegisterId: Number(process.env.WAPRO_CASH_REGISTER_ID),
-   bankAccountNumber: Number(process.env.WAPRO_BANK_ACCOUNT_NUMBER_ID),
-   userId: Number(process.env.WAPRO_USER_ID),
-   counterPartyId: Number(process.env.WAPRO_COUNTER_PARTY_ID),
-   stockId: Number(process.env.WAPRO_STOCK_ID),
+   companyId: requiredNumber('WAPRO_COMPANY_ID'),
+   cashRegisterId: requiredNumber('WAPRO_CASH_REGISTER_ID'),
+   bankAccountNumber: requiredNumber('WAPRO_BANK_ACCOUNT_NUMBER_ID'),
+   userId: requiredNumber('WAPRO_USER_ID'),
+   counterPartyId: requiredNumber('WAPRO_COUNTER_PARTY_ID'),
+   stockId: requiredNumber('WAPRO_STOCK_ID'),
 };

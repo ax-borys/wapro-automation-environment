@@ -1,5 +1,6 @@
+import { ApiError } from '@/entities/error';
 import { client } from '@/lib/client';
-import { InferRequestType } from 'hono/client';
+import type { InferRequestType } from 'hono/client';
 
 export type CancelOrdersInput = InferRequestType<
    typeof client.order.orders.cancel.$post
@@ -13,7 +14,7 @@ export async function cancelOrders(ordersDataInput: CancelOrdersInput) {
    if (!response.ok) {
       const { error } = await response.json();
 
-      throw error;
+      throw new ApiError(error);
    }
 
    const { data } = await response.json();

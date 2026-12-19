@@ -1,5 +1,9 @@
-import { WaproConfig, Mapping, RecordReceiptWaproPosition } from '@wae/types';
-import { type RecordReceiptInput } from '@wae/wapro';
+import type {
+   WaproConfig,
+   Mapping,
+   RecordReceiptWaproPosition,
+} from '@wae/types';
+import type { RecordReceiptInput } from '@wae/wapro';
 
 import currency from 'currency.js';
 
@@ -8,7 +12,7 @@ import {
    unsupportedPaymentMethod,
    wrongCalculation,
 } from './../errors';
-import { GenerateReceiptInput } from '../schema';
+import type { GenerateReceiptInput } from '../schema';
 
 const MS_PER_DAY = 86_400_000;
 const CYCLE_DAYS = 14;
@@ -22,7 +26,9 @@ function calculatePaymentDeadline(
    paymentMethod: 'PREPAID' | 'POSTPAID',
    now: Date,
 ): Date {
-   if (paymentMethod === 'POSTPAID') return addDays(now, 7);
+   if (paymentMethod === 'POSTPAID') {
+      return addDays(now, 7);
+   }
 
    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
    const daysSinceStart = (today - CYCLE_START) / MS_PER_DAY;
@@ -32,8 +38,8 @@ function calculatePaymentDeadline(
    return addDays(now, CYCLE_DAYS - daysIntoCycle);
 }
 
-function shrinkNumbersList(numbers: number[]) {
-   const uniqueNumbers: { value: number; times: number }[] = [];
+function shrinkNumbersList(numbers: Array<number>) {
+   const uniqueNumbers: Array<{ value: number; times: number }> = [];
 
    numbers.forEach((number) => {
       const index = uniqueNumbers.findIndex((i) => i.value === number);
@@ -55,7 +61,7 @@ const vatCodes: Record<RecordReceiptWaproPosition['vatCode'], number> = {
 } as const;
 
 export function generateReceipts(
-   receiptInputs: GenerateReceiptInput[],
+   receiptInputs: Array<GenerateReceiptInput>,
    map: Mapping,
    {
       companyId,
@@ -65,10 +71,10 @@ export function generateReceipts(
       stockId,
       bankAccountNumber,
    }: WaproConfig,
-): RecordReceiptInput[] {
+): Array<RecordReceiptInput> {
    const now = new Date();
 
-   const receipts: RecordReceiptInput[] = [];
+   const receipts: Array<RecordReceiptInput> = [];
 
    // Order beggining
    for (const receiptInput of receiptInputs) {
@@ -78,7 +84,7 @@ export function generateReceipts(
          throw unsupportedPaymentMethod(paymentMethod);
       }
 
-      const positions: RecordReceiptWaproPosition[] = [];
+      const positions: Array<RecordReceiptWaproPosition> = [];
 
       receiptInput.items.forEach((item) => {
          const mappedOffer = map[item.offerId];
@@ -146,7 +152,7 @@ export function generateReceipts(
          paymentFormat: paymentMethod === 'PREPAID' ? 'przedpłata' : 'pobranie',
          pricingType: 'Brutto',
          stockId,
-         positions: positions,
+         positions,
       };
 
       receipts.push(receipt);

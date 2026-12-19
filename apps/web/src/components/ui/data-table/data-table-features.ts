@@ -1,9 +1,11 @@
-import {
-   compareItems,
-   RankingInfo,
-   rankings,
-   rankItem,
-} from '@tanstack/match-sorter-utils';
+import type { RankingInfo } from '@tanstack/match-sorter-utils';
+import { compareItems, rankings, rankItem } from '@tanstack/match-sorter-utils';
+import type {
+   FilterFn,
+   TableFeatures,
+   RowData,
+   SortFn,
+} from '@tanstack/react-table';
 import {
    tableFeatures,
    columnFilteringFeature,
@@ -17,13 +19,9 @@ import {
    filterFn_includesString,
    sortFn_alphanumeric,
    sortFn_text,
-   FilterFn,
    metaHelper,
    globalFilteringFeature,
    columnSizingFeature,
-   TableFeatures,
-   RowData,
-   SortFn,
    sortFn_datetime,
    rowExpandingFeature,
    createExpandedRowModel,
@@ -41,21 +39,25 @@ export const fuzzyFilter: FilterFn<FuzzyFeatures, RowData> = (
    value,
    addMeta,
 ) => {
-   const itemRank = rankItem(row.getValue(columnId), value, {
+   const itemRank = rankItem(row.getValue<string>(columnId), String(value), {
       threshold: rankings.CONTAINS,
    });
    addMeta?.({ itemRank });
    return itemRank.passed;
 };
 
-export const fuzzySort: SortFn<FuzzyFeatures, any> = (rowA, rowB, columnId) => {
+export const fuzzySort: SortFn<FuzzyFeatures, RowData> = (
+   rowA,
+   rowB,
+   columnId,
+) => {
    let dir = 0;
 
-   if (rowA.columnFiltersMeta[columnId] && rowB.columnFiltersMeta[columnId]) {
-      dir = compareItems(
-         rowA.columnFiltersMeta[columnId].itemRank!,
-         rowB.columnFiltersMeta[columnId].itemRank!,
-      );
+   const rankA = rowA.columnFiltersMeta[columnId]?.itemRank;
+   const rankB = rowB.columnFiltersMeta[columnId]?.itemRank;
+
+   if (rankA && rankB) {
+      dir = compareItems(rankA, rankB);
    }
 
    return dir === 0 ? sortFn_alphanumeric(rowA, rowB, columnId) : dir;

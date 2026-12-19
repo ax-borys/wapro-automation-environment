@@ -1,4 +1,4 @@
-import { OrderModel } from '../types';
+import type { OrderModel } from '../types';
 import { getInvoiceStatus, getReceiptStatus } from './get-document-status';
 
 export function isFulfillable(order: OrderModel) {

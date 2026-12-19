@@ -4,7 +4,7 @@ export type ApiError = {
    scope: string;
 };
 
-export type ApiResponse<T> = T extends ApiError
+export type ApiResponse<T> = [T] extends [ApiError]
    ? { data: null; error: ApiError }
    : {
         data: T;

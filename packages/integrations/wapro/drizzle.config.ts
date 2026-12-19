@@ -1,9 +1,8 @@
 import dotenv from 'dotenv';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __filename = import.meta.filename;
+const __dirname = import.meta.dirname;
 
 const envPath = path.resolve(__dirname, '../../../.env');
 
@@ -13,11 +12,16 @@ dotenv.config({
 });
 import { defineConfig } from 'drizzle-kit';
 
+const url = process.env.DATABASE_URL;
+if (!url) {
+   throw new Error('DATABASE_URL is not provided.');
+}
+
 export default defineConfig({
    out: './drizzle',
    schema: './src/db/index.ts',
    dialect: 'mssql',
    dbCredentials: {
-      url: process.env.DATABASE_URL!,
+      url,
    },
 });

@@ -1,11 +1,11 @@
 import { db, offersTable } from '@wae/db';
 import { syncOffers } from '../../services/sync-offers';
-import { generateTestOffer, seedOffer } from '../helpers';
+import { offerInput, seedOffer } from '@wae/test';
 import { eq } from 'drizzle-orm';
 
 describe('sync-offer.ts: syncOffers()', () => {
    it('should create new offer if it does not exist with provided externalId and src pair', async () => {
-      const offerFixture = generateTestOffer();
+      const offerFixture = offerInput();
       const [offer] = await db.transaction((tx) =>
          syncOffers(tx, [offerFixture]),
       );
@@ -21,7 +21,7 @@ describe('sync-offer.ts: syncOffers()', () => {
       expect(storedOffer).toMatchObject(offerFixture);
    });
    it("should renew offer's imgSrc and title", async () => {
-      const offerFixture = generateTestOffer();
+      const offerFixture = offerInput();
       const offer = await seedOffer(offerFixture);
 
       const title = 'New title provided.';
@@ -34,7 +34,7 @@ describe('sync-offer.ts: syncOffers()', () => {
       expect(renewedOffer).toMatchObject({ title, imgSrc });
    });
    it('should do nothing if nothing is different', async () => {
-      const offerFixture = generateTestOffer();
+      const offerFixture = offerInput();
       const offer = await seedOffer(offerFixture);
 
       const result = await db.transaction((tx) => syncOffers(tx, [offer]));

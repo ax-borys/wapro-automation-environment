@@ -1,6 +1,7 @@
 'use client';
 import { DataTable } from '@/components/ui/data-table';
-import { columns, OrderData } from './columns';
+import type { OrderData } from './columns';
+import { columns } from './columns';
 import {
    Toolbar,
    ToolbarDatePickerWithRange,
@@ -10,18 +11,29 @@ import {
    ToolbarSelectMenu,
    ToolbarSelectMenuCheckboxItem,
 } from '@/components/ui/toolbar';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DateRange } from 'react-day-picker';
+import {
+   useCallback,
+   useEffect,
+   useEffectEvent,
+   useMemo,
+   useState,
+} from 'react';
+import { useError } from '@/entities/error';
+import type { DateRange } from 'react-day-picker';
 import { endOfDay, formatISO, startOfDay } from 'date-fns';
 import { useDataTable } from '@/hooks/use-data-table';
 import { useFetchFulfilledOrders, useOrdersStore } from '@/entities/order';
 import { Order } from './order';
 
-export function OrdersDataTable({ initialData }: { initialData: OrderData[] }) {
-   const [date, setDate] = useState<DateRange | undefined>({
+export function OrdersDataTable({
+   initialData,
+}: {
+   initialData: Array<OrderData>;
+}) {
+   const [date, setDate] = useState<DateRange | undefined>(() => ({
       from: new Date(),
       to: new Date(),
-   });
+   }));
 
    const fromTime = date?.from ? startOfDay(date.from).getTime() : 0;
    const toTime = date?.to ? endOfDay(date.to).getTime() : Infinity;
@@ -50,23 +62,27 @@ export function OrdersDataTable({ initialData }: { initialData: OrderData[] }) {
    const data = orderList;
 
    const addOrders = useOrdersStore((s) => s.addMany);
+   const { raiseError } = useError();
 
    const fetchFulfilledOrders = useFetchFulfilledOrders(orders);
 
-   useEffect(() => {
+   // Reads the latest fetch and store functions without refetching when they change.
+   const loadOrders = useEffectEvent((range: DateRange | undefined) => {
       const result = fetchFulfilledOrders({
          dateRange: {
-            from: date?.from ? formatISO(startOfDay(date?.from)) : null,
-            to: date?.to ? formatISO(endOfDay(date?.to)) : null,
+            from: range?.from ? formatISO(startOfDay(range.from)) : null,
+            to: range?.to ? formatISO(endOfDay(range.to)) : null,
          },
       });
 
-      result.then((orders) => {
-         addOrders(orders);
-      });
+      result.then(addOrders, raiseError);
+   });
+
+   useEffect(() => {
+      loadOrders(date);
    }, [date]);
 
-   const { globalFilter, table, isMounted, setGlobalFilter } = useDataTable(
+   const { globalFilter, table, setGlobalFilter } = useDataTable(
       data,
       columns,
       {

@@ -1,6 +1,6 @@
 import { positionsTable, receiptsTable } from '@wae/db';
 import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
-import * as v from 'valibot';
+import type * as v from 'valibot';
 
 export const receiptSchema = createSelectSchema(receiptsTable);
 export const receiptInputSchema = createInsertSchema(receiptsTable);

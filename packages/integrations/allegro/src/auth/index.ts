@@ -1,8 +1,6 @@
-import { allegroJwtPayloadSchema } from './obtain-auth-tokens';
-export type AllegroJwtPayloadSchema = typeof allegroJwtPayloadSchema;
+// Only 'true' turns it on: Boolean('false') would be true as well.
+const mockingServiceMode = process.env.ALLEGRO_MOCKING_SERVICE_MODE === 'true';
 
-const mockingServiceMode = Boolean(process.env.ALLEGRO_MOCKING_SERVICE_MODE);
-
-export const obtainAuthTokens = mockingServiceMode
-   ? (await import('./obtain-auth-tokens.mock')).obtainAuthTokens
-   : (await import('./obtain-auth-tokens')).obtainAuthTokens;
+export const obtainAccessToken = mockingServiceMode
+   ? (await import('./services/obtain-auth-tokens.mock')).obtainAccessToken
+   : (await import('./services/obtain-auth-tokens')).obtainAccessToken;

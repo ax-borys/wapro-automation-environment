@@ -4,19 +4,11 @@ import { Fragment } from 'react/jsx-runtime';
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import {
-   BookIcon,
-   FileTextIcon,
-   NotebookIcon,
-   ReceiptIcon,
-   SmileyIcon,
-} from '@phosphor-icons/react';
-import {
-   OrderModel,
-   useFetchPendingOrders,
-   useOrdersStore,
-} from '@/entities/order';
-import { useEffect, useMemo, useState } from 'react';
+import { NotebookIcon, ReceiptIcon, SmileyIcon } from '@phosphor-icons/react';
+import type { OrderModel } from '@/entities/order';
+import { useFetchPendingOrders, useOrdersStore } from '@/entities/order';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useError } from '@/entities/error';
 import { Order } from './order';
 import { sortOrders } from '../utils/sort-orders';
 import { CachedScrollWrapper } from '@/components/ui/cached-scroll-wrapper';
@@ -42,7 +34,6 @@ import {
    ToolbarSearchbar,
 } from '@/components/ui/toolbar';
 import { Spinner } from '@/components/ui/spinner';
-import { ListOrderedIcon } from 'lucide-react';
 import { GroupOrdersActions } from '@/components/features/group-orders-actions';
 
 export function OrdersList() {
@@ -55,6 +46,8 @@ export function OrdersList() {
       setDraftFiscalNumber,
    } = useOrdersStore();
 
+   const { raiseError } = useError();
+
    const sortedOrderIds = useOrdersListStore((s) => s.sortedOrderIds);
    const setSortedOrderIds = useOrdersListStore((s) => s.setSortedOrderIds);
    const sortedOrdersList = [...sortedOrderIds].map((id) => orders[id]);
@@ -62,10 +55,14 @@ export function OrdersList() {
    const currentFilters = useOrdersListStore((s) => s.filters);
    const filter = useOrdersFilter();
 
-   const filtredOrders = filter(sortedOrdersList);
+   // Same array while orders, their order and the filters are unchanged, so the
+   // table keeps its state between renders.
+   const filtredOrders = useMemo(
+      () => filter([...sortedOrderIds].map((id) => orders[id])),
+      [filter, sortedOrderIds, orders],
+   );
    const filtredOrdersIds = filtredOrders.map((order) => order.id);
-
-   const ordersList = useMemo(() => filtredOrders, [orders, currentFilters]);
+   const ordersList = filtredOrders;
 
    const { table, globalFilter, setGlobalFilter } = useDataTable(
       ordersList,
@@ -89,12 +86,11 @@ export function OrdersList() {
    const [fetched, setFetched] = useState(!isEmpty);
    const isFetching = !fetched;
 
-   useEffect(() => {
-      // Update only user refreshes page manually.
-      if (!isFetching) return;
-
+   // Reads the latest fetch and store functions without refetching when they change.
+   const loadPendingOrders = useEffectEvent(() => {
       const promise = fetchPendingOrders();
 
+      // On failure the error dialog explains; the list keeps its spinner.
       promise.then((pendingOrders) => {
          const orders = pendingOrders;
 
@@ -104,7 +100,16 @@ export function OrdersList() {
             new Set(orders.sort(sortOrders).map((order) => order.id)),
          );
          setFetched(true);
-      });
+      }, raiseError);
+   });
+
+   useEffect(() => {
+      // Update only user refreshes page manually.
+      if (!isFetching) {
+         return;
+      }
+
+      loadPendingOrders();
    }, [isFetching]);
 
    const generateBulkFiscalNumber = (
@@ -119,7 +124,9 @@ export function OrdersList() {
          .map((order) => order.id)
          .indexOf(orderId);
 
-      if (currentReceiptIndex === -1) return;
+      if (currentReceiptIndex === -1) {
+         return;
+      }
 
       const restOrders = filtredOrders.slice(currentReceiptIndex + 1);
 
@@ -170,7 +177,9 @@ export function OrdersList() {
             .map((order) => order.id),
       );
 
-      if (!selectedOrdersIds.size) return;
+      if (!selectedOrdersIds.size) {
+         return;
+      }
 
       await fulfillOrders([...selectedOrdersIds]);
    };
@@ -272,7 +281,9 @@ export function OrdersList() {
                      <Order
                         id={order.id}
                         onChangeFiscalNumber={(value) => {
-                           if (!value) return;
+                           if (!value) {
+                              return;
+                           }
 
                            generateBulkFiscalNumber(order.id, String(value));
                         }}

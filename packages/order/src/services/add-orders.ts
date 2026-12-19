@@ -1,25 +1,22 @@
 import * as v from 'valibot';
+import type { PositionInput, Tx } from '@wae/types';
 import {
-   addressInputSchema,
-   addressSchema,
    itemSchema,
    offerInputSchema,
    offerSchema,
-   Order,
-   OrderInput,
    orderInputSchema,
-   OrderPoisitionInput,
    orderPositionInputSchema,
-   orderPositionSchema,
    orderSchema,
-   PositionInput,
    positionInputSchema,
    positionSchema,
    productSchema,
-   recipientFullInputSchema,
-   Tx,
 } from '@wae/types';
-import { db, ordersTable, positionsTable } from '@wae/db';
+import { ordersTable, positionsTable } from '@wae/db';
+import {
+   buildSrcExternalIdQueryCondition,
+   mapBySrcExternalId,
+} from '@wae/kernel';
+import { filterNewOrdersBySrcExternalId } from '../utils/filter-orders';
 import { businessRuleViolation } from '@wae/error';
 
 export const addOrderInputSchema = v.object({
@@ -119,14 +116,16 @@ type AddOrderReturnOutput = v.InferOutput<typeof addOrderReturnSchema>;
 
 export async function addOrders(
    tx: Tx,
-   input: AddOrderInputSchema[],
-): Promise<AddOrderReturnOutput[]> {
+   input: Array<AddOrderInputSchema>,
+): Promise<Array<AddOrderReturnOutput>> {
    const inputMap = new Map<
       string,
       Omit<AddOrderInputSchema, 'positions'> & {
-         positions: (AddOrderInputSchema['positions'][number] & {
-            clientTag: string;
-         })[];
+         positions: Array<
+            AddOrderInputSchema['positions'][number] & {
+               clientTag: string;
+            }
+         >;
          clientTag: string;
       }
    >();
@@ -147,16 +146,20 @@ export async function addOrders(
       preparedAt: i.preparedAt ?? new Date(),
    }));
 
-   const existingOrders = await tx.select().from(ordersTable);
-   const existingOrdersExternalIds = new Map(
-      existingOrders.map((i) => [i.externalId, i.src]),
+   // Only the input's orders, matched by source and external id.
+   const existingOrders = await tx.query.ordersTable.findMany({
+      columns: { src: true, externalId: true },
+      where: buildSrcExternalIdQueryCondition(ordersInput),
+   });
+
+   const nonExistingOrdersInput = filterNewOrdersBySrcExternalId(
+      ordersInput,
+      existingOrders,
    );
 
-   const nonExistingOrdersInput = ordersInput.filter(
-      (order) =>
-         !existingOrdersExternalIds.has(order.externalId) &&
-         existingOrdersExternalIds.get(order.externalId) !== order.src,
-   );
+   if (!nonExistingOrdersInput.length) {
+      return [];
+   }
 
    const orders = await tx
       .insert(ordersTable)
@@ -167,8 +170,11 @@ export async function addOrders(
    const validatedOrders = v.parse(v.array(orderSchema), orders);
    console.log('Validation completed.');
 
-   const externalOffersIds = new Set(
-      input.flatMap((i) => i.positions.map((i) => i.offer.externalId)),
+   // The offers the new orders refer to, each once, matched by source and external id.
+   const [offerRefs] = mapBySrcExternalId(
+      nonExistingOrdersInput.flatMap((order) =>
+         order.positions.map((position) => position.offer),
+      ),
    );
 
    const offers = await tx.query.offersTable.findMany({
@@ -179,28 +185,31 @@ export async function addOrders(
             },
          },
       },
-      where: {
-         externalId: {
-            in: [...externalOffersIds],
-         },
-      },
+      where: buildSrcExternalIdQueryCondition([...offerRefs.values()]),
    });
 
+   const [offersBySrcExternalId, offerKey] = mapBySrcExternalId(offers);
+
    // FIX: need to handle it by synchronizing offers automatically
-   if (externalOffersIds.size > offers.length) {
-      throw businessRuleViolation('Offers are not synchronized');
+   const missingOffers = [...offerRefs.values()].filter(
+      (ref) => !offersBySrcExternalId.has(offerKey(ref.src, ref.externalId)),
+   );
+   if (missingOffers.length) {
+      throw businessRuleViolation(
+         `Offers are not synchronized: ${missingOffers
+            .map((ref) => `${ref.src}/${ref.externalId}`)
+            .join(', ')}.`,
+      );
    }
 
    console.log('Building positions...');
-   const positionsInput: PositionInput[] = [...inputMap.values()].flatMap(
+   const positionsInput: Array<PositionInput> = nonExistingOrdersInput.flatMap(
       (order) =>
          order.positions.map((position): PositionInput => {
             const offer = v.parse(
                offerSchema,
-               offers.find(
-                  (o) =>
-                     o.externalId === position.offer.externalId &&
-                     o.src === position.offer.src,
+               offersBySrcExternalId.get(
+                  offerKey(position.offer.src, position.offer.externalId),
                ),
             );
 
@@ -227,7 +236,7 @@ export async function addOrders(
       .values(validatedPositionsInput)
       .returning();
 
-   const completeOrders: AddOrderReturnInput[] = validatedOrders.map(
+   const completeOrders: Array<AddOrderReturnInput> = validatedOrders.map(
       (order): AddOrderReturnInput => ({
          ...order,
          positions: positions

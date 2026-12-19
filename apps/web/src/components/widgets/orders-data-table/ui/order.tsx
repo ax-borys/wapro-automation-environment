@@ -13,7 +13,8 @@ import {
 import currency from 'currency.js';
 import { Button } from '@/components/ui/button';
 import { WarningIcon } from '@phosphor-icons/react';
-import { useOrder, type OrderModel } from '@/entities/order';
+import { useOrder } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
 import { useOffersStore } from '@/entities/offer';
 import { EditOffer } from '@/components/features/edit-offer';
 
@@ -29,7 +30,6 @@ export function Order({ id }: { id: OrderModel['id'] }) {
                <OrderCardTableHeader />
                <OrderCardTableBody>
                   {order.positions.map((position, i) => {
-                     ``;
                      const offer = offers[position.offerId] ?? position.offer;
 
                      return (

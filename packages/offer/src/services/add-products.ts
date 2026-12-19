@@ -15,8 +15,8 @@ export type AddProductInput = v.InferInput<typeof addProductInputSchema>;
 export type AddProductOutput = v.InferOutput<typeof productOutputSchema>;
 
 export async function addProducts(
-   productsInput: AddProductInput[],
-): Promise<AddProductOutput[]> {
+   productsInput: Array<AddProductInput>,
+): Promise<Array<AddProductOutput>> {
    const products = await db
       .insert(productsTable)
       .values(productsInput)

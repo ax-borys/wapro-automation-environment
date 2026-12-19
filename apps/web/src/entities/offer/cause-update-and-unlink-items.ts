@@ -1,5 +1,6 @@
+import { ApiError } from '@/entities/error';
 import { client } from '@/lib/client';
-import { UpdateAndUnlinkItemsInput } from '@wae/offer';
+import type { UpdateAndUnlinkItemsInput } from '@wae/offer';
 
 export async function causeUpdateAndUlinkItems(
    input: UpdateAndUnlinkItemsInput,
@@ -10,7 +11,7 @@ export async function causeUpdateAndUlinkItems(
 
    if (!response.ok) {
       const result = await response.json();
-      throw result.error;
+      throw new ApiError(result.error);
    }
 
    const result = await response.json();

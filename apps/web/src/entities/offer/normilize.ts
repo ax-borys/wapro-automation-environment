@@ -1,9 +1,9 @@
-import { OfferModel, ProductModel } from './offer.store';
+import type { OfferModel, ProductModel } from './offer.store';
 
 export const normilizeOffers: (
-   offersArr: OfferModel[],
+   offersArr: Array<OfferModel>,
 ) => Record<OfferModel['id'], OfferModel> = (
-   offersArr: OfferModel[],
+   offersArr: Array<OfferModel>,
 ): Record<OfferModel['id'], OfferModel> => {
    const offers: Record<OfferModel['id'], OfferModel> = {};
 
@@ -13,7 +13,7 @@ export const normilizeOffers: (
 };
 
 export const normilizeItems: (
-   itemsArr: ProductModel[],
+   itemsArr: Array<ProductModel>,
 ) => Record<ProductModel['id'], ProductModel> = (itemsArr) => {
    const items: Record<ProductModel['id'], ProductModel> = {};
 

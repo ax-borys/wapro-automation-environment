@@ -1,15 +1,9 @@
 'use client';
-import { DataTable, features } from '@/components/ui/data-table';
-import { RowData, useTable } from '@tanstack/react-table';
-import { columns, OfferData } from './columns';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { fetchAllOffersWithItems } from '@/entities/offer/fetch-offers-with-items';
-import {
-   normilizeItems,
-   OfferModel,
-   ProductModel,
-   useOffersStore,
-} from '@/entities/offer';
+import { DataTable } from '@/components/ui/data-table';
+import type { OfferData } from './columns';
+import { columns } from './columns';
+import { useMemo, useState } from 'react';
+import { useOffersStore } from '@/entities/offer';
 import {
    Toolbar,
    ToolbarGroup,
@@ -18,13 +12,15 @@ import {
    ToolbarSelectMenu,
    ToolbarSelectMenuCheckboxItem,
 } from '@/components/ui/toolbar';
-import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react';
 import { useDataTable } from '@/hooks/use-data-table';
 import { useGetAndStoreOffers } from '@/entities/offer/hooks/use-get-and-store-offers';
 
-export function OffersDataTable({ initialData }: { initialData: OfferData[] }) {
-   const { offers, addMany } = useOffersStore();
+export function OffersDataTable({
+   initialData,
+}: {
+   initialData: Array<OfferData>;
+}) {
+   const { offers } = useOffersStore();
 
    const [initialized, setInitialized] = useState<boolean>(false);
 
@@ -32,7 +28,7 @@ export function OffersDataTable({ initialData }: { initialData: OfferData[] }) {
 
    const dataInput = useMemo(() => Object.values(offers), [offers]);
 
-   const { globalFilter, table, isMounted, setGlobalFilter } = useDataTable(
+   const { globalFilter, table, setGlobalFilter } = useDataTable(
       initialized ? dataInput : initialData,
       columns,
    );

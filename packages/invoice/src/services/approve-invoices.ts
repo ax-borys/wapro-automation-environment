@@ -1,4 +1,5 @@
-import { invoiceInputSchema, invoiceSchema, Tx } from '@wae/types';
+import type { invoiceSchema, Tx } from '@wae/types';
+import { invoiceInputSchema } from '@wae/types';
 import * as v from 'valibot';
 import * as wapro from '@wae/wapro';
 import { businessRuleViolation } from '@wae/error';
@@ -15,8 +16,8 @@ type ApproveInvoiceReturnOutput = v.InferOutput<typeof invoiceSchema>;
 
 export async function approveInvoices(
    tx: Tx,
-   invoicesInput: ApproveInvoiceInput[],
-): Promise<ApproveInvoiceReturnOutput[]> {
+   invoicesInput: Array<ApproveInvoiceInput>,
+): Promise<Array<ApproveInvoiceReturnOutput>> {
    //check whether each invoice exists in wapro as document with provided number
    for (const { number } of invoicesInput) {
       const exists = await wapro.hasOrderWithNumber({ number });

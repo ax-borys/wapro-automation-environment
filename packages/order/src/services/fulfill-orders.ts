@@ -1,7 +1,8 @@
 import * as v from 'valibot';
-import { db, ordersTable } from '@wae/db';
+import { ordersTable } from '@wae/db';
 import { inArray } from 'drizzle-orm';
-import { Order, orderSchema, Tx } from '@wae/types';
+import type { Tx } from '@wae/types';
+import { orderSchema } from '@wae/types';
 import { invalidReference } from '@wae/error';
 
 export const fulfillOrderInputSchema = v.object({
@@ -15,8 +16,8 @@ type FulfillOrderReturnOutput = v.InferOutput<typeof fulfillOrderReturnSchema>;
 
 export async function fulfillOrders(
    tx: Tx,
-   ordersInput: FulfillOrderOutput[],
-): Promise<FulfillOrderReturnOutput[]> {
+   ordersInput: Array<FulfillOrderOutput>,
+): Promise<Array<FulfillOrderReturnOutput>> {
    const orders = await tx
       .select()
       .from(ordersTable)
@@ -59,7 +60,7 @@ export async function fulfillOrders(
       .returning();
 
    const notUpdatedOrders = orders.filter(
-      (order) => !updatedOrders.find((order2) => order.id === order2.id),
+      (order) => !updatedOrders.some((order2) => order.id === order2.id),
    );
 
    const result = [...notUpdatedOrders, ...updatedOrders];

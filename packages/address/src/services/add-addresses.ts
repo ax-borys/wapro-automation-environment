@@ -1,5 +1,6 @@
-import { addressesTable, db } from '@wae/db';
-import { addressInputSchema, addressSchema, Tx } from '@wae/types';
+import { addressesTable } from '@wae/db';
+import type { Tx } from '@wae/types';
+import { addressInputSchema, addressSchema } from '@wae/types';
 import * as v from 'valibot';
 
 const addAddressesInputSchema = v.omit(addressInputSchema, ['id']);
@@ -10,9 +11,11 @@ type AddressReturn = v.InferOutput<typeof addAddressReturnSchema>;
 
 export async function addAddresses(
    tx: Tx,
-   inputAddresses: AddressInput[],
-): Promise<AddressReturn[]> {
-   if (!inputAddresses.length) return [];
+   inputAddresses: Array<AddressInput>,
+): Promise<Array<AddressReturn>> {
+   if (!inputAddresses.length) {
+      return [];
+   }
 
    const addresses = await tx
       .insert(addressesTable)

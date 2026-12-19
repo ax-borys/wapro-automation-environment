@@ -8,7 +8,7 @@ export type QueryParams = {
    'publication.status'?: 'INACTIVE' | 'ACTIVE' | 'ACTIVATING' | 'ENDED';
    limit?: string;
    offset?: string;
-   'offer.id'?: string[];
+   'offer.id'?: Array<string>;
 };
 
 type ApiResponseRawOffer = v.InferOutput<typeof apiResponseRawOffersSchema>;
@@ -16,11 +16,12 @@ type ApiResponseRawOffer = v.InferOutput<typeof apiResponseRawOffersSchema>;
 const buildQueryParams = (queryParams: QueryParams): URLSearchParams => {
    const params = new URLSearchParams();
 
-   for (const [key, value] of Object.entries(queryParams) as [
-      keyof QueryParams,
-      QueryParams[keyof QueryParams],
-   ][]) {
-      if (value === undefined) continue;
+   for (const [key, value] of Object.entries<
+      string | Array<string> | undefined
+   >(queryParams)) {
+      if (value === undefined) {
+         continue;
+      }
 
       if (Array.isArray(value)) {
          for (const item of value) {

@@ -1,0 +1,65 @@
+import { Hono } from 'hono';
+import * as v from 'valibot';
+import * as allegro from '@wae/allegro';
+import type { ApiResponse } from '@wae/types';
+import {
+   valibotJsonMiddleware,
+   valibotParamMiddleware,
+} from '../helpers/valibot-middleware';
+
+type Account = allegro.AllegroAccount;
+
+const accountNameParam = valibotParamMiddleware(
+   v.object({ name: allegro.accountNameSchema }),
+);
+
+/**
+ * Allegro accounts and their authorization (OAuth device flow):
+ * 1. POST /accounts { name } adds an account and returns a code the seller confirms
+ *    on allegro.pl (`authorization`).
+ * 2. POST /accounts/:name/authorization/check every `authorization.interval` seconds
+ *    until the status is no longer AUTHORIZATION_PENDING.
+ * 3. POST /accounts/:name/authorization gives an existing account a new code when it
+ *    needs reauthorization.
+ */
+export const allegroRoutes = new Hono()
+   .get('/accounts', (c) =>
+      c.json<ApiResponse<Array<Account>>>({
+         data: allegro.getAccounts(),
+         error: null,
+      }),
+   )
+   .post(
+      '/accounts',
+      valibotJsonMiddleware(v.object({ name: allegro.accountNameSchema })),
+      async (c) => {
+         const { name } = c.req.valid('json');
+         const account = await allegro.connectAccount(name);
+
+         return c.json<ApiResponse<Account>>(
+            { data: account, error: null },
+            201,
+         );
+      },
+   )
+   .post('/accounts/:name/authorization', accountNameParam, async (c) => {
+      const { name } = c.req.valid('param');
+      const account = await allegro.reauthorizeAccount(name);
+
+      return c.json<ApiResponse<Account>>({ data: account, error: null });
+   })
+   .post('/accounts/:name/authorization/check', accountNameParam, async (c) => {
+      const { name } = c.req.valid('param');
+      const account = await allegro.checkAuthorization(name);
+
+      return c.json<ApiResponse<Account>>({ data: account, error: null });
+   })
+   .delete('/accounts/:name', accountNameParam, (c) => {
+      const { name } = c.req.valid('param');
+      const removed = allegro.disconnectAccount(name);
+
+      return c.json<ApiResponse<typeof removed>>({
+         data: removed,
+         error: null,
+      });
+   });

@@ -1,7 +1,6 @@
 export { getAllOffers } from './offer/';
 
 export {
-   pullReadyForProcessingOrdersSince,
    extractInvolvedOffersFromOrders,
    pullProcessingOrdersSince,
 } from './order/';
@@ -14,7 +13,11 @@ export {
    providePersistentStore,
    type StateStorage,
    type AppStore,
+   type User,
 } from './store/store';
 
 export * from './core/cursors';
 export * from './utils/cursor-actions';
+export { getUserNames } from './utils/users';
+
+export * from './account';

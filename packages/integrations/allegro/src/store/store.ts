@@ -3,16 +3,14 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { StateStorage } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import { assertStore } from '../assertions';
-import { SerializedSyncCursor } from '../core';
+import type { SerializedSyncCursor } from '../core';
 
 type Token = string;
 
 type Config = {
    clientId: string;
    clientSecret: string;
-   deviceCode: string;
    userAgent: string;
-   sellerId: string;
    initialCursorUpdatedAtIsoDate: string;
 };
 
@@ -21,19 +19,60 @@ export type SyncCursors = {
    processingOrders: SerializedSyncCursor;
 };
 
+export type DeviceCode = {
+   value: string;
+   used: boolean;
+   /** What the seller types on allegro.pl. */
+   userCode?: string;
+   verificationUri?: string;
+   /** verificationUri with the user code already filled in. */
+   verificationUriComplete?: string;
+   /** ISO date after which Allegro no longer accepts the code. */
+   expiresAt?: string;
+   /** Seconds to wait between status checks. */
+   interval?: number;
+};
+
+/** Why an account can no longer get tokens, as learned from Allegro's answers. */
+export type AuthProblem =
+   'ACCESS_DENIED' | 'CODE_REJECTED' | 'CODE_EXPIRED' | 'TOKENS_REVOKED';
+
+export type User = {
+   name: string;
+   accessToken: string | null;
+   refreshToken: string | null;
+   deviceCode: DeviceCode | null;
+   /** Seller the tokens were issued for (their `user_name` claim); kept after they expire. */
+   allegroLogin?: string | null;
+   authProblem?: AuthProblem | null;
+   cursors: SyncCursors;
+};
+
 type AppState = {
-   refreshToken: Token | null;
-   accessToken: Token | null;
-   deviceId: Config['deviceCode'];
    clientId: Config['clientId'];
    clientSecret: Config['clientSecret'];
-   sellerId: Config['sellerId'];
+   _users: Record<User['name'], User>;
    userAgent: Config['userAgent'];
-   cursors: SyncCursors;
-   setAccessToken: (token: Token) => void;
-   setRefreshToken: (token: Token) => void;
-   setDeviceId: (id: string) => void;
-   setCursor: (name: keyof SyncCursors, cursor: SerializedSyncCursor) => void;
+   initialCursorUpdatedAtIsoDate: Config['initialCursorUpdatedAtIsoDate'];
+   getUserByName: (userName: User['name']) => User | undefined;
+   getUserNamesList: () => Array<User['name']>;
+   setUser: (user: User) => void;
+   setAccessToken: (userName: User['name'], token: Token) => void;
+   setRefreshToken: (userName: User['name'], token: Token) => void;
+   setDeviceCode: (userName: User['name'], code: User['deviceCode']) => void;
+   markDeviceCodeAsUsed: (userName: User['name']) => void;
+   clearTokens: (userName: User['name']) => void;
+   setAllegroLogin: (userName: User['name'], login: string | null) => void;
+   setAuthProblem: (
+      userName: User['name'],
+      problem: AuthProblem | null,
+   ) => void;
+   removeUser: (userName: User['name']) => void;
+   setCursor: (
+      userName: User['name'],
+      name: keyof SyncCursors,
+      cursor: SerializedSyncCursor,
+   ) => void;
 };
 
 export const createPersistentStore = ({
@@ -47,49 +86,112 @@ export const createPersistentStore = ({
 }) =>
    createStore<AppState>()(
       persist(
-         immer((set) => ({
-            cursors: {
-               readyForProcessingOrders: {
-                  lastSyncUpdatedAt: config.initialCursorUpdatedAtIsoDate,
-               },
-               processingOrders: {
-                  lastSyncUpdatedAt: config.initialCursorUpdatedAtIsoDate,
-               },
-            },
-            refreshToken: null,
-            accessToken: null,
+         immer((set, get) => ({
             clientId: config.clientId,
             clientSecret: config.clientSecret,
-            deviceId: config.deviceCode,
+            _users: {},
             userAgent: config.userAgent,
-            sellerId: config.sellerId,
-            setAccessToken: (token) =>
+            initialCursorUpdatedAtIsoDate: config.initialCursorUpdatedAtIsoDate,
+            getUserByName: (userName) => get()._users[userName],
+            getUserNamesList: () =>
+               Object.values(get()._users).map((user) => user.name),
+            setUser: (user) =>
                set((draft) => {
-                  draft.accessToken = token;
+                  draft._users[user.name] = user;
                }),
-            setRefreshToken: (token) =>
+            setAccessToken: (userName, token) =>
                set((draft) => {
-                  draft.refreshToken = token;
+                  const user = draft._users[userName];
+
+                  if (!user) {
+                     return;
+                  }
+
+                  user.accessToken = token;
                }),
-            setDeviceId: (id) =>
+            setRefreshToken: (userName, token) =>
                set((draft) => {
-                  draft.deviceId = id;
+                  const user = draft._users[userName];
+
+                  if (!user) {
+                     return;
+                  }
+
+                  user.refreshToken = token;
                }),
-            setCursor: (name, cursor) =>
+            setDeviceCode: (userName, code) =>
                set((draft) => {
-                  draft.cursors[name] = cursor;
+                  const user = draft._users[userName];
+
+                  if (!user) {
+                     return;
+                  }
+
+                  user.deviceCode = code;
+               }),
+            markDeviceCodeAsUsed: (userName) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user?.deviceCode) {
+                     return;
+                  }
+
+                  user.deviceCode.used = true;
+               }),
+            clearTokens: (userName) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user) {
+                     return;
+                  }
+
+                  user.accessToken = null;
+                  user.refreshToken = null;
+               }),
+            setAllegroLogin: (userName, login) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user) {
+                     return;
+                  }
+
+                  user.allegroLogin = login;
+               }),
+            setAuthProblem: (userName, problem) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user) {
+                     return;
+                  }
+
+                  user.authProblem = problem;
+               }),
+            removeUser: (userName) =>
+               set((draft) => {
+                  delete draft._users[userName];
+               }),
+            setCursor: (userName, name, cursor) =>
+               set((draft) => {
+                  const user = draft._users[userName];
+
+                  if (!user) {
+                     return;
+                  }
+
+                  user.cursors[name] = cursor;
                }),
          })),
          {
             name,
             storage: createJSONStorage(() => storage),
-            partialize: ({ accessToken, refreshToken, deviceId, cursors }) => ({
-               accessToken,
-               refreshToken,
-               deviceId,
-               cursors,
+            partialize: ({ _users }) => ({
+               _users,
             }),
-            version: 1,
+            version: 2,
          },
       ),
    );
@@ -107,10 +209,15 @@ export const providePersistentStore = (appStore: AppStore) => {
    }
 };
 
+// The target is never read: every access goes to `instance` through get().
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 export const store: AppStore = new Proxy({} as AppStore, {
    get: (_, property) => {
       assertStore(instance);
 
-      return Reflect.get(instance, property);
+      // A Proxy forwards any key, so there is no typed property to read.
+      // oxlint-disable-next-line quality/no-reflect-get
+      const value: unknown = Reflect.get(instance, property);
+      return value;
    },
 });

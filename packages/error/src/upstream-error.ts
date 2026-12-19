@@ -1,8 +1,8 @@
-import { BaseError } from './base-error';
-import { ErrorCode } from './error-code';
+import { BaseError, formatCause } from './base-error';
+import type { ErrorCode } from './error-code';
 
 export class UpstreamError<
-   TDetails extends Record<string, any> | undefined = undefined,
+   TDetails extends Record<string, unknown> | undefined = undefined,
 > extends BaseError {
    readonly source = 'upstream';
    readonly name = 'UpstreamError';
@@ -28,12 +28,12 @@ export class UpstreamError<
          message: this.message,
          source: this.source,
          provider: this.provider,
-         cause: this.cause,
+         cause: formatCause(this.cause),
          details: this.details,
       };
    }
 }
 
 export type UpstreamErrorFormatted<
-   TDetails extends Record<string, any> | undefined = undefined,
+   TDetails extends Record<string, unknown> | undefined = undefined,
 > = ReturnType<UpstreamError<TDetails>['format']>;

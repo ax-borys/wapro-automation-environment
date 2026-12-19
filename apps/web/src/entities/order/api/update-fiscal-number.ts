@@ -1,5 +1,6 @@
+import { ApiError } from '@/entities/error';
 import { client } from '@/lib/client';
-import { InferRequestType } from 'hono/client';
+import type { InferRequestType } from 'hono/client';
 
 export type UpdateFiscalNumberInput = InferRequestType<
    (typeof client.receipt)['fiscal-number']['$put']
@@ -12,7 +13,7 @@ export async function updateFiscalNumber(
 
    if (!response.ok) {
       const error = await response.json();
-      throw error.error;
+      throw new ApiError(error.error);
    }
 
    const result = await response.json();

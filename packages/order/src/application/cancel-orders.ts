@@ -1,7 +1,9 @@
 import { ordersTable } from '@wae/db';
 import { businessRuleViolation, invalidReference } from '@wae/error';
 import { isCancellable } from '@wae/kernel';
-import { Order, orderSchema, type Tx } from '@wae/types';
+import type { Order } from '@wae/types';
+import { orderSchema } from '@wae/types';
+import type { Tx } from '@wae/types';
 import { inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 
@@ -15,7 +17,7 @@ type CancelOrdersInput = v.InferOutput<typeof cancelOrdersInputSchema>;
 export async function cancelOrders(
    tx: Tx,
    input: CancelOrdersInput,
-): Promise<Order[]> {
+): Promise<Array<Order>> {
    const ids = [...new Set(input)];
 
    const orders = await tx

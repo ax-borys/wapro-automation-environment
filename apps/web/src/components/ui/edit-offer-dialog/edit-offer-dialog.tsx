@@ -1,23 +1,7 @@
-import { OfferModel } from '@/entities/offer';
-import {
-   Dialog,
-   DialogClose,
-   DialogContent,
-   DialogFooter,
-   DialogHeader,
-   DialogTitle,
-   DialogTrigger,
-} from '../dialog';
+import type { OfferModel } from '@/entities/offer';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
-import {
-   Item,
-   ItemActions,
-   ItemContent,
-   ItemHeader,
-   ItemMedia,
-   ItemTitle,
-} from '../item';
+import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from '../item';
 import {
    ArrowsVerticalIcon,
    LinkIcon,
@@ -37,47 +21,6 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip';
 import { Kbd } from '../kbd';
 
-export function EditOfferDialog({
-   children,
-   ...props
-}: React.ComponentProps<typeof Dialog>) {
-   return <Dialog {...props}>{children}</Dialog>;
-}
-
-export function EditOfferDialogTrigger({
-   ...props
-}: React.ComponentProps<typeof DialogTrigger>) {
-   return <DialogTrigger {...props} />;
-}
-
-export function EditOfferDialogHeader({
-   children,
-   ...props
-}: React.ComponentProps<typeof DialogHeader>) {
-   return <DialogHeader {...props}>{children}</DialogHeader>;
-}
-
-export function EditOfferDialogTitle({
-   children,
-   className,
-   ...props
-}: React.ComponentProps<typeof DialogTitle>) {
-   return (
-      <DialogTitle
-         className={cn('flex items-center gap-2 text-lg', className)}
-         {...props}
-      >
-         {children}
-      </DialogTitle>
-   );
-}
-
-export function EditOfferDialogContent({
-   ...props
-}: React.ComponentProps<typeof DialogContent>) {
-   return <DialogContent {...props} />;
-}
-
 export function EditOfferDialogObject({
    title,
    imgSrc,
@@ -89,7 +32,7 @@ export function EditOfferDialogObject({
 }) {
    return (
       <div className="flex w-full h-auto items-center gap-6">
-         <div className="flex items-center justrify-center size-auto shrink-0 bg-white p-2 rounded-md dark:text-background">
+         <div className="flex items-center justify-center size-auto shrink-0 bg-white p-2 rounded-md dark:text-background">
             {delivery ? (
                <TruckIcon className="size-12.5" />
             ) : (
@@ -154,7 +97,9 @@ export function EditOfferDialogProduct({
                <span
                   className="flex items-center ml-3 cursor-ns-resize px-3 gap-1"
                   onWheel={(e) => {
-                     if (!onQuantityChange) return;
+                     if (!onQuantityChange) {
+                        return;
+                     }
                      e.preventDefault();
                      onQuantityChange(e.deltaY > 0 ? 1 : -1);
                   }}
@@ -189,24 +134,6 @@ export function EditOfferDialogProduct({
    );
 }
 
-export function EditOfferDialogFooter({
-   className,
-   children,
-   ...props
-}: React.ComponentProps<typeof DialogFooter>) {
-   return (
-      <DialogFooter
-         className={cn(
-            '-mx-6 px-6 -mb-6 py-6 rounded-b-xl border-t border-border bg-muted/50',
-            className,
-         )}
-         {...props}
-      >
-         {children}
-      </DialogFooter>
-   );
-}
-
 export function EditOfferDialogEmptyProducts({
    className,
    ...props
@@ -228,8 +155,6 @@ export function EditOfferDialogEmptyProducts({
       </Item>
    );
 }
-
-export const EditOfferDialogClose = DialogClose;
 
 export function EditOfferDialogSelect<TData>({
    itemToKeyValue,
@@ -254,12 +179,14 @@ export function EditOfferDialogSelect<TData>({
          <ComboboxContent className="translate-y-3">
             <ComboboxEmpty>No products found.</ComboboxEmpty>
             <ComboboxList>
-               {(i) => (
+               {(i: TData) => (
                   <ComboboxItem key={itemToKeyValue(i)} value={i}>
                      <Item size={'sm'}>
                         <ItemContent>
                            <ItemTitle>
-                              {itemToStringValue ? itemToStringValue(i) : i}
+                              {itemToStringValue
+                                 ? itemToStringValue(i)
+                                 : String(i)}
                            </ItemTitle>
                         </ItemContent>
                         {itemToStockValue ? (

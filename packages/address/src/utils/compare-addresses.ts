@@ -1,3 +1,4 @@
+import { objectKeys } from '@wae/kernel';
 import { addressSchema } from '@wae/types';
 import * as v from 'valibot';
 
@@ -13,11 +14,8 @@ export function compareAddresses(
    const validatedAddress1 = v.parse(compareAddressInputSchema, address1);
    const validatedAddress2 = v.parse(compareAddressInputSchema, address2);
 
-   for (const key in address1) {
-      if (
-         validatedAddress1[key as keyof typeof validatedAddress1] !==
-         validatedAddress2[key as keyof typeof validatedAddress2]
-      ) {
+   for (const key of objectKeys(validatedAddress1)) {
+      if (validatedAddress1[key] !== validatedAddress2[key]) {
          similar = false;
       }
    }

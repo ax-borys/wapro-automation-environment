@@ -1,11 +1,11 @@
 import { customersTable } from '@wae/db';
 import { createObtainEntities } from '@wae/kernel';
+import type { Tx } from '@wae/types';
 import {
    customerFullInputSchema,
    customerWithCompanyNameInputSchema,
    customerWithFullNameInputSchema,
    customerSchema,
-   Tx,
 } from '@wae/types';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
@@ -26,8 +26,8 @@ type ObtainCustomerReturnOutput = v.InferOutput<
 
 export async function obtainCustomers(
    tx: Tx,
-   customersInput: ObtainCustomerInput[],
-): Promise<ObtainCustomerReturnOutput[]> {
+   customersInput: Array<ObtainCustomerInput>,
+): Promise<Array<ObtainCustomerReturnOutput>> {
    const obtainEntities = createObtainEntities({
       table: customersTable,
       equal: (table, row) =>

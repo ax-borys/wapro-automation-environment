@@ -1,9 +1,7 @@
+import type { AnyColumn } from 'drizzle-orm';
 import { and, eq, or } from 'drizzle-orm';
 
-export type SrcExternalId = Record<string, any> & {
-   src: string;
-   externalId: string;
-};
+export type SrcExternalId = { src: string; externalId: string };
 
 export type keySrcExternalId = (
    keySrc: string,
@@ -11,12 +9,15 @@ export type keySrcExternalId = (
 ) => string;
 
 export function mapBySrcExternalId<T extends SrcExternalId>(
-   values: T[],
+   values: Array<T>,
 ): [Map<string, T>, keySrcExternalId] {
    const key = (
       keySrc: SrcExternalId['src'],
       keyExternalId: SrcExternalId['externalId'],
-   ) => keySrc + keyExternalId;
+   ) =>
+      // JSON keeps the two parts apart: glued as text, ('wapro', '1x') and
+      // ('wapro1', 'x') would both be 'wapro1x'.
+      JSON.stringify([keySrc, keyExternalId]);
 
    return [
       new Map(values.map((value) => [key(value.src, value.externalId), value])),
@@ -25,13 +26,15 @@ export function mapBySrcExternalId<T extends SrcExternalId>(
 }
 
 export function buildSrcExternalIdCondition<T extends SrcExternalId>(
-   rows: T[],
+   rows: Array<T>,
    columnMap: {
-      src: any;
-      externalId: any;
+      src: AnyColumn;
+      externalId: AnyColumn;
    },
 ) {
-   if (!rows.length) return undefined;
+   if (!rows.length) {
+      return undefined;
+   }
 
    return or(
       ...rows.map((row) =>
@@ -43,10 +46,12 @@ export function buildSrcExternalIdCondition<T extends SrcExternalId>(
    );
 }
 
+type SrcExternalIdCondition = { OR: Array<SrcExternalId> };
+
 export function buildSrcExternalIdQueryCondition<T extends SrcExternalId>(
-   rows: T[],
+   rows: Array<T>,
 ) {
-   const condition: { OR: SrcExternalId[] } = { OR: [] };
+   const condition: SrcExternalIdCondition = { OR: [] };
 
    rows.forEach((row) => {
       condition.OR.push({ src: row.src, externalId: row.externalId });

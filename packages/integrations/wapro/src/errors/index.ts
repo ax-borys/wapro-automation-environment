@@ -1,7 +1,8 @@
-import { BaseError, UpstreamError, ErrorCode } from '@wae/error';
+import type { ErrorCode } from '@wae/error';
+import { UpstreamError } from '@wae/error';
 
 export class WaproError<
-   TDetails extends Record<string, any> | undefined = undefined,
+   TDetails extends Record<string, unknown> | undefined = undefined,
 > extends UpstreamError<TDetails> {
    constructor(
       code: ErrorCode,

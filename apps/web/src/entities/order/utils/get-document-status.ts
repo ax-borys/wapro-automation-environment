@@ -1,4 +1,4 @@
-import { OrderModel, Status } from '../types';
+import type { OrderModel, Status } from '../types';
 
 export function getReceiptStatus(order: OrderModel): Status {
    const receipt = order.receipt;
@@ -7,7 +7,9 @@ export function getReceiptStatus(order: OrderModel): Status {
       return 'RECORDED';
    } else if (receipt.isRecording) {
       return 'RECORDING';
-   } else return 'RECORD';
+   } else {
+      return 'RECORD';
+   }
 }
 
 export function getInvoiceStatus(order: OrderModel): Status {
@@ -17,5 +19,7 @@ export function getInvoiceStatus(order: OrderModel): Status {
       return 'RECORDED';
    } else if (invoice.isRecording) {
       return 'RECORDING';
-   } else return 'RECORD';
+   } else {
+      return 'RECORD';
+   }
 }

@@ -1,6 +1,6 @@
 import { updateFiscalNumber } from '../api/update-fiscal-number';
 import { useOrdersStore } from '../orders.store';
-import { OrderModel } from '../types';
+import type { OrderModel } from '../types';
 import { formatFiscalNumber } from '../utils/format-fiscal-number';
 
 export function useUpdateFiscalNumber(orderId: OrderModel['id']) {
@@ -11,7 +11,9 @@ export function useUpdateFiscalNumber(orderId: OrderModel['id']) {
    return async (number: number) => {
       const originalReceipt = order.receipt.original;
 
-      if (!originalReceipt) return;
+      if (!originalReceipt) {
+         return;
+      }
 
       const formattedFiscalNumber = formatFiscalNumber(number);
 

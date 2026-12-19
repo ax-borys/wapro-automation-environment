@@ -8,7 +8,7 @@ type DbOptions = {
    database: string;
 };
 
-export let closeConnection: () => void = () => {};
+export let closeConnection: () => Promise<void> = async () => {};
 
 export const createDb = async ({
    server,
@@ -39,7 +39,9 @@ export type Db = Awaited<ReturnType<typeof createDb>>;
 let instance: Db | null;
 
 export const initDb = async (options: DbOptions) => {
-   if (instance) return instance;
+   if (instance) {
+      return instance;
+   }
 
    instance = await createDb(options);
 
@@ -47,16 +49,21 @@ export const initDb = async (options: DbOptions) => {
 };
 
 // Hack to prevent exported db to be possible null
+// The target is never read: every access goes to `instance` through get().
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 export const db = new Proxy({} as Db, {
    get(_, property, receiver) {
       if (!instance) {
          throw new Error('Wapro database is not initialized.');
       }
 
-      const value = Reflect.get(instance, property, receiver);
+      // A Proxy forwards any key, so there is no typed property to read.
+      // oxlint-disable-next-line quality/no-reflect-get
+      const value: unknown = Reflect.get(instance, property, receiver);
 
       if (typeof value === 'function') {
-         return value.bind(instance);
+         const bound: unknown = value.bind(instance);
+         return bound;
       }
 
       return value;

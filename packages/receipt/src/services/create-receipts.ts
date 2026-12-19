@@ -1,23 +1,14 @@
-import {
-   WaproConfig,
-   Mapping,
-   orderWithPositionsWithOfferSchema,
-   Tx,
-   receiptSchema,
-} from '@wae/types';
-import { dbWapro, recordReceipt, RecordReceiptOutput } from '@wae/wapro';
+import type { WaproConfig, Mapping, Tx } from '@wae/types';
+import { orderWithPositionsWithOfferSchema, receiptSchema } from '@wae/types';
+import type { RecordReceiptOutput } from '@wae/wapro';
+import { dbWapro, recordReceipt } from '@wae/wapro';
 import * as v from 'valibot';
-import { db, positionsTable, productsTable, receiptsTable } from '@wae/db';
+import { receiptsTable } from '@wae/db';
 import { createInsertSchema } from 'drizzle-orm/valibot';
-import { GenerateReceiptInput } from '../schema';
+import type { GenerateReceiptInput } from '../schema';
 import { generateReceipts } from './generate-receipts';
-import {
-   SaveReceiptInput,
-   saveReceiptInputSchema,
-   saveReceiptOutputSchema,
-   SaveReceiptReturnOutput,
-   saveReceipts,
-} from './save-receipts';
+import type { SaveReceiptInput } from './save-receipts';
+import { saveReceiptInputSchema, saveReceipts } from './save-receipts';
 import currency from 'currency.js';
 import { waproErrorOccured } from '../errors';
 import { businessRuleViolation, invalidReference } from '@wae/error';
@@ -44,9 +35,9 @@ export type CreateReceiptReturnOutput = v.InferOutput<
 
 export async function createReceipts(
    tx: Tx,
-   receiptsInput: CreateReceiptInput[],
+   receiptsInput: Array<CreateReceiptInput>,
    config: WaproConfig,
-): Promise<CreateReceiptReturnOutput[]> {
+): Promise<Array<CreateReceiptReturnOutput>> {
    const orders = await tx.query.ordersTable.findMany({
       with: {
          positions: {
@@ -90,10 +81,14 @@ export async function createReceipts(
       }
    }
 
-   const taggedReceiptsInput: (CreateReceiptInput & { clientTag: string })[] =
-      receiptsInput.map((receipt, i) => ({ ...receipt, clientTag: String(i) }));
+   const taggedReceiptsInput: Array<
+      CreateReceiptInput & { clientTag: string }
+   > = receiptsInput.map((receipt, i) => ({
+      ...receipt,
+      clientTag: String(i),
+   }));
 
-   const generateReceiptsInput: GenerateReceiptInput[] =
+   const generateReceiptsInput: Array<GenerateReceiptInput> =
       taggedReceiptsInput.map((receipt) => {
          const order = v.parse(
             orderWithPositionsWithOfferSchema,
@@ -116,9 +111,12 @@ export async function createReceipts(
       order.positions.flatMap((position) => position.offer.items),
    );
 
+   // Equal items (same JSON) are counted once.
    const items = [
-      ...new Set(itemsWithDuplicates.map((item) => JSON.stringify(item))),
-   ].map((item) => JSON.parse(item) as (typeof itemsWithDuplicates)[number]);
+      ...new Map(
+         itemsWithDuplicates.map((item) => [JSON.stringify(item), item]),
+      ).values(),
+   ];
 
    const generateReceiptsMap: Mapping = {};
 
@@ -127,7 +125,7 @@ export async function createReceipts(
       const data: Mapping[string]['products'][number] = {
          quantity: item.quantity,
          sid: Number(item.product.externalId),
-         vat: String(item.product.tax) as '0' | '8' | '23',
+         vat: `${item.product.tax}`,
       };
 
       if (record) {
@@ -155,8 +153,8 @@ export async function createReceipts(
             receiptsInfo[result.id] = result;
          }
 
-         const saveReceiptsInput: SaveReceiptInput[] = taggedReceiptsInput.map(
-            (receipt) => {
+         const saveReceiptsInput: Array<SaveReceiptInput> =
+            taggedReceiptsInput.map((receipt) => {
                return {
                   ...receipt,
                   number: receiptsInfo[Number(receipt.clientTag)].receiptNumber,
@@ -169,8 +167,7 @@ export async function createReceipts(
                         offerId: position.offerId,
                      })),
                };
-            },
-         );
+            });
 
          return await saveReceipts(tx, saveReceiptsInput);
       });

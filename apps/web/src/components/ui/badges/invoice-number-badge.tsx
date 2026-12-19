@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import { Badge } from '../badge';
-import { CopyIcon, InvoiceIcon } from '@phosphor-icons/react';
+import { CopyIcon } from '@phosphor-icons/react';
 import { Button } from '../button';
 
 export function InvoiceNumberBadge({
@@ -10,7 +10,10 @@ export function InvoiceNumberBadge({
 }: React.ComponentProps<typeof Badge> & { value: string }) {
    return (
       <Button
-         onClick={() => navigator.clipboard.writeText(value)}
+         onClick={() => {
+            // No clipboard access (e.g. not HTTPS): the number stays selectable.
+            navigator.clipboard.writeText(value).catch(() => {});
+         }}
          className="bg-transparent hover:bg-transparent cursor-pointer px-0"
       >
          <Badge

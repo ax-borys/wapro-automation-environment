@@ -1,17 +1,17 @@
-import {
+import type {
    GenericSchema,
    GenericSchemaAsync,
    InferIssue,
    ValiError,
 } from 'valibot';
-import { BaseError } from './base-error';
+import { BaseError, formatCause } from './base-error';
 
 export class ValidationError<
    TSchema extends GenericSchema | GenericSchemaAsync,
 > extends BaseError {
    readonly source = 'app';
    readonly name = 'ValidationError';
-   readonly details?: { issues: InferIssue<TSchema>[] };
+   readonly details?: { issues: Array<InferIssue<TSchema>> };
 
    constructor(
       message: string,
@@ -27,7 +27,7 @@ export class ValidationError<
          code: this.code,
          message: this.message,
          source: this.source,
-         cause: this.cause,
+         cause: formatCause(this.cause),
          details: this.details,
       };
    }

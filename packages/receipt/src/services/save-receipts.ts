@@ -1,15 +1,18 @@
 import { positionsTable, receiptsTable } from '@wae/db';
 import * as v from 'valibot';
+import type { Position, Tx } from '@wae/types';
 import {
-   Position,
    positionInputSchema,
    positionSchema,
    receiptInputSchema,
    receiptSchema,
-   Tx,
 } from '@wae/types';
 import { and, eq, or } from 'drizzle-orm';
 import { businessRuleViolation } from '@wae/error';
+
+// A separator keeps ids apart: without one, (1, 23) and (12, 3) collide.
+const positionKey = (orderId: string | number, offerId: string | number) =>
+   `${orderId}:${offerId}`;
 
 export const saveReceiptInputSchema = v.object({
    ...v.omit(receiptInputSchema, ['id', 'createdAt', 'clientTag']).entries,
@@ -52,15 +55,19 @@ export type SaveReceiptReturnOutput = v.InferOutput<
 
 export async function saveReceipts(
    tx: Tx,
-   receiptsInput: SaveReceiptInput[],
-): Promise<SaveReceiptReturnOutput[]> {
+   receiptsInput: Array<SaveReceiptInput>,
+): Promise<Array<SaveReceiptReturnOutput>> {
    return await tx.transaction(async () => {
-      const taggedInput: (Omit<SaveReceiptInput, 'positions'> & {
-         clientTag: string;
-         positions: (SaveReceiptInput['positions'][number] & {
+      const taggedInput: Array<
+         Omit<SaveReceiptInput, 'positions'> & {
             clientTag: string;
-         })[];
-      })[] = receiptsInput.map((receipt, i) => ({
+            positions: Array<
+               SaveReceiptInput['positions'][number] & {
+                  clientTag: string;
+               }
+            >;
+         }
+      > = receiptsInput.map((receipt, i) => ({
          ...receipt,
          clientTag: String(i),
          positions: receipt.positions.map((position) => ({
@@ -94,14 +101,11 @@ export async function saveReceipts(
          .from(positionsTable)
          .where(positionsCondition);
 
-      const key = (key1: string | number, key2: string | number) =>
-         String(key1) + String(key2);
-
       const mappedPositions = new Map(
-         positions.map((i) => [key(i.orderId, i.offerId), i]),
+         positions.map((i) => [positionKey(i.orderId, i.offerId), i]),
       );
 
-      const updatedPositions: Position[] = [];
+      const updatedPositions: Array<Position> = [];
       for (const taggedPosition of taggedInput.flatMap((i) => i.positions)) {
          const receipt = v.parse(
             receiptSchema,
@@ -109,7 +113,7 @@ export async function saveReceipts(
          );
 
          const position = mappedPositions.get(
-            key(receipt.orderId, taggedPosition.offerId),
+            positionKey(receipt.orderId, taggedPosition.offerId),
          );
 
          if (!position) {

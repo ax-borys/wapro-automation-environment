@@ -33,11 +33,11 @@ import {
 import {
    useOrder,
    useFulfillOrders,
-   type OrderModel,
    useFiscalNumber,
    useInvoiceNumber,
    useReceiptNumber,
 } from '@/entities/order';
+import type { OrderModel } from '@/entities/order';
 import { Badge } from '@/components/ui/badge';
 import { useOffersStore } from '@/entities/offer';
 import Link from 'next/link';
@@ -161,9 +161,11 @@ export function Order({
                        order.original.recipient.lastName
                      : order.original.recipient.companyName + ''
                }
-               orderProcessedAt={new Date(
-                  order.original.preparedAt ?? Date.now(),
-               ).toLocaleString()}
+               orderProcessedAt={
+                  order.original.preparedAt
+                     ? new Date(order.original.preparedAt).toLocaleString()
+                     : '—'
+               }
             />
             <div className="flex w-125 justify-between">
                <OrderCardDeliveryCard

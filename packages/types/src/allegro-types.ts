@@ -127,7 +127,7 @@ export type Product = {
 };
 
 export type ProductSet = {
-   products: Product[];
+   products: Array<Product>;
 };
 
 export type Offer = {
@@ -155,7 +155,7 @@ export type LineItemDelivery = {
 
 export type SerialNumbers = {
    expected: boolean;
-   entries: string[];
+   entries: Array<string>;
 };
 
 export type LineItem = {
@@ -164,13 +164,13 @@ export type LineItem = {
    quantity: number;
    originalPrice: Money;
    price: Money;
-   additionalServices: unknown[];
+   additionalServices: Array<unknown>;
    boughtAt: string;
    isSubsidized: boolean;
    reconciliation: unknown | null;
    commissionRefunds: CommissionRefunds;
    itemReturns: ItemReturns;
-   vouchers: unknown[];
+   vouchers: Array<unknown>;
    delivery: LineItemDelivery;
    discounts: unknown | null;
    deposit: unknown | null;
@@ -206,25 +206,25 @@ export type AllegroOrder = {
    buyerNote: string | null;
    delivery: Delivery;
    invoice: Invoice;
-   payments: Payment[];
-   tracking: Tracking[];
+   payments: Array<Payment>;
+   tracking: Array<Tracking>;
    orderDate: string;
    status: 'SENT' | 'READY_FOR_PROCESSING' | 'CANCELLED' | string;
    statusUpdatedAt: string;
    buyerErased: boolean;
    charity: unknown | null;
    commissionRefunds: CommissionRefunds;
-   labels: string[];
+   labels: Array<string>;
    questionFromBuyer: unknown | null;
    fulfillment: Fulfillment;
-   unpaidOrderNotifications: unknown[];
-   actions: OrderAction[];
+   unpaidOrderNotifications: Array<unknown>;
+   actions: Array<OrderAction>;
    buyerOrderStatus: 'READY_FOR_PROCESSING' | string;
-   lineItems: LineItem[];
+   lineItems: Array<LineItem>;
    subsidyAmount: unknown | null;
    summary: OrderSummary;
    cancelledBy: unknown | null;
-   features: string[];
+   features: Array<string>;
    currency: Currency;
    itemReturnStatus: 'NONE' | 'PARTIAL' | 'FULL' | string;
    marketplace: Marketplace;

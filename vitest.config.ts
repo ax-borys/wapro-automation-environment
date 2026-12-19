@@ -5,6 +5,11 @@ export default defineConfig({
       exclude: [...configDefaults.exclude],
       // ... Specify options here.
       globals: true,
-      projects: ['packages/*'],
+      projects: [
+         'packages/*',
+         '!packages/integrations',
+         'packages/integrations/allegro',
+         'apps/api',
+      ],
    },
 });
