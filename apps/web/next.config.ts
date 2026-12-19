@@ -1,7 +1,15 @@
 import type { NextConfig } from 'next';
+import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 
-const nextConfig: NextConfig = {
+const defaultPageExtensions = ['tsx', 'ts', 'jsx', 'js'];
+
+const createNextConfig = (phase: string): NextConfig => ({
    output: 'standalone',
+   // `page.dev.tsx` routes (e.g. /lab) exist only under `next dev`; builds never see them.
+   pageExtensions:
+      phase === PHASE_DEVELOPMENT_SERVER
+         ? ['dev.tsx', ...defaultPageExtensions]
+         : defaultPageExtensions,
    images: {
       remotePatterns: [
          {
@@ -29,6 +37,6 @@ const nextConfig: NextConfig = {
          },
       ];
    },
-};
+});
 
-export default nextConfig;
+export default createNextConfig;
