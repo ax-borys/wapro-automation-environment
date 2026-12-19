@@ -19,3 +19,5 @@ export * from './hooks/use-update-fiscal-number';
 export * from './hooks/use-fetch-fulfilled-orders';
 export * from './hooks/use-fetch-pending-orders';
 export * from './hooks/use-cancel-orders';
+export * from './utils/get-order-stage';
+export * from './utils/get-order-totals';

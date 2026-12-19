@@ -1,43 +1,47 @@
 import Image from 'next/image';
-import { Card, CardContent, CardFooter, CardHeader } from './card';
 import {
-   Table,
-   TableBody,
-   TableHead,
-   TableHeader,
-   TableRow,
-   TableCell,
-   TableFooter,
-} from './table';
-import { Badge } from './badge';
-import {
+   ArrowSquareOutIcon,
    CashRegisterIcon,
+   CreditCardIcon,
    CopyIcon,
    HandCoinsIcon,
+   InvoiceIcon,
    LinkIcon,
-   PackageIcon,
+   ReceiptIcon,
    SealCheckIcon,
    TruckIcon,
    UserIcon,
-   XIcon,
+   WarningIcon,
 } from '@phosphor-icons/react';
-import {
-   Item,
-   ItemContent,
-   ItemMedia,
-   ItemTitle,
-   ItemDescription,
-} from './item';
 import { cn } from '@/lib/utils';
 import currency from 'currency.js';
+import { format } from 'date-fns';
 import React from 'react';
 import type { Address } from '@wae/types';
-import type { OfferModel, ProductModel } from '@/entities/offer';
-import type { PositionModel } from '@/entities/order';
-import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
-import Link from 'next/link';
+import type { OfferVat } from '@/entities/offer';
+import type { OrderModel, OrderStage } from '@/entities/order';
+import { Badge } from './badge';
 import { Button } from './button';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from './card';
+import {
+   Item,
+   ItemActions,
+   ItemContent,
+   ItemDescription,
+   ItemMedia,
+   ItemTitle,
+} from './item';
 import { Marker, MarkerContent, MarkerIcon } from './marker';
+import {
+   Table,
+   TableBody,
+   TableCell,
+   TableFooter,
+   TableHead,
+   TableHeader,
+   TableRow,
+} from './table';
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
 const formatPln = (value: currency.Any) =>
    currency(value, {
@@ -46,6 +50,10 @@ const formatPln = (value: currency.Any) =>
       pattern: '# !',
       symbol: 'zł',
    }).format();
+
+/* ------------------------------------------------------------------ */
+/* Badges, still used by the receipt card and the repository table.    */
+/* ------------------------------------------------------------------ */
 
 export function BadgePaid({
    className,
@@ -101,305 +109,544 @@ export function BadgeFiskalNumber({
    );
 }
 
+/* ------------------------------------------------------------------ */
+/* Card layout: what was bought on the left (main), everything needed  */
+/* to record it on the right (aside).                                  */
+/* ------------------------------------------------------------------ */
+
 export function OrderCard({
    className,
-   ...props
-}: React.ComponentProps<typeof Card>) {
-   return <Card className={cn('ring-0 shadow-none', className)} {...props} />;
-}
-
-export function OrderCardHeader({
-   className,
+   rail,
+   muted,
    children,
    ...props
-}: React.ComponentProps<typeof CardHeader>) {
+}: React.ComponentProps<typeof Card> & {
+   /** Coloured left edge; `invoice` flags orders that need an invoice. */
+   rail?: 'invoice';
+   /** Fades the card, e.g. for a cancelled order. */
+   muted?: boolean;
+}) {
    return (
-      <CardHeader
-         className={cn('flex items-center gap-4', className)}
+      <Card
+         size="sm"
+         className={cn(
+            'relative grid gap-0 py-0 md:grid-cols-[1fr_300px] rounded-sm',
+            muted && 'opacity-60',
+            className,
+         )}
          {...props}
       >
+         {rail === 'invoice' ? (
+            <span
+               aria-hidden
+               className="absolute inset-y-0 left-0 w-2 bg-violet-500"
+            />
+         ) : null}
          {children}
-      </CardHeader>
+      </Card>
    );
 }
 
-export function OrderCardBody({
+export function OrderCardMain({
    className,
-   children,
    ...props
 }: React.ComponentProps<typeof CardContent>) {
    return (
-      <CardContent className={cn(className)} {...props}>
-         {children}
-      </CardContent>
+      <CardContent className={cn('min-w-0 gap-4 py-4', className)} {...props} />
    );
 }
 
-export function OrderCardTable({
+export function OrderCardAside({
    className,
-   children,
    ...props
-}: React.ComponentProps<typeof Table>) {
+}: React.ComponentProps<typeof CardContent>) {
    return (
-      <Table className={cn('table-fixed max-w-full', className)} {...props}>
-         {children}
+      <CardContent
+         className={cn(
+            'gap-4 border-t bg-muted/40 py-4 md:border-t-0 md:border-l',
+            className,
+         )}
+         {...props}
+      />
+   );
+}
+
+/** Header row inside the main column, which already has the card's padding. */
+export function OrderCardHeader({
+   className,
+   ...props
+}: React.ComponentProps<typeof CardHeader>) {
+   return (
+      <CardHeader className={cn('items-center px-0', className)} {...props} />
+   );
+}
+
+export function OrderCardTitle({
+   className,
+   ...props
+}: React.ComponentProps<typeof CardTitle>) {
+   return (
+      <CardTitle
+         className={cn('flex items-center gap-3', className)}
+         {...props}
+      />
+   );
+}
+
+export const OrderCardAction = CardAction;
+
+/** "Order #8f2c1a40" linking to the order; the full id shows on hover. */
+export function OrderCardLink({
+   externalId,
+   href,
+   className,
+}: {
+   externalId: string;
+   href: string;
+   className?: string;
+}) {
+   return (
+      <Button
+         asChild
+         variant="link"
+         className={cn('h-auto px-0 text-base text-foreground', className)}
+      >
+         <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={externalId}
+         >
+            Order{' '}
+            <span className="font-mono">
+               #{externalId.slice(externalId.length - 8)}
+            </span>
+            <ArrowSquareOutIcon className="text-muted-foreground" />
+         </a>
+      </Button>
+   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Items: VAT, quantity and unit gross get their own columns, because  */
+/* they are what gets typed into the cash register.                    */
+/* ------------------------------------------------------------------ */
+
+export function OrderCardItems({
+   totalGross,
+   children,
+   className,
+}: {
+   /** Order total in grosze. */
+   totalGross: number;
+   children: React.ReactNode;
+   className?: string;
+}) {
+   return (
+      <Table className={cn('table-fixed', className)}>
+         <TableHeader>
+            <TableRow className="hover:bg-transparent">
+               <TableHead className="h-8 px-0 text-[11px] tracking-wide text-muted-foreground uppercase">
+                  Item
+               </TableHead>
+               <TableHead className="h-8 w-20 text-center text-[11px] tracking-wide text-muted-foreground uppercase">
+                  VAT
+               </TableHead>
+               <TableHead className="h-8 w-16 text-center text-[11px] tracking-wide text-muted-foreground uppercase">
+                  Qty
+               </TableHead>
+               <TableHead className="h-8 w-32 pr-0 text-right text-[11px] tracking-wide text-muted-foreground uppercase">
+                  Gross / pc
+               </TableHead>
+            </TableRow>
+         </TableHeader>
+         <TableBody>{children}</TableBody>
+         <TableFooter className="bg-transparent">
+            <TableRow className="hover:bg-transparent">
+               <TableCell className="px-0" colSpan={3}>
+                  Total
+               </TableCell>
+               <TableCell className="pr-0 text-right text-lg font-bold tabular-nums">
+                  {formatPln(currency(totalGross, { fromCents: true }))}
+               </TableCell>
+            </TableRow>
+         </TableFooter>
       </Table>
    );
 }
 
-export function OrderCardTableHeader({
-   ...props
-}: React.ComponentProps<typeof TableHeader>) {
+const pill =
+   'h-7 min-w-12 rounded-md px-1.5 text-sm font-semibold tabular-nums';
+
+function OrderCardVat({ vat }: { vat: OfferVat }) {
+   if (vat.type === 'unknown') {
+      return (
+         <Badge
+            variant="outline"
+            title="Unknown until the offer is linked"
+            className={cn(pill, 'border-dashed text-muted-foreground')}
+         >
+            —
+         </Badge>
+      );
+   }
+
+   if (vat.type === 'mixed') {
+      return (
+         <Tooltip>
+            <TooltipTrigger asChild>
+               <Badge
+                  variant="outline"
+                  tabIndex={0}
+                  className={cn(
+                     pill,
+                     'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200',
+                  )}
+               >
+                  Mixed
+               </Badge>
+            </TooltipTrigger>
+            <TooltipContent>
+               Products in this offer have different VAT rates:{' '}
+               {vat.rates.map((rate) => `${rate}%`).join(', ')}
+            </TooltipContent>
+         </Tooltip>
+      );
+   }
+
    return (
-      <TableHeader {...props}>
-         <TableRow>
-            <TableHead className="w-auto">Name</TableHead>
-            <TableHead className="w-20 text-right">Quantity</TableHead>
-            <TableHead className="w-20 text-center">Vat</TableHead>
-            <TableHead className="w-30 text-right ">Netto</TableHead>
-            <TableHead className="w-30 text-right">Brutto</TableHead>
-         </TableRow>
-      </TableHeader>
+      <Badge
+         variant="outline"
+         className={cn(
+            pill,
+            // Anything but the standard rate is easy to miss on a receipt.
+            vat.rate !== 23 &&
+               'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200',
+         )}
+      >
+         {vat.rate}%
+      </Badge>
    );
 }
 
-export function OrderCardTableFooter({
-   totalNet,
-   totalGross,
-   ...props
-}: React.ComponentProps<typeof TableFooter> & {
-   totalNet: number;
-   totalGross: number;
+export function OrderCardItem({
+   kind,
+   imgSrc,
+   title,
+   href,
+   linkedProducts,
+   linkAction,
+   vat,
+   quantity,
+   unitGross,
+   highlightQuantity,
+}: {
+   kind: 'product' | 'delivery';
+   imgSrc: string;
+   title: string;
+   /** Where the title links to (the offer on Allegro); none for delivery. */
+   href?: string;
+   /** WAPRO products this item is recorded as; empty when the offer isn't linked. */
+   linkedProducts: Array<{ name: string; quantity: number }>;
+   /** Shown when the offer isn't linked, e.g. a button that opens EditOffer. */
+   linkAction?: React.ReactNode;
+   vat: OfferVat;
+   quantity: number;
+   /** Gross price of one unit, in grosze. */
+   unitGross: number;
+   /** Marks quantities above one; turn off once there's nothing left to type. */
+   highlightQuantity: boolean;
 }) {
-   return (
-      <TableFooter {...props}>
-         <TableRow>
-            <TableCell colSpan={3}>Total</TableCell>
-            <TableCell className="text-right">{formatPln(totalNet)}</TableCell>
-            <TableCell className="text-right">
-               {formatPln(totalGross)}
-            </TableCell>
-         </TableRow>
-      </TableFooter>
+   const linked = linkedProducts.length > 0;
+
+   const titleNode = (
+      <ItemTitle className="block w-full truncate">
+         {href ? (
+            <a
+               href={href}
+               target="_blank"
+               rel="noopener noreferrer"
+               className="hover:underline"
+            >
+               {title}
+            </a>
+         ) : (
+            title
+         )}
+      </ItemTitle>
    );
-}
-
-export function OrderCardTableBody({
-   children,
-   ...props
-}: React.ComponentProps<typeof TableBody>) {
-   return <TableBody>{children}</TableBody>;
-}
-
-/** The offer's tax rate when all its products share one, otherwise 0. */
-function calculateTax(offer: OfferModel): ProductModel['tax'] {
-   const taxes = new Set(Object.values(offer.items).map((i) => i.tax));
-   return taxes.size === 1 ? [...taxes][0] : 0;
-}
-
-export function OrderCardTablePosition({
-   className,
-   position,
-   editOfferComp,
-   offer,
-   ...props
-}: React.ComponentProps<typeof TableRow> & {
-   position: Omit<PositionModel, 'offer'>;
-   editOfferComp: React.ReactElement;
-   offer: OfferModel;
-}) {
-   const isOfferLinked = !!Object.values(offer.items).length;
-   const items = Object.values(offer.items);
-
-   const tax = calculateTax(offer);
-
-   const gross = currency(position.price, { fromCents: true }).value;
-
-   const net = currency(position.price, {
-      fromCents: true,
-   }).divide((100 + (tax / 100) * 100) / 100).value;
-
-   const fromAllegro =
-      offer.src === 'allegro' && offer.externalId !== 'delivery';
-
-   const allegroOfferUrl = `https://salescenter.allegro.com/my-assortment?limit=20&phrase=${offer.externalId}&sellingMode.format=BUY_NOW&context.marketplace=allegro-pl`;
 
    return (
-      <TableRow className={cn(className)} {...props}>
-         <TableCell className="font-medium text-sm flex items-center gap-2">
-            <>
-               {isOfferLinked ? (
-                  <Tooltip>
-                     <TooltipContent>
-                        {items.map((item) => (
-                           <span
-                              key={item.id}
-                              className="flex items-center gap-2"
-                           >
-                              {item.name}
-                              <XIcon />
-                              {item.quantity}
-                           </span>
-                        ))}
-                     </TooltipContent>
-                     <TooltipTrigger
-                        asChild
-                        className="flex items-center gap-2"
-                     >
-                        <Link
-                           href={
-                              fromAllegro ? allegroOfferUrl : '#pending-orders'
-                           }
-                           target={fromAllegro ? '_blank' : '_self'}
-                           rel={'noopener noreferrer'}
-                        >
-                           {offer.externalId === 'delivery' ? (
-                              <TruckIcon className="size-6 mx-0.75" />
-                           ) : (
-                              <Image
-                                 src={position.imgSrc}
-                                 alt=""
-                                 width={30}
-                                 height={30}
-                                 className="rounded-sm"
-                              />
-                           )}
-                           <div className="overflow-auto border-primary border-b border-dashed">
-                              {position.title}
-                           </div>
-                           <LinkIcon />
-                        </Link>
-                     </TooltipTrigger>
-                  </Tooltip>
+      <TableRow className="hover:bg-transparent">
+         <TableCell className="px-0">
+            <Item size="sm" className="flex-nowrap p-0">
+               {kind === 'delivery' ? (
+                  <ItemMedia
+                     variant="icon"
+                     className="size-8 rounded-sm bg-muted text-muted-foreground"
+                  >
+                     <TruckIcon />
+                  </ItemMedia>
                ) : (
-                  <>
-                     <Link
-                        href={
-                           offer.src === 'allegro' &&
-                           offer.externalId !== 'delivery'
-                              ? allegroOfferUrl
-                              : '#pending-orders'
-                        }
-                        className="flex items-center gap-2"
-                        target={fromAllegro ? '_blank' : '_self'}
-                        rel={'noopener noreferrer'}
-                     >
-                        {offer.externalId === 'delivery' ? (
-                           <TruckIcon className="size-6 mx-0.75" />
-                        ) : (
-                           <Image
-                              src={position.imgSrc}
-                              alt="Product preview"
-                              width={30}
-                              height={30}
-                              className="rounded-sm"
-                           />
-                        )}
-                        <div className="overflow-auto">{position.title}</div>
-                     </Link>
-                     {editOfferComp}
-                  </>
+                  <ItemMedia variant="image">
+                     <Image src={imgSrc} alt="" width={32} height={32} />
+                  </ItemMedia>
                )}
-            </>
+               <ItemContent className="min-w-0 gap-0.5">
+                  {linked ? (
+                     <Tooltip>
+                        <TooltipTrigger asChild>{titleNode}</TooltipTrigger>
+                        <TooltipContent className="flex flex-col gap-1">
+                           <span className="font-medium">Records as</span>
+                           {linkedProducts.map((item) => (
+                              <span key={item.name}>
+                                 {item.quantity} × {item.name}
+                              </span>
+                           ))}
+                        </TooltipContent>
+                     </Tooltip>
+                  ) : (
+                     titleNode
+                  )}
+                  <Marker
+                     className={cn(
+                        'gap-1 text-xs',
+                        !linked && 'text-red-600 dark:text-red-400',
+                     )}
+                  >
+                     <MarkerIcon className="size-3">
+                        {linked ? (
+                           <LinkIcon className="size-3" />
+                        ) : (
+                           <WarningIcon className="size-3" />
+                        )}
+                     </MarkerIcon>
+                     <MarkerContent>
+                        {linked
+                           ? `${linkedProducts.length} WAPRO ${linkedProducts.length === 1 ? 'product' : 'products'}`
+                           : 'Not linked'}
+                     </MarkerContent>
+                  </Marker>
+               </ItemContent>
+               {linked ? null : <ItemActions>{linkAction}</ItemActions>}
+            </Item>
          </TableCell>
-         <TableCell className="text-center">x{position.quantity}</TableCell>
-         <TableCell className="text-center">{tax}%</TableCell>
-         <TableCell className="text-right">{formatPln(net)}</TableCell>
-         <TableCell className="text-right">{formatPln(gross)}</TableCell>
+         <TableCell className="text-center">
+            <OrderCardVat vat={vat} />
+         </TableCell>
+         <TableCell className="text-center">
+            <Badge
+               // More than one unit is the easiest thing to miss when typing a receipt.
+               variant={
+                  highlightQuantity && quantity > 1 ? 'default' : 'outline'
+               }
+               className={cn(
+                  pill,
+                  'min-w-9 text-base',
+                  !(highlightQuantity && quantity > 1) && 'border-transparent',
+               )}
+            >
+               ×{quantity}
+            </Badge>
+         </TableCell>
+         <TableCell className="pr-0 text-right text-base font-semibold tabular-nums">
+            {formatPln(currency(unitGross, { fromCents: true }))}
+         </TableCell>
       </TableRow>
    );
 }
 
-export function OrderCardFooter({
-   children,
-   ...props
-}: React.ComponentProps<typeof CardFooter>) {
-   return (
-      <CardFooter className="flex justify-between" {...props}>
-         {children}
-      </CardFooter>
-   );
-}
+/* ------------------------------------------------------------------ */
+/* Recipient and delivery                                              */
+/* ------------------------------------------------------------------ */
 
 export function OrderCardRecipient({
-   recipientFullName,
-   orderProcessedAt,
+   name,
+   preparedAt,
+   className,
 }: {
-   recipientFullName: string;
-   orderProcessedAt: string;
+   name: string;
+   preparedAt: Date | string | null;
+   className?: string;
 }) {
    return (
-      <Item className="w-60">
-         <ItemMedia variant={'icon'}>
-            <UserIcon />
-         </ItemMedia>
-         <ItemContent>
-            <ItemTitle>{recipientFullName}</ItemTitle>
-            <ItemDescription>{orderProcessedAt}</ItemDescription>
-         </ItemContent>
-      </Item>
-   );
-}
-
-export function OrderCardFooterActions({
-   children,
-   className,
-   ...props
-}: React.ComponentProps<'div'>) {
-   return (
-      <div className={cn('flex gap-2 w-60 justify-end')} {...props}>
-         {children}
-      </div>
-   );
-}
-export function OrderCardDeliveryCard({
-   title,
-   address,
-   className,
-   ...props
-}: React.ComponentProps<typeof Item> & {
-   title: string;
-   address: Omit<Address, 'id' | 'clientTag'>;
-}) {
-   return (
-      <Item className={cn('w-100', className)} {...props}>
-         <ItemMedia variant={'icon'}>
-            <TruckIcon />
-         </ItemMedia>
-         <ItemContent>
-            <ItemTitle>{title}</ItemTitle>
+      <Item size="xs" className={cn('flex-nowrap p-0', className)}>
+         <ItemContent className="min-w-0">
+            <ItemTitle>{name}</ItemTitle>
             <ItemDescription>
-               <span className="block">{address.street}</span>
-               <span className="block">
-                  {address.postalCode} {address.city} {address.countryCode}
-               </span>
+               Prepared{' '}
+               {preparedAt ? format(new Date(preparedAt), 'd MMM, HH:mm') : '—'}
             </ItemDescription>
          </ItemContent>
       </Item>
    );
 }
 
-export function OrderCardPackage({
-   numberOfPackages,
+export function OrderCardDelivery({
+   title,
+   address,
+   packages,
    className,
-   ...props
-}: React.ComponentProps<typeof Item> & {
-   numberOfPackages: number;
+}: {
+   title: string;
+   address: Pick<Address, 'street' | 'postalCode' | 'city' | 'countryCode'>;
+   packages: number;
+   className?: string;
 }) {
    return (
-      <Item className={cn('w-50 mb-auto', className)} {...props}>
-         <ItemMedia variant={'icon'}>
-            <PackageIcon />
-         </ItemMedia>
-         <ItemContent>
+      <Item size="xs" className={cn('flex-nowrap p-0', className)}>
+         <ItemContent className="min-w-0">
             <ItemTitle>
-               {numberOfPackages}
-               <span className="font-normal">
-                  {numberOfPackages === 1 ? 'package' : 'packages'}
+               {title}
+               <span className="font-normal text-muted-foreground">
+                  · {packages} {packages === 1 ? 'package' : 'packages'}
                </span>
             </ItemTitle>
+            <ItemDescription className="line-clamp-1">
+               {address.street}, {address.postalCode} {address.city},{' '}
+               {address.countryCode}
+            </ItemDescription>
          </ItemContent>
       </Item>
+   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Aside: status, document, payment, totals, numbers, actions          */
+/* ------------------------------------------------------------------ */
+
+const stageMeta: Record<
+   OrderStage,
+   {
+      label: string;
+      hint: (documentType: OrderModel['requiredDocumentType']) => string;
+      dot: string;
+      chip: string;
+   }
+> = {
+   blocked: {
+      label: 'Offer not linked',
+      hint: () => 'Link every offer to WAPRO products before recording.',
+      dot: 'bg-red-500',
+      chip: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
+   },
+   'needs-number': {
+      label: 'Needs number',
+      hint: (type) =>
+         type === 'INVOICE'
+            ? 'Enter the invoice number issued in WAPRO.'
+            : 'Enter the fiscal number printed on the receipt.',
+      dot: 'bg-amber-500',
+      chip: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+   },
+   ready: {
+      label: 'Ready to record',
+      hint: () => 'Everything is in place. Record it in WAPRO.',
+      dot: 'bg-blue-500',
+      chip: 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
+   },
+   recording: {
+      label: 'Recording…',
+      hint: () => 'Saving the document in WAPRO.',
+      dot: 'bg-blue-500 animate-pulse',
+      chip: 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
+   },
+   recorded: {
+      label: 'Recorded',
+      hint: () => 'Document saved in WAPRO.',
+      dot: 'bg-green-500',
+      chip: 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300',
+   },
+   cancelled: {
+      label: 'Cancelled',
+      hint: () => 'The buyer cancelled this order. Nothing to record.',
+      dot: 'bg-muted-foreground',
+      chip: 'bg-muted text-muted-foreground',
+   },
+};
+
+export function OrderCardStatus({
+   stage,
+   documentType,
+}: {
+   stage: OrderStage;
+   documentType: OrderModel['requiredDocumentType'];
+}) {
+   const meta = stageMeta[stage];
+
+   return (
+      <div className="flex flex-col gap-1.5">
+         <Badge role="status" className={cn('h-6 gap-1.5 px-2.5', meta.chip)}>
+            <span className={cn('size-1.5 rounded-full', meta.dot)} />
+            {meta.label}
+         </Badge>
+         <p className="text-xs text-muted-foreground">
+            {meta.hint(documentType)}
+         </p>
+      </div>
+   );
+}
+
+export function OrderCardDocumentType({
+   type,
+}: {
+   type: OrderModel['requiredDocumentType'];
+}) {
+   const invoice = type === 'INVOICE';
+
+   return (
+      <Marker className={cn(invoice && 'text-violet-700 dark:text-violet-300')}>
+         <MarkerIcon>{invoice ? <InvoiceIcon /> : <ReceiptIcon />}</MarkerIcon>
+         <MarkerContent>{invoice ? 'Invoice' : 'Receipt'}</MarkerContent>
+      </Marker>
+   );
+}
+
+export function OrderCardPayment({
+   method,
+}: {
+   method: OrderModel['original']['paymentMethod'];
+}) {
+   const prepaid = method === 'PREPAID';
+
+   return (
+      <Marker className={cn(!prepaid && 'text-amber-700 dark:text-amber-300')}>
+         <MarkerIcon>
+            {prepaid ? <CreditCardIcon /> : <HandCoinsIcon />}
+         </MarkerIcon>
+         <MarkerContent>
+            {prepaid ? 'Paid online' : 'Cash on delivery'}
+         </MarkerContent>
+      </Marker>
+   );
+}
+
+export function OrderCardTotals({
+   net,
+   vat,
+   gross,
+}: {
+   net: currency | null;
+   vat: currency | null;
+   gross: currency;
+}) {
+   const unknown = <span title="Unknown until every offer is linked">—</span>;
+
+   return (
+      <dl className="grid grid-cols-2 gap-y-1 text-sm">
+         <dt className="text-muted-foreground">Net</dt>
+         <dd className="text-right tabular-nums">
+            {net ? formatPln(net) : unknown}
+         </dd>
+         <dt className="text-muted-foreground">VAT</dt>
+         <dd className="text-right tabular-nums">
+            {vat ? formatPln(vat) : unknown}
+         </dd>
+         <dt className="font-medium">Gross</dt>
+         <dd className="text-right text-lg font-semibold tabular-nums">
+            {formatPln(gross)}
+         </dd>
+      </dl>
    );
 }
 
@@ -434,6 +681,7 @@ export function OrderCardActionButton({
       <Button
          variant={isPending ? 'secondary' : 'outline'}
          disabled={isPending}
+         className={props.className}
       >
          <Marker role="status">
             <MarkerIcon className={cn(isPending && spin && 'animate-spin')}>

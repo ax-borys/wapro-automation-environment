@@ -1,69 +1,79 @@
-import { Button } from '@/components/ui/button';
-import {
-   AppDialog,
-   AppDialogCancel,
-   AppDialogContent,
-   AppDialogDescription,
-   AppDialogFooter,
-   AppDialogHeader,
-   AppDialogSubmit,
-   AppDialogTitle,
-   AppDialogTrigger,
-} from '@/components/ui/app-dialog';
-import { Field, FieldGroup } from '@/components/ui/field';
+'use client';
+
+import { useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import type { OrderModel } from '@/entities/order';
 import { useInvoiceNumber, useOrdersStore } from '@/entities/order';
-import { InvoiceIcon } from '@phosphor-icons/react';
-import { useState } from 'react';
 
-export function SetInvoiceNumber({ orderId }: { orderId: OrderModel['id'] }) {
+/** Inline invoice number field: Enter or leaving the field saves it. */
+export function SetInvoiceNumber({
+   orderId,
+   className,
+}: {
+   orderId: OrderModel['id'];
+   className?: string;
+}) {
    const invoiceNumber = useInvoiceNumber(orderId);
+
+   // Remounts when the number changes from outside, so the field starts from the stored value.
+   return (
+      <InvoiceNumberField
+         key={invoiceNumber ?? ''}
+         orderId={orderId}
+         saved={invoiceNumber ?? ''}
+         className={className}
+      />
+   );
+}
+
+function InvoiceNumberField({
+   orderId,
+   saved,
+   className,
+}: {
+   orderId: OrderModel['id'];
+   saved: string;
+   className?: string;
+}) {
    const status = useOrdersStore((s) => s.getStatus)(orderId);
    const setDraftInvoiceNumber = useOrdersStore((s) => s.setDraftInvoiceNumber);
+   const clearDraftInvoiceNumber = useOrdersStore(
+      (s) => s.clearDraftInvoiceNumber,
+   );
+   const [value, setValue] = useState(saved);
 
-   const [invoiceNumberInput, setInvoiceNumberInput] = useState<string>('');
+   const save = () => {
+      const number = value.trim();
+
+      if (number === saved) return;
+
+      if (!number) {
+         clearDraftInvoiceNumber(orderId);
+         return;
+      }
+
+      setDraftInvoiceNumber(orderId, number);
+   };
 
    return (
-      <AppDialog
-         onSubmit={() =>
-            setDraftInvoiceNumber(orderId, invoiceNumberInput.trim())
-         }
-         onClosed={() => setInvoiceNumberInput('')}
+      <form
+         className={cn('flex', className)}
+         onSubmit={(e) => {
+            e.preventDefault();
+            save();
+         }}
       >
-         <AppDialogTrigger asChild>
-            <Button
-               variant={invoiceNumber ? 'outline' : 'default'}
-               disabled={status !== 'RECORD'}
-            >
-               <InvoiceIcon />
-            </Button>
-         </AppDialogTrigger>
-         <AppDialogContent>
-            <AppDialogHeader>
-               <AppDialogTitle>
-                  <InvoiceIcon /> Enter invoice number
-               </AppDialogTitle>
-               <AppDialogDescription>
-                  Make sure you are writing the correct invoice number.
-               </AppDialogDescription>
-            </AppDialogHeader>
-            <FieldGroup>
-               <Field>
-                  <Label>Invoice number</Label>
-                  <Input
-                     autoFocus
-                     value={invoiceNumberInput}
-                     onChange={(e) => setInvoiceNumberInput(e.target.value)}
-                  />
-               </Field>
-            </FieldGroup>
-            <AppDialogFooter>
-               <AppDialogCancel />
-               <AppDialogSubmit disabled={!invoiceNumberInput.trim()} />
-            </AppDialogFooter>
-         </AppDialogContent>
-      </AppDialog>
+         <Input
+            aria-label="Invoice number"
+            placeholder="Invoice no."
+            autoComplete="off"
+            disabled={status !== 'RECORD'}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={save}
+            className="h-9 w-full font-mono"
+         />
+      </form>
    );
 }

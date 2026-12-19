@@ -1,78 +1,68 @@
 'use client';
 import {
-   OrderCard,
-   OrderCardBody,
-   OrderCardDeliveryCard,
-   OrderCardFooter,
-   OrderCardTable,
-   OrderCardTableBody,
-   OrderCardTableFooter,
-   OrderCardTableHeader,
-   OrderCardTablePosition,
+   OrderCardDelivery,
+   OrderCardItem,
+   OrderCardItems,
 } from '@/components/ui/order-card';
-import currency from 'currency.js';
 import { Button } from '@/components/ui/button';
-import { WarningIcon } from '@phosphor-icons/react';
-import { useOrder } from '@/entities/order';
+import { LinkIcon } from '@phosphor-icons/react';
+import { resolvePositionOffer, useOrder } from '@/entities/order';
 import type { OrderModel } from '@/entities/order';
-import { useOffersStore } from '@/entities/offer';
+import { getOfferVat, useOffersStore } from '@/entities/offer';
 import { EditOffer } from '@/components/features/edit-offer';
+
+const allegroOfferUrl = (externalId: string) =>
+   `https://salescenter.allegro.com/my-assortment?limit=20&phrase=${externalId}&sellingMode.format=BUY_NOW&context.marketplace=allegro-pl`;
 
 export function Order({ id }: { id: OrderModel['id'] }) {
    const { order } = useOrder(id);
-
    const { offers } = useOffersStore();
 
    return (
-      <OrderCard className="flex h-fit">
-         <OrderCardBody>
-            <OrderCardTable>
-               <OrderCardTableHeader />
-               <OrderCardTableBody>
-                  {order.positions.map((position, i) => {
-                     const offer = offers[position.offerId] ?? position.offer;
+      <div className="flex flex-col gap-4 p-4">
+         <OrderCardItems totalGross={order.original.totalToPay}>
+            {order.positions.map((position, i) => {
+               const offer = resolvePositionOffer(position, offers);
+               const isDelivery = offer.externalId === 'delivery';
 
-                     return (
-                        <OrderCardTablePosition
-                           key={offer.externalId + i}
-                           position={position}
+               return (
+                  <OrderCardItem
+                     key={offer.externalId + i}
+                     kind={isDelivery ? 'delivery' : 'product'}
+                     imgSrc={position.imgSrc}
+                     title={position.title}
+                     href={
+                        offer.src === 'allegro' && !isDelivery
+                           ? allegroOfferUrl(offer.externalId)
+                           : undefined
+                     }
+                     linkedProducts={Object.values(offer.items).map(
+                        (item) => ({ name: item.name, quantity: item.quantity }),
+                     )}
+                     linkAction={
+                        <EditOffer
                            offer={offer}
-                           editOfferComp={
-                              <EditOffer
-                                 trigger={
-                                    <Button
-                                       variant={'destructive'}
-                                       className="cursor-pointer"
-                                    >
-                                       <WarningIcon className="w-fit" />
-                                    </Button>
-                                 }
-                                 offer={offer}
-                              />
+                           trigger={
+                              <Button size="xs" variant="destructive">
+                                 <LinkIcon /> Link offer
+                              </Button>
                            }
                         />
-                     );
-                  })}
-               </OrderCardTableBody>
-               <OrderCardTableFooter
-                  totalNet={
-                     currency(order.original.totalToPay, {
-                        fromCents: true,
-                     }).divide(1.23).value
-                  }
-                  totalGross={
-                     currency(order.original.totalToPay, { fromCents: true })
-                        .value
-                  }
-               />
-            </OrderCardTable>
-         </OrderCardBody>
-         <OrderCardFooter>
-            <OrderCardDeliveryCard
-               title={order.original.delivery.pointName || 'Delivery'}
-               address={order.original.delivery.address}
-            />
-         </OrderCardFooter>
-      </OrderCard>
+                     }
+                     vat={getOfferVat(offer)}
+                     quantity={position.quantity}
+                     unitGross={position.price}
+                     // Repository orders are already processed; nothing left to type.
+                     highlightQuantity={false}
+                  />
+               );
+            })}
+         </OrderCardItems>
+         <OrderCardDelivery
+            title={order.original.delivery.pointName || 'Delivery'}
+            address={order.original.delivery.address}
+            packages={order.original.packages}
+         />
+      </div>
    );
 }

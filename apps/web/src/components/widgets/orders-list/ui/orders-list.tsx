@@ -1,6 +1,5 @@
 'use client';
 
-import { Fragment } from 'react/jsx-runtime';
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -281,9 +280,10 @@ export function OrdersList() {
                   </EmptyHeader>
                </Empty>
             ) : ordersOfCurrentPage.length ? (
-               ordersOfCurrentPage.map((order, i) => (
-                  <Fragment key={order.id}>
+               <div className="flex flex-col gap-4 p-4">
+                  {ordersOfCurrentPage.map((order) => (
                      <Order
+                        key={order.id}
                         id={order.id}
                         onChangeFiscalNumber={(value) => {
                            if (!value) {
@@ -293,11 +293,8 @@ export function OrdersList() {
                            generateBulkFiscalNumber(order.id, String(value));
                         }}
                      />
-                     {i + 1 === table.getRowModel().rows.length ? null : (
-                        <Separator />
-                     )}
-                  </Fragment>
-               ))
+                  ))}
+               </div>
             ) : (
                <Empty>
                   <EmptyHeader>
