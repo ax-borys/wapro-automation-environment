@@ -2,7 +2,7 @@
 import { DataTable } from '@/components/ui/data-table';
 import type { OfferData } from './columns';
 import { columns } from './columns';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useOffersStore } from '@/entities/offer';
 import {
    Toolbar,
@@ -22,9 +22,7 @@ export function OffersDataTable({
 }) {
    const { offers } = useOffersStore();
 
-   const [initialized, setInitialized] = useState<boolean>(false);
-
-   useGetAndStoreOffers(() => setInitialized(true));
+   const { isLoaded: initialized } = useGetAndStoreOffers();
 
    const dataInput = useMemo(() => Object.values(offers), [offers]);
 

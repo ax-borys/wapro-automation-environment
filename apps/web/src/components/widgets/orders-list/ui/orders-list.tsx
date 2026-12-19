@@ -80,7 +80,7 @@ export function OrdersList() {
 
    const fetchPendingOrders = useFetchPendingOrders(orders);
 
-   useGetAndStoreOffers();
+   const { isLoaded: areOffersLoaded } = useGetAndStoreOffers();
 
    const isEmpty = !sortedOrdersList.length;
    const [fetched, setFetched] = useState(!isEmpty);
@@ -104,13 +104,18 @@ export function OrdersList() {
    });
 
    useEffect(() => {
-      // Update only user refreshes page manually.
+      // Load orders only after offers have loaded
+      if (!areOffersLoaded) {
+         return;
+      }
+
+      // Update only user refreshes page manually
       if (!isFetching) {
          return;
       }
 
       loadPendingOrders();
-   }, [isFetching]);
+   }, [isFetching, areOffersLoaded]);
 
    const generateBulkFiscalNumber = (
       orderId: OrderModel['id'],
