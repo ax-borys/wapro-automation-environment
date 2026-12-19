@@ -1,0 +1,24 @@
+# Web app (`apps/web`)
+
+Next.js dashboard for the WAE back office. Project-wide rules live in the root `AGENTS.md`; this file adds only what's specific to the web app.
+
+> Keep this file short and simple: only facts and rules an agent can't easily learn from the code. One line per rule, no long explanations.
+
+## Layout (`src/`)
+
+- `app` – Next.js routes
+- `components/ui` – shadcn/ui primitives plus the project's own UI components (e.g. `order-card`, `toolbar`, `app-dialog`, `copy-value`)
+- `components/features` – single user actions (e.g. `set-fiscal-number`, `edit-offer`, `order-actions`)
+- `components/widgets` – page sections composed from features and UI (e.g. `orders-list`)
+- `entities` – client state (zustand) and domain helpers per entity (`order`, `offer`, …)
+- `hooks`, `lib` – shared hooks and utils
+
+## Commands
+
+- `pnpm dev:web` (from the repo root) – dev server on port 8081
+- `pnpm lint` – ESLint for the web app
+
+## Rules
+
+- Build UI from existing components before writing new markup: first the project's own components (`components/{ui,features,widgets}` beyond stock shadcn), then shadcn/ui ones (`components/ui`); write custom markup only when neither fits.
+- Dev-only pages are named `page.dev.tsx` (e.g. `/lab`); `next.config.ts` registers that extension only for `next dev`, so production builds never include them.
