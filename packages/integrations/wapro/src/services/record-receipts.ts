@@ -88,6 +88,7 @@ export async function createReceipt(
          receiptNumber: receiptInfo.recordset[0].receiptNumber,
       };
    } catch (error) {
+      console.error(error);
       const validatedError = v.safeParse(
          v.object({
             precedingErrors: v.array(
