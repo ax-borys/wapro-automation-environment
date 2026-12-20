@@ -32,10 +32,12 @@ Packages are imported as `@wae/<name>` and resolve to their built `dist/`, so re
 - `pnpm build` – build all packages and apps
 - `pnpm dev:api` / `pnpm dev:web` – run API / web in dev mode
 - `pnpm test` – run Vitest across `packages/*`
+- `pnpm lint` – run oxlint across the whole repo, `apps/web` included
 
 ## Rules
 
 - Never trust the frontend, external APIs or the user: validate every input at a boundary (request body, params, query, external API responses).
 - Validate input at the app boundary (e.g. Hono route middleware), not inside package services. Packages export their valibot schemas for the boundary to use; services accept already-parsed values.
+- After writing or changing code, run `pnpm lint` from the repo root and fix every error before calling the work done; the web app's own ESLint doesn't replace it.
 - Ask before changes that touch architecture (package boundaries, error model, data flow, new patterns): propose the best options, recommend one, and explain clearly why.
 - Before writing a util, helper or hook, search the shared dirs (e.g. `packages/core`, `packages/kernel`, `apps/web/src/hooks`, `apps/web/src/lib`) and reuse what exists; if it's new and could serve other packages or components, put it in the most fitting shared dir instead of next to its first caller.

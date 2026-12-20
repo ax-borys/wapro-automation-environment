@@ -16,7 +16,7 @@ Next.js dashboard for the WAE back office. Project-wide rules live in the root `
 ## Commands
 
 - `pnpm dev:web` (from the repo root) – dev server on port 8081
-- `pnpm lint` – ESLint for the web app
+- `pnpm lint` – ESLint for the web app; oxlint (`pnpm lint` from the repo root) must pass too
 
 ## Rules
 
