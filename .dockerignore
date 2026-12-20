@@ -1,0 +1,16 @@
+# Both images build with the repo root as context (see compose.yaml), so this is
+# the only .dockerignore Docker reads.
+
+**/node_modules
+**/dist
+**/.next
+**/*.tsbuildinfo
+.git
+.turbo
+*.log
+
+# Secrets and local data
+**/.env*
+**/*.db
+**/*.db-*
+**/storage.json
