@@ -5,13 +5,14 @@ import * as v from 'valibot';
 
 import type { FulfillOrdersInput } from '../api/fulfill-orders';
 import { fulfillOrders as fulfillOrdersApi } from '../api/fulfill-orders';
-import { isFulfillable } from '../utils/is-fulfillable';
+import { useOffersStore } from '@/entities/offer';
+import { getOrderStage } from '../utils/get-order-stage';
 import type { OrderModel } from '../types';
 
-export function useFulfillOrders(orderIds: Array<OrderModel['id']>) {
+/** Records the given orders in WAPRO. Orders that aren't ready are skipped. */
+export function useFulfillOrders() {
    const { raiseError } = useError();
 
-   const orders = useOrdersStore((s) => s.orders);
    const clearDraftFiscalNumber = useOrdersStore(
       (s) => s.clearDraftFiscalNumber,
    );
@@ -26,19 +27,16 @@ export function useFulfillOrders(orderIds: Array<OrderModel['id']>) {
    const attachInvoice = useOrdersStore((s) => s.attachInvoice);
    const shallowPatchOrder = useOrdersStore((s) => s.shallowPatchOrder);
 
-   const fulfillOrders = async (orderIdsOverride?: typeof orderIds) => {
-      const finalOrderIds = new Set(orderIdsOverride ?? orderIds);
-
-      if (!finalOrderIds.size) {
-         return;
-      }
-
+   const fulfillOrders = async (orderIds: Array<OrderModel['id']>) => {
+      // Read at call time, so a number saved just before recording is included.
+      const { orders } = useOrdersStore.getState();
+      const { offers } = useOffersStore.getState();
       const fulfillOrdersInput: FulfillOrdersInput = [];
 
-      for (const orderId of finalOrderIds) {
+      for (const orderId of new Set(orderIds)) {
          const order = orders[orderId];
 
-         if (!isFulfillable(order)) {
+         if (getOrderStage(order, offers) !== 'ready') {
             continue;
          }
 
@@ -55,6 +53,10 @@ export function useFulfillOrders(orderIds: Array<OrderModel['id']>) {
                fiscalNumber: order.receipt.draft.fiscalNumber,
             });
          }
+      }
+
+      if (!fulfillOrdersInput.length) {
+         return;
       }
 
       try {

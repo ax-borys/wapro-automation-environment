@@ -2,7 +2,7 @@
 
 import { cn } from '@/lib/utils';
 import { enableMapSet } from 'immer';
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 
@@ -25,13 +25,20 @@ export const useScrollStore = create<ScrollStore>()(
    })),
 );
 
+/**
+ * Scroll area that remembers its position per `cacheKey`. Pass a `ref` to scroll
+ * it from outside: those scrolls are remembered too.
+ */
 export function CachedScrollWrapper({
+   ref,
    className,
    cacheKey,
    onScroll,
    ...props
 }: React.ComponentProps<'div'> & { cacheKey: string }) {
    const wrapperRef = useRef<HTMLDivElement>(null);
+
+   useImperativeHandle(ref, () => wrapperRef.current!, []);
 
    // Restore once per key, before paint. Read imperatively so we don't subscribe.
    useLayoutEffect(() => {

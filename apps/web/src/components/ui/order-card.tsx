@@ -21,6 +21,7 @@ import type { Address } from '@wae/types';
 import type { OfferVat } from '@/entities/offer';
 import type { OrderModel, OrderStage } from '@/entities/order';
 import { Badge } from './badge';
+import { Kbd } from '@/components/ui/kbd';
 import { Button } from './button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from './card';
 import {
@@ -130,7 +131,7 @@ export function OrderCard({
       <Card
          size="sm"
          className={cn(
-            'relative grid gap-0 py-0 md:grid-cols-[1fr_300px] rounded-sm',
+            'relative grid gap-0 py-0 pl-2 md:grid-cols-[1fr_300px]',
             muted && 'opacity-60',
             className,
          )}
@@ -139,7 +140,7 @@ export function OrderCard({
          {rail === 'invoice' ? (
             <span
                aria-hidden
-               className="absolute inset-y-0 left-0 w-2 bg-violet-500"
+               className="absolute inset-y-0 left-0 w-1.5 bg-violet-500"
             />
          ) : null}
          {children}
@@ -657,18 +658,38 @@ export function OrderCardActionButton({
    idle,
    pending,
    done,
+   shortcut,
    ...props
 }: Omit<React.ComponentProps<typeof Button>, 'children'> & {
    status: 'RECORD' | 'RECORDED' | 'RECORDING';
    idle: Appearance;
    pending: Appearance & { spin?: boolean };
    done: Appearance;
+   /**
+    * Keyboard shortcut badge. Its space is always kept, so the label doesn't
+    * jump when the shortcut moves to or from this button.
+    */
+   shortcut?: { key: string; active: boolean };
 }) {
    if (status === 'RECORD') {
       return (
-         <Button {...props}>
+         <Button
+            aria-keyshortcuts={shortcut?.active ? shortcut.key : undefined}
+            {...props}
+         >
             {idle.icon}
             {idle.label}
+            {shortcut ? (
+               <Kbd
+                  aria-hidden
+                  className={cn(
+                     'ml-1 bg-primary-foreground/15 text-primary-foreground',
+                     !shortcut.active && 'invisible',
+                  )}
+               >
+                  {shortcut.key}
+               </Kbd>
+            ) : null}
          </Button>
       );
    }

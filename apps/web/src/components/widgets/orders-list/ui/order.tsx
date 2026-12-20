@@ -34,7 +34,6 @@ import {
    getOrderStage,
    getOrderTotals,
    resolvePositionOffer,
-   useFulfillOrders,
    useOrder,
 } from '@/entities/order';
 import type { OrderModel } from '@/entities/order';
@@ -53,13 +52,18 @@ const allegroOfferUrl = (externalId: string) =>
 export function Order({
    id,
    onChangeFiscalNumber,
+   onRecord,
+   recordShortcut,
 }: {
    id: OrderModel['id'];
    onChangeFiscalNumber?: (value: number | null) => void;
+   onRecord: () => void;
+   recordShortcut?: React.ComponentProps<
+      typeof OrderCardActionButton
+   >['shortcut'];
 }) {
    const { order, selectToggle, status } = useOrder(id);
    const { offers } = useOffersStore();
-   const fulfillOrder = useFulfillOrders([order.id]);
 
    const stage = getOrderStage(order, offers);
    const totals = getOrderTotals(order, offers);
@@ -214,7 +218,8 @@ export function Order({
                            spin: true,
                         }}
                         done={{ icon: <SealCheckIcon />, label: 'Recorded' }}
-                        onClick={() => fulfillOrder()}
+                        shortcut={recordShortcut}
+                        onClick={onRecord}
                      />
                   </>
                )}
