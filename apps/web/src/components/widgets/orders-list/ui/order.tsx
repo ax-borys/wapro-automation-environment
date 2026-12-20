@@ -13,6 +13,7 @@ import {
    OrderCardItems,
    OrderCardLink,
    OrderCardMain,
+   OrderCardNotes,
    OrderCardPayment,
    OrderCardRecipient,
    OrderCardStatus,
@@ -101,6 +102,11 @@ export function Order({
                   <OrderActions orderId={order.id} />
                </OrderCardAction>
             </OrderCardHeader>
+
+            <OrderCardNotes
+               buyerNote={original.buyerNote}
+               sellerNote={original.sellerNote}
+            />
 
             <OrderCardItems totalGross={original.totalToPay}>
                {order.positions.map((position, i) => {

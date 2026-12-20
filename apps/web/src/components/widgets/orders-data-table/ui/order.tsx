@@ -3,6 +3,7 @@ import {
    OrderCardDelivery,
    OrderCardItem,
    OrderCardItems,
+   OrderCardNotes,
 } from '@/components/ui/order-card';
 import { Button } from '@/components/ui/button';
 import { LinkIcon } from '@phosphor-icons/react';
@@ -20,6 +21,10 @@ export function Order({ id }: { id: OrderModel['id'] }) {
 
    return (
       <div className="flex flex-col gap-4 p-4">
+         <OrderCardNotes
+            buyerNote={order.original.buyerNote}
+            sellerNote={order.original.sellerNote}
+         />
          <OrderCardItems totalGross={order.original.totalToPay}>
             {order.positions.map((position, i) => {
                const offer = resolvePositionOffer(position, offers);
