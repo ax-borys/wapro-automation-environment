@@ -19,6 +19,8 @@ import {
    getFulfilledOrdersByFilterInputSchema,
    cancelOrders,
    cancelOrdersInputSchema,
+   syncOrders,
+   syncOrdersInputSchema,
 } from '@wae/order';
 import { db } from '@wae/db';
 import { valibotJsonMiddleware } from '../helpers/valibot-middleware';
@@ -26,6 +28,7 @@ import { createReceiptInputSchema, createReceipts } from '@wae/receipt';
 import { approveInvoiceInputSchema, approveInvoices } from '@wae/invoice';
 import { waproConfig } from '../receipt/wapro-config';
 import { saveAllegroOrders } from './save-allegro-orders';
+import { holdCursorAtPendingOrders } from './hold-cursor';
 
 export const order = new Hono()
    .put(
@@ -136,6 +139,8 @@ export const order = new Hono()
 
       const result = await db.transaction(async (tx) => {
          await saveAllegroOrders(tx, allegroOrders);
+         // Saving leaves existing orders as they are, so update them here.
+         await syncOrders(tx, v.parse(syncOrdersInputSchema, allegroOrders));
 
          const fetchOrdersFilter = v.parse(fetchOrdersFilterSchema, {
             status: 'PROCESSING',
@@ -148,9 +153,18 @@ export const order = new Hono()
          return fetchOrders(tx, fetchOrdersFilter);
       });
 
-      // Cursors move only after the orders are safely stored.
+      const pendingAllegroOrders = result.filter(
+         (order) => order.src === 'allegro',
+      );
+
+      // Cursors move only after the orders are safely stored, and never past an
+      // order that is still pending.
       for (const [name, { cursor }] of Object.entries(pulled)) {
-         allegro.saveCursor(name, cursorName, cursor);
+         allegro.saveCursor(
+            name,
+            cursorName,
+            holdCursorAtPendingOrders(cursor, pendingAllegroOrders),
+         );
       }
 
       return c.json<ApiResponse<Array<FullOrder>>>({

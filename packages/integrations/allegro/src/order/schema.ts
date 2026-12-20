@@ -131,5 +131,9 @@ export const rawOrderSchema = v.object({
       }),
    }),
 
+   // Allegro may leave the notes out, so a missing one is read as null.
+   messageToSeller: v.nullish(v.string(), null),
+   note: v.nullish(v.object({ text: v.nullish(v.string(), null) }), null),
+
    updatedAt: v.string(),
 });

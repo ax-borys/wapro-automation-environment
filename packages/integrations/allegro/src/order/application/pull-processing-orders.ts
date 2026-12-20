@@ -1,5 +1,6 @@
 import { obtainAccessToken } from '../../auth';
 import type { SyncCursor } from '../../core';
+import { createCursor } from '../../core';
 import { errorOccured } from '../../error';
 import { getOffersById } from '../../offer';
 import type { User } from '../../store/store';
@@ -57,8 +58,14 @@ async function pullUserProcessingOrdersSince(
       },
    );
 
+   // An order that changes while its pages are being fetched moves to a later
+   // page and comes twice: keep the later one.
+   const uniqueRawOrders = [
+      ...new Map(rawOrders.map((order) => [order.id, order])).values(),
+   ];
+
    // handle possibility that order might be cancelled manually
-   const filteredRawOrders = rawOrders.filter(
+   const filteredRawOrders = uniqueRawOrders.filter(
       (rawOrder) => rawOrder.fulfillment.status !== 'CANCELLED',
    );
 
@@ -84,17 +91,13 @@ async function pullUserProcessingOrdersSince(
    );
 
    const newCursor: SyncCursor = notProcessingOrders.length
-      ? {
-           lastSyncUpdatedAt: pickLowestDate(
-              notProcessingOrders.map((order) => order.preparedAt),
-           ),
-        }
+      ? createCursor(
+           pickLowestDate(notProcessingOrders.map((order) => order.preparedAt)),
+        )
       : processingOrders.length
-        ? {
-             lastSyncUpdatedAt: pickHighestDate(
-                processingOrders.map((order) => order.preparedAt),
-             ),
-          }
+        ? createCursor(
+             pickHighestDate(processingOrders.map((order) => order.preparedAt)),
+          )
         : { ...cursor };
 
    return {

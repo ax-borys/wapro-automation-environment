@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseErrorBody } from '../test/error-body';
 import { testClient } from 'hono/testing';
-import { fetchCursor } from '@wae/allegro';
+import { fetchCursor, saveCursor } from '@wae/allegro';
 import { db, offersTable, ordersTable } from '@wae/db';
 import { app } from '../app';
 import { allegroJwt, fakeAllegro, rawOrder } from '@wae/allegro/testing';
+import { eq } from 'drizzle-orm';
 import { jsonResponse } from '@wae/test';
 import { addAllegroUser, storedUser } from '../test/allegro';
 import { TEST_CONFIG } from '@wae/allegro/testing';
@@ -132,12 +133,46 @@ describe('GET /order/orders/pending', () => {
    it("saves each account's new cursor separately", async () => {
       const alice = addAllegroUser('alice');
       const bob = addAllegroUser('bob');
+      // Orders not prepared yet aren't stored, so no pending order holds the cursors.
       fakeAllegro({
          alice: {
             token: alice.accessToken!,
             offers: ['offer-1'],
             orders: [
-               rawOrder('alice-1', { updatedAt: '2026-12-02T10:00:00.000Z' }),
+               rawOrder('alice-1', {
+                  fulfillmentStatus: 'NEW',
+                  updatedAt: '2026-12-02T10:00:00.000Z',
+               }),
+            ],
+         },
+         bob: {
+            token: bob.accessToken!,
+            offers: ['offer-1'],
+            orders: [
+               rawOrder('bob-1', {
+                  fulfillmentStatus: 'NEW',
+                  updatedAt: '2026-12-07T10:00:00.000Z',
+               }),
+            ],
+         },
+      });
+
+      await pendingOrders();
+
+      expect(cursorOf('alice')).toBe('2026-12-02T10:00:00.000Z');
+      expect(cursorOf('bob')).toBe('2026-12-07T10:00:00.000Z');
+   });
+
+   it('holds every cursor at the oldest pending order and moves on once it is done', async () => {
+      const alice = addAllegroUser('alice');
+      const bob = addAllegroUser('bob');
+      fakeAllegro({
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-1'],
+            orders: [
+               rawOrder('old', { updatedAt: '2026-12-02T10:00:00.000Z' }),
+               rawOrder('new', { updatedAt: '2026-12-05T10:00:00.000Z' }),
             ],
          },
          bob: {
@@ -150,9 +185,113 @@ describe('GET /order/orders/pending', () => {
       });
 
       await pendingOrders();
-
       expect(cursorOf('alice')).toBe('2026-12-02T10:00:00.000Z');
+      expect(cursorOf('bob')).toBe('2026-12-02T10:00:00.000Z');
+
+      await db
+         .update(ordersTable)
+         .set({ status: 'FULFILLED' })
+         .where(eq(ordersTable.externalId, 'old'));
+      await pendingOrders();
+      expect(cursorOf('alice')).toBe('2026-12-05T10:00:00.000Z');
+      expect(cursorOf('bob')).toBe('2026-12-05T10:00:00.000Z');
+
+      await db.update(ordersTable).set({ status: 'FULFILLED' });
+      await pendingOrders();
+      expect(cursorOf('alice')).toBe('2026-12-05T10:00:00.000Z');
       expect(cursorOf('bob')).toBe('2026-12-07T10:00:00.000Z');
+   });
+
+   it('returns the notes, and null when there are none', async () => {
+      const alice = addAllegroUser('alice');
+      fakeAllegro({
+         alice: {
+            token: alice.accessToken!,
+            offers: ['offer-1'],
+            orders: [
+               rawOrder('noted', {
+                  buyerNote: 'Please hurry',
+                  sellerNote: 'Fragile',
+               }),
+               rawOrder('plain'),
+            ],
+         },
+      });
+
+      const orders = await pendingOrders();
+
+      expect(orders).toHaveLength(2);
+      expect(orders).toContainEqual(
+         expect.objectContaining({
+            externalId: 'noted',
+            buyerNote: 'Please hurry',
+            sellerNote: 'Fragile',
+         }),
+      );
+      expect(orders).toContainEqual(
+         expect.objectContaining({
+            externalId: 'plain',
+            buyerNote: null,
+            sellerNote: null,
+         }),
+      );
+   });
+
+   it('picks up a note edited later on any pending order, although updatedAt stays the same', async () => {
+      const alice = addAllegroUser('alice');
+      const pullWithNote = async (sellerNote: string | null) => {
+         fakeAllegro({
+            alice: {
+               token: alice.accessToken!,
+               offers: ['offer-1'],
+               orders: [
+                  rawOrder('old', {
+                     sellerNote,
+                     updatedAt: '2026-12-02T10:00:00.000Z',
+                  }),
+                  rawOrder('new', { updatedAt: '2026-12-05T10:00:00.000Z' }),
+               ],
+            },
+         });
+         const orders = await pendingOrders();
+
+         return orders.find((order) => order.externalId === 'old')?.sellerNote;
+      };
+
+      expect(await pullWithNote(null)).toBeNull();
+      expect(await pullWithNote('Fragile')).toBe('Fragile');
+      expect(await pullWithNote(null)).toBeNull();
+      expect(await db.select().from(ordersTable)).toHaveLength(2);
+   });
+
+   it('fills in notes of pending orders saved behind the cursor on the second pull', async () => {
+      const alice = addAllegroUser('alice');
+      const pullWithNote = async (sellerNote: string | null) => {
+         fakeAllegro({
+            alice: {
+               token: alice.accessToken!,
+               offers: ['offer-1'],
+               orders: [
+                  rawOrder('old', {
+                     sellerNote,
+                     updatedAt: '2026-12-02T10:00:00.000Z',
+                  }),
+               ],
+            },
+         });
+         const [order] = await pendingOrders();
+
+         return order.sellerNote;
+      };
+
+      await pullWithNote(null);
+      // As left by versions that moved the cursor past pending orders.
+      saveCursor('alice', 'processingOrders', {
+         lastSyncUpdatedAt: new Date('2026-12-10T00:00:00.000Z'),
+      });
+
+      expect(await pullWithNote('Fragile')).toBeNull();
+      expect(await pullWithNote('Fragile')).toBe('Fragile');
    });
 
    it('does not store an order twice when it is pulled again', async () => {

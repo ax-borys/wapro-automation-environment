@@ -82,6 +82,8 @@ export const ordersTable = sqliteTable(
          .$type<'RECEIPT' | 'INVOICE'>()
          .notNull()
          .default('RECEIPT'),
+      buyerNote: text('buyer_note'),
+      sellerNote: text('seller_note'),
       fulfilledAt: int('fulfilled_at', { mode: 'timestamp_ms' }),
       preparedAt: int('prepared_at', { mode: 'timestamp_ms' }).notNull(),
       createdAt: int('created_at', { mode: 'timestamp_ms' })

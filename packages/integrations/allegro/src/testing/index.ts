@@ -77,11 +77,15 @@ export function rawOrder(
       fulfillmentStatus = 'SENT',
       updatedAt = '2026-12-01T10:00:00.000Z',
       buyerLogin = `login-${id}`,
+      buyerNote = null,
+      sellerNote = null,
    }: {
       offerIds?: Array<string>;
       fulfillmentStatus?: RawOrder['fulfillment']['status'];
       updatedAt?: string;
       buyerLogin?: string;
+      buyerNote?: string | null;
+      sellerNote?: string | null;
    } = {},
 ): RawOrder {
    return {
@@ -133,6 +137,8 @@ export function rawOrder(
       },
       invoice: null,
       summary: { totalToPay: { amount: '100.00', currency: 'PLN' } },
+      messageToSeller: buyerNote,
+      note: sellerNote === null ? null : { text: sellerNote },
       updatedAt,
    };
 }

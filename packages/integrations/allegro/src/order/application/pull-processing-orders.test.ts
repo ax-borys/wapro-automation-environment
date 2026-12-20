@@ -111,6 +111,28 @@ describe('pullProcessingOrdersSince: one user', () => {
       });
    });
 
+   it('returns an order once, as it came last, when Allegro sends it twice', async () => {
+      const { alice } = seed('alice');
+      fakeAllegro({
+         alice: {
+            token: alice,
+            offers: ['offer-1'],
+            orders: [
+               rawOrder('moved', { sellerNote: 'old' }),
+               rawOrder('other'),
+               rawOrder('moved', { sellerNote: 'new' }),
+            ],
+         },
+      });
+
+      const result = await pullProcessingOrdersSince([
+         { name: 'alice', cursor: { lastSyncUpdatedAt: SINCE } },
+      ]);
+
+      expect(ids(result.alice)).toEqual(['moved', 'other']);
+      expect(result.alice.orders[0].sellerNote).toBe('new');
+   });
+
    it('queries orders updated since the cursor', async () => {
       const { alice } = seed('alice');
       const { requests } = fakeAllegro({

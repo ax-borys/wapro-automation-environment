@@ -142,6 +142,9 @@ const buildOrder = (i: number): RawOrder => {
          },
       },
 
+      messageToSeller: i % 4 === 0 ? `Buyer note ${n}` : null,
+      note: i % 5 === 0 ? { text: `Seller note ${n}` } : null,
+
       // Newer orders have a higher index-free timestamp: order #1 is the newest
       updatedAt: new Date(BASE_TIME - i * 1 * HOUR).toISOString(),
    };
