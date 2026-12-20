@@ -11,5 +11,5 @@
       "incremental": true,
       "types": ["node", "vitest/globals"]
    },
-   "excludes": ["node_modules", "build", "dist"]
+   "exclude": ["node_modules", "build", "dist"]
 }
