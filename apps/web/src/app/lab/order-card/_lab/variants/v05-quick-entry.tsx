@@ -1,7 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { CashRegisterIcon, InvoiceIcon, LightningIcon } from '@phosphor-icons/react';
+import {
+   CashRegisterIcon,
+   InvoiceIcon,
+   LightningIcon,
+} from '@phosphor-icons/react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,7 +34,7 @@ import {
 } from '../shared';
 import type { Lab } from '../shared';
 
-const NEXT_FISCAL_NUMBER = 48214;
+const NEXT_FISCAL_NUMBER = 48_214;
 
 /** Type the number and press Enter: it saves and records in one go. */
 function QuickEntry({ lab }: { lab: Lab }) {
@@ -48,13 +52,22 @@ function QuickEntry({ lab }: { lab: Lab }) {
          )}
          onSubmit={(e) => {
             e.preventDefault();
-            if (!value.trim() || blocked) return;
+            if (!value.trim() || blocked) {
+               return;
+            }
             lab.setNumber(value.trim());
             lab.record();
          }}
       >
-         <label className="flex items-center gap-2 text-sm font-medium" htmlFor={`n-${order.id}`}>
-            {invoice ? <InvoiceIcon className="size-4" /> : <CashRegisterIcon className="size-4" />}
+         <label
+            className="flex items-center gap-2 text-sm font-medium"
+            htmlFor={`n-${order.id}`}
+         >
+            {invoice ? (
+               <InvoiceIcon className="size-4" />
+            ) : (
+               <CashRegisterIcon className="size-4" />
+            )}
             {invoice ? 'Invoice number' : 'Fiscal number'}
          </label>
          <Input
@@ -62,9 +75,13 @@ function QuickEntry({ lab }: { lab: Lab }) {
             disabled={blocked}
             value={value}
             inputMode={invoice ? 'text' : 'numeric'}
-            placeholder={invoice ? 'FV 123/12/2026' : String(NEXT_FISCAL_NUMBER)}
+            placeholder={
+               invoice ? 'FV 123/12/2026' : String(NEXT_FISCAL_NUMBER)
+            }
             onChange={(e) => {
-               if (invoice || /^\d*$/.test(e.target.value)) setValue(e.target.value);
+               if (invoice || /^\d*$/.test(e.target.value)) {
+                  setValue(e.target.value);
+               }
             }}
             className="h-10 w-44 font-mono text-base tabular-nums"
          />
@@ -93,17 +110,23 @@ export function V05QuickEntry({ order: initial }: { order: LabOrder }) {
    const lab = useLabOrder(initial);
    const { order, stage } = lab;
    const totals = getTotals(order);
-   const open = stage !== 'recorded' && stage !== 'cancelled' && stage !== 'recording';
+   const open =
+      stage !== 'recorded' && stage !== 'cancelled' && stage !== 'recording';
 
    return (
       <article className="flex flex-col gap-3 rounded-xl border bg-card p-4">
          <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Checkbox checked={lab.isSelected} onCheckedChange={lab.toggleSelected} />
+            <Checkbox
+               checked={lab.isSelected}
+               onCheckedChange={lab.toggleSelected}
+            />
             <OrderLink order={order} />
             <StatusChip stage={stage} />
             <DocumentLabel order={order} />
             <PaymentLabel order={order} />
-            <span className="ml-auto text-lg font-semibold tabular-nums">{formatPln(totals.gross)}</span>
+            <span className="ml-auto text-lg font-semibold tabular-nums">
+               {formatPln(totals.gross)}
+            </span>
             <OrderMenu lab={lab} />
          </header>
 
@@ -113,12 +136,19 @@ export function V05QuickEntry({ order: initial }: { order: LabOrder }) {
             {order.positions.map((p) => (
                <li key={p.id} className="flex items-center gap-3 text-sm">
                   <Thumb position={p} className="size-7" />
-                  <PositionTitle position={p} className="min-w-0 flex-1 truncate" />
-                  {!p.linkedProducts.length ? <LinkOfferButton lab={lab} position={p} /> : null}
+                  <PositionTitle
+                     position={p}
+                     className="min-w-0 flex-1 truncate"
+                  />
+                  {!p.linkedProducts.length ? (
+                     <LinkOfferButton lab={lab} position={p} />
+                  ) : null}
                   <span className="text-muted-foreground tabular-nums">
                      ×{p.quantity} · {p.tax}%
                   </span>
-                  <span className="w-24 text-right tabular-nums">{formatPln(lineGross(p))}</span>
+                  <span className="w-24 text-right tabular-nums">
+                     {formatPln(lineGross(p))}
+                  </span>
                </li>
             ))}
          </ul>

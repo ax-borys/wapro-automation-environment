@@ -12,7 +12,6 @@ import {
    ReceiptIcon,
    SealCheckIcon,
    TruckIcon,
-   UserIcon,
    WarningIcon,
 } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';

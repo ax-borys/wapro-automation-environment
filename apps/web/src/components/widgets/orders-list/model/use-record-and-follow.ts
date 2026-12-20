@@ -67,7 +67,7 @@ export function useRecordAndFollow({
       centerNextAfter(recorded);
    }, [recorded]);
 
-   return async (orderId: OrderModel['id']) => {
+   const recordAndFollow = async (orderId: OrderModel['id']) => {
       lastOrderId.current = orderId;
 
       await fulfillOrders([orderId]);
@@ -79,5 +79,10 @@ export function useRecordAndFollow({
       if (isRecorded && lastOrderId.current === orderId) {
          setRecorded({ orderId, listKey });
       }
+   };
+
+   // Failures are reported by useFulfillOrders, so callers needn't wait.
+   return (orderId: OrderModel['id']) => {
+      void recordAndFollow(orderId);
    };
 }

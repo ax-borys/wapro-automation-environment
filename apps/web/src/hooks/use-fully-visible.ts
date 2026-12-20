@@ -29,12 +29,17 @@ export function useFullyVisible(
                for (const entry of entries) {
                   const id = entry.target.getAttribute(attribute);
 
-                  if (!id) continue;
+                  if (!id) {
+                     continue;
+                  }
 
                   // 0.99, not 1: sub-pixel rounding can keep a fully shown
                   // element just under 1.
-                  if (entry.intersectionRatio >= 0.99) next.add(id);
-                  else next.delete(id);
+                  if (entry.intersectionRatio >= 0.99) {
+                     next.add(id);
+                  } else {
+                     next.delete(id);
+                  }
                }
 
                return next;

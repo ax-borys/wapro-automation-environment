@@ -15,14 +15,62 @@ type Product = {
 };
 
 const catalog: Array<Product> = [
-   { key: 'paste', title: 'Trutka na myszy i szczury – pasta 1 kg, brodifakum', unitCents: 5990, tax: 23, wapro: 'Pasta Brodifakum 1 kg' },
-   { key: 'station', title: 'Stacja deratyzacyjna zamykana na klucz, czarna', unitCents: 2999, tax: 23, wapro: 'Stacja deratyzacyjna RS-1' },
-   { key: 'gel', title: 'Żel na karaluchy i prusaki 30 g – strzykawka', unitCents: 3490, tax: 8, wapro: 'Żel owadobójczy 30 g' },
-   { key: 'trap', title: 'Pułapka na myszy drewniana, klasyczna – 4 szt.', unitCents: 2499, tax: 23, wapro: 'Pułapka drewniana' },
-   { key: 'ants', title: 'Granulat na mrówki 500 g, szybko działający', unitCents: 2999, tax: 8, wapro: 'Granulat na mrówki 500 g' },
-   { key: 'wasp', title: 'Spray na osy i szerszenie 750 ml, zasięg 4 m', unitCents: 3250, tax: 23, wapro: 'Spray na osy 750 ml' },
-   { key: 'sticky', title: 'Płytki lepowe na myszy i owady – 10 szt.', unitCents: 1999, tax: 23, wapro: 'Płytki lepowe 10 szt.' },
-   { key: 'blocks', title: 'Kostka woskowa na szczury 3 kg, bromadiolon', unitCents: 14900, tax: 23, wapro: 'Kostka woskowa 3 kg' },
+   {
+      key: 'paste',
+      title: 'Trutka na myszy i szczury – pasta 1 kg, brodifakum',
+      unitCents: 5990,
+      tax: 23,
+      wapro: 'Pasta Brodifakum 1 kg',
+   },
+   {
+      key: 'station',
+      title: 'Stacja deratyzacyjna zamykana na klucz, czarna',
+      unitCents: 2999,
+      tax: 23,
+      wapro: 'Stacja deratyzacyjna RS-1',
+   },
+   {
+      key: 'gel',
+      title: 'Żel na karaluchy i prusaki 30 g – strzykawka',
+      unitCents: 3490,
+      tax: 8,
+      wapro: 'Żel owadobójczy 30 g',
+   },
+   {
+      key: 'trap',
+      title: 'Pułapka na myszy drewniana, klasyczna – 4 szt.',
+      unitCents: 2499,
+      tax: 23,
+      wapro: 'Pułapka drewniana',
+   },
+   {
+      key: 'ants',
+      title: 'Granulat na mrówki 500 g, szybko działający',
+      unitCents: 2999,
+      tax: 8,
+      wapro: 'Granulat na mrówki 500 g',
+   },
+   {
+      key: 'wasp',
+      title: 'Spray na osy i szerszenie 750 ml, zasięg 4 m',
+      unitCents: 3250,
+      tax: 23,
+      wapro: 'Spray na osy 750 ml',
+   },
+   {
+      key: 'sticky',
+      title: 'Płytki lepowe na myszy i owady – 10 szt.',
+      unitCents: 1999,
+      tax: 23,
+      wapro: 'Płytki lepowe 10 szt.',
+   },
+   {
+      key: 'blocks',
+      title: 'Kostka woskowa na szczury 3 kg, bromadiolon',
+      unitCents: 14_900,
+      tax: 23,
+      wapro: 'Kostka woskowa 3 kg',
+   },
 ];
 
 const unlinkedGlue: LabPosition = {
@@ -37,11 +85,26 @@ const unlinkedGlue: LabPosition = {
 };
 
 const people: Array<[string, string]> = [
-   ['Anna', 'Kowalska'], ['Krzysztof', 'Wiśniewski'], ['Ewa', 'Nowak'], ['Piotr', 'Lewandowski'],
-   ['', ''], ['Marta', 'Zielińska'], ['Tomasz', 'Wójcik'], ['Katarzyna', 'Kamińska'],
-   ['', ''], ['Michał', 'Szymański'], ['Agnieszka', 'Woźniak'], ['Paweł', 'Dąbrowski'],
-   ['Joanna', 'Kozłowska'], ['', ''], ['Łukasz', 'Jankowski'], ['Magdalena', 'Mazur'],
-   ['Grzegorz', 'Krawczyk'], ['', ''], ['Barbara', 'Piotrowska'], ['Jakub', 'Grabowski'],
+   ['Anna', 'Kowalska'],
+   ['Krzysztof', 'Wiśniewski'],
+   ['Ewa', 'Nowak'],
+   ['Piotr', 'Lewandowski'],
+   ['', ''],
+   ['Marta', 'Zielińska'],
+   ['Tomasz', 'Wójcik'],
+   ['Katarzyna', 'Kamińska'],
+   ['', ''],
+   ['Michał', 'Szymański'],
+   ['Agnieszka', 'Woźniak'],
+   ['Paweł', 'Dąbrowski'],
+   ['Joanna', 'Kozłowska'],
+   ['', ''],
+   ['Łukasz', 'Jankowski'],
+   ['Magdalena', 'Mazur'],
+   ['Grzegorz', 'Krawczyk'],
+   ['', ''],
+   ['Barbara', 'Piotrowska'],
+   ['Jakub', 'Grabowski'],
 ];
 
 const companies = [
@@ -62,18 +125,24 @@ const places: Array<[string | null, string, string, string]> = [
    [null, 'ul. Lipowa 15A', '20-020', 'Lublin'],
 ];
 
-const buyerNotes: Record<number, string> = {
-   2: 'Proszę o dołączenie papierowej instrukcji i karty charakterystyki (SDS) – administracja budynku tego wymaga. Paczkę proszę zostawić u sąsiada spod 4/25.',
-   7: 'Proszę zapakować dyskretnie, dziękuję.',
-   9: 'Faktura na firmę, dane w formularzu Allegro. Dostawa w godz. 7–15.',
-   12: 'Czy mogę prosić o wysyłkę jeszcze dziś? Mamy wysyp myszy w magazynie.',
-};
+const buyerNotes = new Map([
+   [
+      2,
+      'Proszę o dołączenie papierowej instrukcji i karty charakterystyki (SDS) – administracja budynku tego wymaga. Paczkę proszę zostawić u sąsiada spod 4/25.',
+   ],
+   [7, 'Proszę zapakować dyskretnie, dziękuję.'],
+   [9, 'Faktura na firmę, dane w formularzu Allegro. Dostawa w godz. 7–15.'],
+   [
+      12,
+      'Czy mogę prosić o wysyłkę jeszcze dziś? Mamy wysyp myszy w magazynie.',
+   ],
+]);
 
-const sellerNotes: Record<number, string> = {
-   2: 'Dołożyć SDS + instrukcję. Stały klient – gratis rękawice.',
-   14: 'Sprawdzić NIP w GUS przed wystawieniem FV.',
-   16: 'Klient prosił o telefon przed wysyłką: 600 100 200.',
-};
+const sellerNotes = new Map([
+   [2, 'Dołożyć SDS + instrukcję. Stały klient – gratis rękawice.'],
+   [14, 'Sprawdzić NIP w GUS przed wystawieniem FV.'],
+   [16, 'Klient prosił o telefon przed wysyłką: 600 100 200.'],
+]);
 
 const invoiceOrders = new Set([5, 9, 14, 18]);
 const cashOnDelivery = new Set([2, 6, 11, 15, 19]);
@@ -106,16 +175,21 @@ function products(n: number): Array<LabPosition> {
    const second = catalog[(n * 5 + 1) % catalog.length];
    const third = catalog[(n * 7 + 2) % catalog.length];
    const items = [position(first, (n % 4) + 1)];
-   if (n % 3 !== 1 && second.key !== first.key) items.push(position(second, (n % 2) + 1));
-   if (n % 5 === 0 && third.key !== first.key && third.key !== second.key) items.push(position(third, 3));
+   if (n % 3 !== 1 && second.key !== first.key) {
+      items.push(position(second, (n % 2) + 1));
+   }
+   if (n % 5 === 0 && third.key !== first.key && third.key !== second.key) {
+      items.push(position(third, 3));
+   }
    return items;
 }
 
 function makeOrder(n: number): LabOrder {
    const invoice = invoiceOrders.has(n);
    const [firstName, lastName] = people[n - 1];
-   const [pointName, street, postalCode, city] = places[(n * 3) % places.length];
-   const hex = (n * 2654435761).toString(16).padStart(8, '0').slice(-8);
+   const [pointName, street, postalCode, city] =
+      places[(n * 3) % places.length];
+   const hex = (n * 2_654_435_761).toString(16).padStart(8, '0').slice(-8);
    const items =
       n === 1 ? [position(catalog[0], 2), unlinkedGlue] : products(n);
 
@@ -141,8 +215,8 @@ function makeOrder(n: number): LabOrder {
       fiscalNumber: null,
       receiptNumber: null,
       invoiceNumber: null,
-      buyerNote: buyerNotes[n] ?? null,
-      sellerNote: sellerNotes[n] ?? null,
+      buyerNote: buyerNotes.get(n) ?? null,
+      sellerNote: sellerNotes.get(n) ?? null,
    };
 }
 

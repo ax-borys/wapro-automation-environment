@@ -10,6 +10,9 @@ const items = [
    { label: 'Invoices', value: 'INVOICE' },
 ] as const;
 
+const isDocumentTypeFilter = (value: string): value is DocumentTypeFilter =>
+   items.some((item) => item.value === value);
+
 /** Switches the list between all orders, receipts and invoices. */
 export function RequiredDocumentTypeFilter({
    counts,
@@ -26,9 +29,11 @@ export function RequiredDocumentTypeFilter({
    return (
       <Tabs
          value={requiredDocumentType}
-         onValueChange={(value) =>
-            setRequiredDocumentTypeFilter(value as DocumentTypeFilter)
-         }
+         onValueChange={(value) => {
+            if (isDocumentTypeFilter(value)) {
+               setRequiredDocumentTypeFilter(value);
+            }
+         }}
       >
          <TabsList aria-label="Document type">
             {items.map(({ label, value }) => (

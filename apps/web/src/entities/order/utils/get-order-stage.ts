@@ -32,8 +32,12 @@ export function getOrderStage(order: OrderModel, offers: Offers): OrderStage {
    const invoice = order.requiredDocumentType === 'INVOICE';
    const status = invoice ? getInvoiceStatus(order) : getReceiptStatus(order);
 
-   if (status === 'RECORDED') return 'recorded';
-   if (status === 'RECORDING') return 'recording';
+   if (status === 'RECORDED') {
+      return 'recorded';
+   }
+   if (status === 'RECORDING') {
+      return 'recording';
+   }
 
    if (order.positions.some((p) => !isPositionLinked(p, offers))) {
       return 'blocked';

@@ -35,7 +35,8 @@ const PAGE_SIZE = 10;
 
 /** Smoothly centres `el` inside the scroll container, unless the user prefers reduced motion. */
 function centerIn(container: HTMLElement, el: HTMLElement) {
-   const offset = el.getBoundingClientRect().top - container.getBoundingClientRect().top;
+   const offset =
+      el.getBoundingClientRect().top - container.getBoundingClientRect().top;
    const free = container.clientHeight - el.offsetHeight;
    // A card taller than the viewport is aligned to the top so its header stays visible.
    const top = container.scrollTop + offset - Math.max(free / 2, 0);
@@ -45,13 +46,17 @@ function centerIn(container: HTMLElement, el: HTMLElement) {
 
 const matches = (order: LabOrder, query: string) => {
    const q = query.trim().toLowerCase();
-   if (!q) return true;
+   if (!q) {
+      return true;
+   }
    return [
       order.externalId,
       recipientName(order),
       ...order.positions.map((p) => p.title),
    ].some((text) => text.toLowerCase().includes(q));
 };
+
+const isOpen = (o: LabOrder) => ['needs-number', 'ready'].includes(getStage(o));
 
 export function PendingOrdersSimulation() {
    const sim = usePendingOrdersSimulation();
@@ -63,7 +68,9 @@ export function PendingOrdersSimulation() {
    const visible = useMemo(
       () =>
          sim.orders.filter(
-            (o) => (filter === 'ALL' || o.documentType === filter) && matches(o, query),
+            (o) =>
+               (filter === 'ALL' || o.documentType === filter) &&
+               matches(o, query),
          ),
       [sim.orders, filter, query],
    );
@@ -71,7 +78,10 @@ export function PendingOrdersSimulation() {
 
    const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
    const pageIndex = Math.min(page, pageCount - 1);
-   const pageOrders = visible.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE);
+   const pageOrders = visible.slice(
+      pageIndex * PAGE_SIZE,
+      (pageIndex + 1) * PAGE_SIZE,
+   );
    const pageIds = pageOrders.map((o) => o.id);
 
    const goToPage = (index: number) => {
@@ -84,10 +94,17 @@ export function PendingOrdersSimulation() {
       const index = pageOrders.findIndex((o) => o.id === id);
       const next = pageOrders
          .slice(index + 1)
-         .find((o) => !['recorded', 'recording', 'cancelled'].includes(getStage(o)));
+         .find(
+            (o) =>
+               !['recorded', 'recording', 'cancelled'].includes(getStage(o)),
+         );
       const container = scroller.current;
-      const el = next && container?.querySelector<HTMLElement>(`[data-order-id="${next.id}"]`);
-      if (container && el) centerIn(container, el);
+      const el =
+         next &&
+         container?.querySelector<HTMLElement>(`[data-order-id="${next.id}"]`);
+      if (container && el) {
+         centerIn(container, el);
+      }
    });
 
    // The order whose Record button was clicked last; we scroll once it's actually recorded.
@@ -95,12 +112,18 @@ export function PendingOrdersSimulation() {
 
    useEffect(() => {
       const id = awaitingId.current;
-      if (!id) return;
+      if (!id) {
+         return;
+      }
       const order = sim.orders.find((o) => o.id === id);
       const stage = order ? getStage(order) : null;
-      if (stage === 'recording' || stage === 'ready') return;
+      if (stage === 'recording' || stage === 'ready') {
+         return;
+      }
       // Recorded: move on. Anything else (reset, cancelled) just stops waiting.
-      if (stage === 'recorded') centerNextAfter(id);
+      if (stage === 'recorded') {
+         centerNextAfter(id);
+      }
       awaitingId.current = null;
    }, [sim.orders]);
 
@@ -110,35 +133,45 @@ export function PendingOrdersSimulation() {
    };
 
    // Cards fully inside the scroll area; F10 only acts on one of these.
-   const [fullyVisible, setFullyVisible] = useState<ReadonlySet<string>>(new Set());
+   const [fullyVisible, setFullyVisible] = useState<ReadonlySet<string>>(
+      new Set(),
+   );
    const pageKey = pageIds.join();
 
    useEffect(() => {
       const root = scroller.current;
-      if (!root || sim.phase !== 'ready') return;
+      if (!root || sim.phase !== 'ready') {
+         return;
+      }
       const observer = new IntersectionObserver(
          (entries) =>
             setFullyVisible((prev) => {
                const next = new Set(prev);
                for (const entry of entries) {
-                  const id = (entry.target as HTMLElement).dataset.orderId;
-                  if (!id) continue;
+                  const id = entry.target.getAttribute('data-order-id');
+                  if (!id) {
+                     continue;
+                  }
                   // 0.99, not 1: sub-pixel rounding can keep a fully shown card just under 1.
-                  if (entry.intersectionRatio >= 0.99) next.add(id);
-                  else next.delete(id);
+                  if (entry.intersectionRatio >= 0.99) {
+                     next.add(id);
+                  } else {
+                     next.delete(id);
+                  }
                }
                return next;
             }),
          { root, threshold: [0.99, 1] },
       );
-      root.querySelectorAll('[data-order-id]').forEach((el) => observer.observe(el));
+      root
+         .querySelectorAll('[data-order-id]')
+         .forEach((el) => observer.observe(el));
       return () => observer.disconnect();
    }, [pageKey, sim.phase]);
 
    // The card whose number field has focus, so F10 can save the typed number and record.
    const [focusedId, setFocusedId] = useState<string | null>(null);
 
-   const isOpen = (o: LabOrder) => ['needs-number', 'ready'].includes(getStage(o));
    const focusedOrder = pageOrders.find((o) => o.id === focusedId);
    /**
     * F10 target: the focused card if it's fully visible and open, otherwise the
@@ -147,18 +180,26 @@ export function PendingOrdersSimulation() {
    const f10Target =
       focusedOrder && fullyVisible.has(focusedOrder.id) && isOpen(focusedOrder)
          ? focusedOrder
-         : pageOrders.find((o) => fullyVisible.has(o.id) && getStage(o) === 'ready');
+         : pageOrders.find(
+              (o) => fullyVisible.has(o.id) && getStage(o) === 'ready',
+           );
 
    const onF10 = useEffectEvent((e: KeyboardEvent) => {
-      if (e.key !== 'F10' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== 'F10' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
+         return;
+      }
       // Stops the browser's own F10 (menu bar on Windows/Linux).
       e.preventDefault();
-      if (e.repeat || !f10Target) return;
+      if (e.repeat || !f10Target) {
+         return;
+      }
 
       const active = document.activeElement;
       if (f10Target.id === focusedId && active instanceof HTMLInputElement) {
          const typed = active.value.trim();
-         if (!typed && !getDocumentNumber(f10Target)) return;
+         if (!typed && !getDocumentNumber(f10Target)) {
+            return;
+         }
          if (typed && typed !== String(getDocumentNumber(f10Target) ?? '')) {
             sim.toLab(f10Target, visibleIds).setNumber(typed);
          }
@@ -180,7 +221,8 @@ export function PendingOrdersSimulation() {
 
    // Like the real list, "select all" covers the current page.
    const selectedVisible = pageOrders.filter((o) => sim.selected.has(o.id));
-   const allSelected = pageOrders.length > 0 && selectedVisible.length === pageOrders.length;
+   const allSelected =
+      pageOrders.length > 0 && selectedVisible.length === pageOrders.length;
    const readySelected = selectedVisible.filter((o) => getStage(o) === 'ready');
 
    return (
@@ -193,12 +235,18 @@ export function PendingOrdersSimulation() {
                   onCheckedChange={() =>
                      sim.setSelected(
                         allSelected
-                           ? new Set([...sim.selected].filter((id) => !pageIds.includes(id)))
+                           ? new Set(
+                                [...sim.selected].filter(
+                                   (id) => !pageIds.includes(id),
+                                ),
+                             )
                            : new Set([...sim.selected, ...pageIds]),
                      )
                   }
                />
-               {selectedVisible.length ? `${selectedVisible.length} selected` : `Select all (${pageOrders.length})`}
+               {selectedVisible.length
+                  ? `${selectedVisible.length} selected`
+                  : `Select all (${pageOrders.length})`}
             </label>
             {selectedVisible.length ? (
                <Button
@@ -229,7 +277,11 @@ export function PendingOrdersSimulation() {
                />
             </div>
 
-            <div role="radiogroup" aria-label="Document type" className="inline-flex rounded-lg bg-muted p-0.5">
+            <div
+               role="radiogroup"
+               aria-label="Document type"
+               className="inline-flex rounded-lg bg-muted p-0.5"
+            >
                {(['ALL', 'RECEIPT', 'INVOICE'] as const).map((value) => (
                   <button
                      key={value}
@@ -242,11 +294,18 @@ export function PendingOrdersSimulation() {
                      }}
                      className={cn(
                         'h-7 cursor-pointer rounded-md px-2.5 text-sm font-medium text-muted-foreground',
-                        filter === value && 'bg-background text-foreground shadow-sm',
+                        filter === value &&
+                           'bg-background text-foreground shadow-sm',
                      )}
                   >
-                     {value === 'ALL' ? 'All' : value === 'RECEIPT' ? 'Receipts' : 'Invoices'}{' '}
-                     <span className="text-xs tabular-nums opacity-70">{counts[value]}</span>
+                     {value === 'ALL'
+                        ? 'All'
+                        : value === 'RECEIPT'
+                          ? 'Receipts'
+                          : 'Invoices'}{' '}
+                     <span className="text-xs tabular-nums opacity-70">
+                        {counts[value]}
+                     </span>
                   </button>
                ))}
             </div>
@@ -254,7 +313,12 @@ export function PendingOrdersSimulation() {
             <span className="text-sm text-muted-foreground tabular-nums">
                {recorded}/{sim.orders.length} recorded
             </span>
-            <Button size="sm" variant="ghost" onClick={sim.reset} title="Start the simulation again">
+            <Button
+               size="sm"
+               variant="ghost"
+               onClick={sim.reset}
+               title="Start the simulation again"
+            >
                <ArrowCounterClockwiseIcon /> Reset
             </Button>
          </div>
@@ -267,7 +331,9 @@ export function PendingOrdersSimulation() {
                         <Spinner />
                      </EmptyMedia>
                      <EmptyTitle className="shimmer">
-                        {sim.phase === 'offers' ? 'Loading offers…' : 'Loading orders…'}
+                        {sim.phase === 'offers'
+                           ? 'Loading offers…'
+                           : 'Loading orders…'}
                      </EmptyTitle>
                      <EmptyDescription>
                         Simulated: offers load first, then the pending orders.
@@ -283,15 +349,27 @@ export function PendingOrdersSimulation() {
                            key={order.id}
                            data-order-id={order.id}
                            onFocus={(e) =>
-                              setFocusedId(e.target instanceof HTMLInputElement ? order.id : null)
+                              setFocusedId(
+                                 e.target instanceof HTMLInputElement
+                                    ? order.id
+                                    : null,
+                              )
                            }
                            onBlur={(e) => {
-                              if (!e.currentTarget.contains(e.relatedTarget)) setFocusedId(null);
+                              if (!e.currentTarget.contains(e.relatedTarget)) {
+                                 setFocusedId(null);
+                              }
                            }}
                         >
                            <SplitCard
-                              lab={{ ...lab, record: () => recordAndFollow(order) }}
-                              recordShortcut={{ key: 'F10', active: f10Target?.id === order.id }}
+                              lab={{
+                                 ...lab,
+                                 record: () => recordAndFollow(order),
+                              }}
+                              recordShortcut={{
+                                 key: 'F10',
+                                 active: f10Target?.id === order.id,
+                              }}
                            />
                         </div>
                      );
@@ -301,7 +379,9 @@ export function PendingOrdersSimulation() {
                <Empty className="w-full">
                   <EmptyHeader>
                      <EmptyTitle>No orders found</EmptyTitle>
-                     <EmptyDescription>No orders match the search or filter.</EmptyDescription>
+                     <EmptyDescription>
+                        No orders match the search or filter.
+                     </EmptyDescription>
                   </EmptyHeader>
                </Empty>
             )}

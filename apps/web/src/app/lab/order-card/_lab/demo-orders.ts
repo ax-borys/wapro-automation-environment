@@ -49,7 +49,7 @@ const paste: LabPosition = {
    title: 'Trutka na myszy i szczury – pasta 1 kg, brodifakum',
    offerExternalId: '17234418851',
    quantity: 2,
-   priceCents: 11980,
+   priceCents: 11_980,
    tax: 23,
    linkedProducts: [{ name: 'Pasta Brodifakum 1 kg', quantity: 1 }],
 };
@@ -74,7 +74,7 @@ const gel: LabPosition = {
    title: 'Żel na karaluchy i prusaki 30 g – strzykawka',
    offerExternalId: '17251187420',
    quantity: 3,
-   priceCents: 10470,
+   priceCents: 10_470,
    tax: 8,
    linkedProducts: [{ name: 'Żel owadobójczy 30 g', quantity: 1 }],
 };
@@ -179,12 +179,13 @@ export const demoOrders: Array<LabOrder> = [
          },
       },
       positions: [paste, parcelLocker(1399)],
-      fiscalNumber: 48213,
+      fiscalNumber: 48_213,
    },
    {
       ...base,
       id: 'o-invoice',
-      buyerNote: 'Faktura na firmę, dane w formularzu Allegro. Dostawa w godz. 7–15.',
+      buyerNote:
+         'Faktura na firmę, dane w formularzu Allegro. Dostawa w godz. 7–15.',
       sellerNote: 'Sprawdzić NIP w GUS przed wystawieniem FV.',
       externalId: '71aa3c09-6b3f-11f0-a4b7-2e5d7f9a1c87',
       documentType: 'INVOICE',
@@ -206,8 +207,8 @@ export const demoOrders: Array<LabOrder> = [
       },
       packages: 3,
       positions: [
-         { ...station, quantity: 4, priceCents: 35988 },
-         { ...paste, quantity: 5, priceCents: 29950 },
+         { ...station, quantity: 4, priceCents: 35_988 },
+         { ...paste, quantity: 5, priceCents: 29_950 },
          parcelLocker(2499),
       ],
    },
@@ -219,7 +220,11 @@ export const demoOrders: Array<LabOrder> = [
       documentType: 'RECEIPT',
       payment: 'PREPAID',
       status: 'RECORDED',
-      recipient: { firstName: 'Piotr', lastName: 'Lewandowski', companyName: '' },
+      recipient: {
+         firstName: 'Piotr',
+         lastName: 'Lewandowski',
+         companyName: '',
+      },
       preparedAt: '2026-12-18T08:12:00',
       delivery: {
          pointName: 'Paczkomat GDA05N',
@@ -231,7 +236,7 @@ export const demoOrders: Array<LabOrder> = [
          },
       },
       positions: [gel, parcelLocker(1399)],
-      fiscalNumber: 48190,
+      fiscalNumber: 48_190,
       receiptNumber: 'PAR 1187/12/2026',
    },
    {

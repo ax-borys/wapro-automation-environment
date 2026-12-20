@@ -59,10 +59,18 @@ export type Stage =
    | 'recorded';
 
 export function getStage(order: LabOrder): Stage {
-   if (order.cancelled) return 'cancelled';
-   if (order.status === 'RECORDED') return 'recorded';
-   if (order.status === 'RECORDING') return 'recording';
-   if (getUnlinked(order).length) return 'blocked';
+   if (order.cancelled) {
+      return 'cancelled';
+   }
+   if (order.status === 'RECORDED') {
+      return 'recorded';
+   }
+   if (order.status === 'RECORDING') {
+      return 'recording';
+   }
+   if (getUnlinked(order).length) {
+      return 'blocked';
+   }
    return getDocumentNumber(order) ? 'ready' : 'needs-number';
 }
 
@@ -136,7 +144,6 @@ export function useLabOrder(initial: LabOrder): Lab {
    };
 }
 
-
 /* ---------- Formatting ---------- */
 
 export const formatPln = (value: currency.Any) =>
@@ -160,8 +167,7 @@ export const shortId = (externalId: string) => externalId.slice(0, 8);
 export const lineGross = (p: LabPosition) =>
    currency(p.priceCents, { fromCents: true });
 
-export const lineNet = (p: LabPosition) =>
-   lineGross(p).divide(1 + p.tax / 100);
+export const lineNet = (p: LabPosition) => lineGross(p).divide(1 + p.tax / 100);
 
 /** Sums lines with each line's own VAT rate (the current card divides by 1.23). */
 export function getTotals(order: LabOrder) {
@@ -294,7 +300,10 @@ export function OrderLink({
          )}
       >
          <span>
-            Order <span className="font-mono">#{full ? order.externalId : shortId(order.externalId)}</span>
+            Order{' '}
+            <span className="font-mono">
+               #{full ? order.externalId : shortId(order.externalId)}
+            </span>
          </span>
          <ArrowSquareOutIcon className="size-3.5 text-muted-foreground group-hover:text-foreground" />
       </a>
@@ -318,7 +327,9 @@ export function PaymentLabel({
          title={label}
          className={cn(
             'inline-flex items-center gap-1.5 text-sm',
-            prepaid ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300',
+            prepaid
+               ? 'text-muted-foreground'
+               : 'text-amber-700 dark:text-amber-300',
             className,
          )}
       >
@@ -345,7 +356,9 @@ export function DocumentLabel({
          title={label}
          className={cn(
             'inline-flex items-center gap-1.5 text-sm',
-            invoice ? 'text-violet-700 dark:text-violet-300' : 'text-muted-foreground',
+            invoice
+               ? 'text-violet-700 dark:text-violet-300'
+               : 'text-muted-foreground',
             className,
          )}
       >
@@ -397,7 +410,9 @@ export function PositionTitle({
          </a>
       );
 
-   if (!position.linkedProducts.length) return title;
+   if (!position.linkedProducts.length) {
+      return title;
+   }
 
    return (
       <Tooltip>
@@ -415,7 +430,9 @@ export function PositionTitle({
 }
 
 export function LinkedState({ position }: { position: LabPosition }) {
-   if (position.kind === 'delivery') return null;
+   if (position.kind === 'delivery') {
+      return null;
+   }
    const linked = !!position.linkedProducts.length;
    return (
       <span
@@ -424,7 +441,11 @@ export function LinkedState({ position }: { position: LabPosition }) {
             linked ? 'text-muted-foreground' : 'text-red-600 dark:text-red-400',
          )}
       >
-         {linked ? <LinkIcon className="size-3" /> : <WarningIcon className="size-3" />}
+         {linked ? (
+            <LinkIcon className="size-3" />
+         ) : (
+            <WarningIcon className="size-3" />
+         )}
          {linked
             ? `${position.linkedProducts.length} WAPRO ${position.linkedProducts.length === 1 ? 'product' : 'products'}`
             : 'Not linked'}
@@ -495,15 +516,24 @@ export function DocumentNumbers({
    className?: string;
 }) {
    const values = [
-      order.fiscalNumber ? (['Fiscal', String(order.fiscalNumber)] as const) : null,
+      order.fiscalNumber
+         ? (['Fiscal', String(order.fiscalNumber)] as const)
+         : null,
       order.receiptNumber ? (['Receipt', order.receiptNumber] as const) : null,
       order.invoiceNumber ? (['Invoice', order.invoiceNumber] as const) : null,
    ].filter((v) => v !== null);
 
-   if (!values.length) return null;
+   if (!values.length) {
+      return null;
+   }
 
    return (
-      <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1', className)}>
+      <div
+         className={cn(
+            'flex flex-wrap items-center gap-x-4 gap-y-1',
+            className,
+         )}
+      >
          {values.map(([label, value]) => (
             <CopyValue key={label} label={label} value={value} />
          ))}
@@ -527,7 +557,9 @@ export function OrderMenu({ lab }: { lab: Lab }) {
                <DropdownMenuLabel>Actions</DropdownMenuLabel>
                <DropdownMenuItem
                   disabled={locked}
-                  onSelect={() => lab.setDocumentType(invoice ? 'RECEIPT' : 'INVOICE')}
+                  onSelect={() =>
+                     lab.setDocumentType(invoice ? 'RECEIPT' : 'INVOICE')
+                  }
                >
                   {invoice ? <ReceiptIcon /> : <InvoiceIcon />}
                   {invoice ? 'Require receipt' : 'Require invoice'}
@@ -561,7 +593,10 @@ export function NumberInput({
    const invoice = lab.order.documentType === 'INVOICE';
    const current = getDocumentNumber(lab.order);
    const [value, setValue] = useState(current ? String(current) : '');
-   const disabled = lab.stage === 'recorded' || lab.stage === 'recording' || lab.stage === 'cancelled';
+   const disabled =
+      lab.stage === 'recorded' ||
+      lab.stage === 'recording' ||
+      lab.stage === 'cancelled';
 
    return (
       <form
@@ -580,10 +615,14 @@ export function NumberInput({
             aria-label={invoice ? 'Invoice number' : 'Fiscal number'}
             value={value}
             onChange={(e) => {
-               if (invoice || /^\d*$/.test(e.target.value)) setValue(e.target.value);
+               if (invoice || /^\d*$/.test(e.target.value)) {
+                  setValue(e.target.value);
+               }
             }}
             onBlur={() => {
-               if (value.trim() !== (current ? String(current) : '')) lab.setNumber(value.trim());
+               if (value.trim() !== (current ? String(current) : '')) {
+                  lab.setNumber(value.trim());
+               }
             }}
             className="h-9 w-36 font-mono tabular-nums"
          />
@@ -595,13 +634,22 @@ export function NumberPopoverButton({ lab }: { lab: Lab }) {
    const [open, setOpen] = useState(false);
    const invoice = lab.order.documentType === 'INVOICE';
    const current = getDocumentNumber(lab.order);
-   const disabled = lab.stage === 'recorded' || lab.stage === 'recording' || lab.stage === 'cancelled';
+   const disabled =
+      lab.stage === 'recorded' ||
+      lab.stage === 'recording' ||
+      lab.stage === 'cancelled';
 
    return (
       <Popover open={open} onOpenChange={setOpen}>
          <PopoverTrigger asChild>
             <Button
-               variant={current ? 'outline' : lab.stage === 'needs-number' ? 'default' : 'outline'}
+               variant={
+                  current
+                     ? 'outline'
+                     : lab.stage === 'needs-number'
+                       ? 'default'
+                       : 'outline'
+               }
                disabled={disabled}
             >
                {invoice ? <InvoiceIcon /> : <CashRegisterIcon />}
@@ -618,8 +666,15 @@ export function NumberPopoverButton({ lab }: { lab: Lab }) {
             <p className="mb-2 text-sm font-medium">
                {invoice ? 'Invoice number' : 'Fiscal number'}
             </p>
-            <NumberInput lab={lab} autoFocus onSaved={() => setOpen(false)} className="[&_input]:w-full" />
-            <p className="mt-2 text-xs text-muted-foreground">Press Enter to save.</p>
+            <NumberInput
+               lab={lab}
+               autoFocus
+               onSaved={() => setOpen(false)}
+               className="[&_input]:w-full"
+            />
+            <p className="mt-2 text-xs text-muted-foreground">
+               Press Enter to save.
+            </p>
          </PopoverContent>
       </Popover>
    );
@@ -663,7 +718,10 @@ export function RecordButton({
             variant="outline"
             size={size}
             disabled
-            className={cn('text-green-700 dark:text-green-300 disabled:opacity-100', className)}
+            className={cn(
+               'text-green-700 dark:text-green-300 disabled:opacity-100',
+               className,
+            )}
          >
             <SealCheckIcon /> Recorded
          </Button>
@@ -727,12 +785,14 @@ export function DeliveryBlock({
             {pointName ?? 'Courier delivery'}
             {withPackages ? (
                <span className="ml-2 font-normal text-muted-foreground">
-                  · {order.packages} {order.packages === 1 ? 'package' : 'packages'}
+                  · {order.packages}{' '}
+                  {order.packages === 1 ? 'package' : 'packages'}
                </span>
             ) : null}
          </p>
          <p className="truncate text-xs text-muted-foreground">
-            {address.street}, {address.postalCode} {address.city}, {address.countryCode}
+            {address.street}, {address.postalCode} {address.city},{' '}
+            {address.countryCode}
          </p>
       </div>
    );
@@ -771,11 +831,18 @@ function Note({ kind, text }: { kind: NoteKind; text: string }) {
    const long = text.length > 140;
 
    return (
-      <div className={cn('flex min-w-0 gap-2 rounded-lg px-3 py-2 text-sm', box)}>
+      <div
+         className={cn('flex min-w-0 gap-2 rounded-lg px-3 py-2 text-sm', box)}
+      >
          <Icon className={cn('mt-0.5 size-4 shrink-0', icon)} weight="fill" />
          <div className="min-w-0">
             <span className="mr-1.5 font-medium">{label}:</span>
-            <span className={cn('whitespace-pre-line', !expanded && long && 'line-clamp-2')}>
+            <span
+               className={cn(
+                  'whitespace-pre-line',
+                  !expanded && long && 'line-clamp-2',
+               )}
+            >
                {text}
             </span>
             {long ? (
@@ -803,7 +870,9 @@ export function OrderNotes({
    layout?: 'stack' | 'row';
 }) {
    const notes = getNotes(order);
-   if (!notes.length) return null;
+   if (!notes.length) {
+      return null;
+   }
    return (
       <div
          className={cn(
@@ -822,7 +891,9 @@ export function OrderNotes({
 /** Icon-only version for dense layouts; the text shows on hover or focus. */
 export function NotesIndicator({ order }: { order: LabOrder }) {
    const notes = getNotes(order);
-   if (!notes.length) return null;
+   if (!notes.length) {
+      return null;
+   }
    return (
       <span className="flex items-center gap-1">
          {notes.map(([kind, text]) => {

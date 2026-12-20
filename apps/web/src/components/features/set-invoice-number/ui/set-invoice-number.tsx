@@ -46,7 +46,9 @@ function InvoiceNumberField({
    const save = () => {
       const number = value.trim();
 
-      if (number === saved) return;
+      if (number === saved) {
+         return;
+      }
 
       if (!number) {
          clearDraftInvoiceNumber(orderId);

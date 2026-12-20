@@ -18,7 +18,9 @@ export function CopyValue({
    const [copied, setCopied] = useState(false);
 
    useEffect(() => {
-      if (!copied) return;
+      if (!copied) {
+         return;
+      }
       const timer = setTimeout(() => setCopied(false), 1200);
       return () => clearTimeout(timer);
    }, [copied]);

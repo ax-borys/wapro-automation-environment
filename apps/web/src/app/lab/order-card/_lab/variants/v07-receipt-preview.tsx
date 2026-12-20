@@ -24,7 +24,12 @@ import {
    useLabOrder,
 } from '../shared';
 
-const rateLetter: Record<number, string> = { 23: 'A', 8: 'B', 5: 'C', 0: 'D' };
+const rateLetter = new Map([
+   [23, 'A'],
+   [8, 'B'],
+   [5, 'C'],
+   [0, 'D'],
+]);
 
 /** The right half previews the document as it will land in WAPRO. */
 export function V07ReceiptPreview({ order: initial }: { order: LabOrder }) {
@@ -43,7 +48,10 @@ export function V07ReceiptPreview({ order: initial }: { order: LabOrder }) {
       >
          <div className="flex min-w-0 flex-col gap-4">
             <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-               <Checkbox checked={lab.isSelected} onCheckedChange={lab.toggleSelected} />
+               <Checkbox
+                  checked={lab.isSelected}
+                  onCheckedChange={lab.toggleSelected}
+               />
                <OrderLink order={order} />
                <StatusChip stage={stage} />
                <span className="ml-auto">
@@ -60,10 +68,15 @@ export function V07ReceiptPreview({ order: initial }: { order: LabOrder }) {
                   <li key={p.id} className="flex items-center gap-3">
                      <Thumb position={p} />
                      <div className="min-w-0 flex-1">
-                        <PositionTitle position={p} className="block truncate text-sm font-medium" />
+                        <PositionTitle
+                           position={p}
+                           className="block truncate text-sm font-medium"
+                        />
                         <LinkedState position={p} />
                      </div>
-                     {!p.linkedProducts.length ? <LinkOfferButton lab={lab} position={p} /> : null}
+                     {!p.linkedProducts.length ? (
+                        <LinkOfferButton lab={lab} position={p} />
+                     ) : null}
                   </li>
                ))}
             </ul>
@@ -90,10 +103,12 @@ export function V07ReceiptPreview({ order: initial }: { order: LabOrder }) {
                         <p className="truncate">{p.title}</p>
                         <p className="flex justify-between text-muted-foreground">
                            <span>
-                              {p.quantity} × {formatPln(lineGross(p).divide(p.quantity))}
+                              {p.quantity} ×{' '}
+                              {formatPln(lineGross(p).divide(p.quantity))}
                            </span>
                            <span className="text-foreground">
-                              {formatPln(lineGross(p))} {rateLetter[p.tax] ?? '?'}
+                              {formatPln(lineGross(p))}{' '}
+                              {rateLetter.get(p.tax) ?? '?'}
                            </span>
                         </p>
                      </li>
@@ -101,9 +116,12 @@ export function V07ReceiptPreview({ order: initial }: { order: LabOrder }) {
                </ul>
                <div className="my-3 border-t border-dashed" />
                {[...totals.byRate].map(([rate, vat]) => (
-                  <p key={rate} className="flex justify-between text-muted-foreground">
+                  <p
+                     key={rate}
+                     className="flex justify-between text-muted-foreground"
+                  >
                      <span>
-                        PTU {rateLetter[rate] ?? '?'} {rate}%
+                        PTU {rateLetter.get(rate) ?? '?'} {rate}%
                      </span>
                      <span>{formatPln(vat)}</span>
                   </p>
@@ -114,14 +132,22 @@ export function V07ReceiptPreview({ order: initial }: { order: LabOrder }) {
                </p>
                <div className="my-3 border-t border-dashed" />
                <p className="flex justify-between">
-                  <span className="text-muted-foreground">{invoice ? 'Nr faktury' : 'Nr fiskalny'}</span>
-                  <span className={cn(!number && 'text-amber-600 dark:text-amber-400')}>
+                  <span className="text-muted-foreground">
+                     {invoice ? 'Nr faktury' : 'Nr fiskalny'}
+                  </span>
+                  <span
+                     className={cn(
+                        !number && 'text-amber-600 dark:text-amber-400',
+                     )}
+                  >
                      {number ?? '— missing —'}
                   </span>
                </p>
                {order.receiptNumber ? (
                   <p className="flex justify-between">
-                     <span className="text-muted-foreground">Dokument WAPRO</span>
+                     <span className="text-muted-foreground">
+                        Dokument WAPRO
+                     </span>
                      <span>{order.receiptNumber}</span>
                   </p>
                ) : null}

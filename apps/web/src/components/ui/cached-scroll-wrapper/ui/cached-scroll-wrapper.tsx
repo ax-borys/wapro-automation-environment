@@ -35,10 +35,17 @@ export function CachedScrollWrapper({
    cacheKey,
    onScroll,
    ...props
-}: React.ComponentProps<'div'> & { cacheKey: string }) {
+}: Omit<React.ComponentProps<'div'>, 'ref'> & {
+   cacheKey: string;
+   ref?: React.Ref<HTMLDivElement | null>;
+}) {
    const wrapperRef = useRef<HTMLDivElement>(null);
 
-   useImperativeHandle(ref, () => wrapperRef.current!, []);
+   useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(
+      ref,
+      () => wrapperRef.current,
+      [],
+   );
 
    // Restore once per key, before paint. Read imperatively so we don't subscribe.
    useLayoutEffect(() => {
