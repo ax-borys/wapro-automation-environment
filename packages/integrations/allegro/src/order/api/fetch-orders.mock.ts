@@ -37,6 +37,32 @@ const FULFILLMENT: Array<RawOrder['fulfillment']['status']> = [
    'READY_FOR_SHIPMENT',
 ];
 
+// Picked by order index, so the same orders always get the same notes.
+const BUYER_NOTES: Array<string | null> = [
+   'Proszę o wysyłkę do piątku, to prezent.',
+   null,
+   'Proszę nie dołączać paragonu do paczki.',
+   null,
+   null,
+   'Dzień dobry,\nproszę o staranne zapakowanie, poprzednie zamówienie przyszło uszkodzone.\nZ góry dziękuję!',
+   null,
+   // Allegro can send a message with nothing in it; it must show as no note.
+   '   ',
+];
+
+const SELLER_NOTES: Array<string | null> = [
+   null,
+   'Klient dzwonił: zamienić kolor na czarny.',
+   null,
+   'Dołożyć gratis (próbka).',
+   null,
+   null,
+   'Sprawdzić stan magazynowy przed wysyłką.',
+];
+
+/** Orders whose seller note changes every minute, like a note edited on Allegro. */
+const isEditedOrder = (i: number) => i % 10 === 2;
+
 const buildOrder = (i: number): RawOrder => {
    const n = i + 1;
    const status = STATUSES[i % STATUSES.length];
@@ -142,8 +168,11 @@ const buildOrder = (i: number): RawOrder => {
          },
       },
 
-      messageToSeller: i % 4 === 0 ? `Buyer note ${n}` : null,
-      note: i % 5 === 0 ? { text: `Seller note ${n}` } : null,
+      messageToSeller: BUYER_NOTES[i % BUYER_NOTES.length],
+      note:
+         SELLER_NOTES[i % SELLER_NOTES.length] === null
+            ? null
+            : { text: SELLER_NOTES[i % SELLER_NOTES.length] },
 
       // Newer orders have a higher index-free timestamp: order #1 is the newest
       updatedAt: new Date(BASE_TIME - i * 1 * HOUR).toISOString(),
@@ -169,7 +198,16 @@ export async function fetchOrders(
    const pagesLimit = options?.pagesLimit ?? Infinity;
    const pageSize = options?.pageSize ?? 100;
 
-   let orders = MOCK_ORDERS;
+   // Allegro keeps updatedAt when a note is edited, and so does this.
+   const editedAt = new Date().toLocaleTimeString('pl-PL', {
+      hour: '2-digit',
+      minute: '2-digit',
+   });
+   let orders = MOCK_ORDERS.map((order, i) =>
+      isEditedOrder(i)
+         ? { ...order, note: { text: `Notatka zmieniona o ${editedAt}.` } }
+         : order,
+   );
 
    if (options?.status) {
       orders = orders.filter((o) => o.status === options.status);
