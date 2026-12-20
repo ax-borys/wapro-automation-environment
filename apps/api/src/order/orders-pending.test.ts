@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseErrorBody } from '../test/error-body';
 import { testClient } from 'hono/testing';
 import { fetchCursor, saveCursor } from '@wae/allegro';
-import { db, offersTable, ordersTable } from '@wae/db';
+import { customersTable, db, offersTable, ordersTable } from '@wae/db';
 import { app } from '../app';
 import { allegroJwt, fakeAllegro, rawOrder } from '@wae/allegro/testing';
 import { eq } from 'drizzle-orm';
@@ -293,6 +293,37 @@ describe('GET /order/orders/pending', () => {
       expect(await pullWithNote('Fragile')).toBeNull();
       expect(await pullWithNote('Fragile')).toBe('Fragile');
    });
+
+   it('saves and refreshes more orders than SQLite allows in one lookup', async () => {
+      const alice = addAllegroUser('alice');
+      const orders = Array.from({ length: 2500 }, (_, i) =>
+         rawOrder(`order-${i}`, {
+            // Every tenth buyer orders twice, so customers are shared across batches.
+            buyerLogin: `buyer-${i % 2250}`,
+            sellerNote: i === 2499 ? 'Last one' : null,
+         }),
+      );
+      fakeAllegro({
+         alice: { token: alice.accessToken!, offers: ['offer-1'], orders },
+      });
+
+      expect(await pendingOrders()).toHaveLength(2500);
+
+      orders[0] = rawOrder('order-0', {
+         buyerLogin: 'buyer-0',
+         sellerNote: 'First one',
+      });
+      const refreshed = await pendingOrders();
+
+      expect(refreshed).toHaveLength(2500);
+      expect(
+         refreshed
+            .flatMap((order) => (order.sellerNote ? [order.sellerNote] : []))
+            .sort((a, b) => a.localeCompare(b)),
+      ).toEqual(['First one', 'Last one']);
+      expect(await db.select().from(ordersTable)).toHaveLength(2500);
+      expect(await db.select().from(customersTable)).toHaveLength(2250);
+   }, 60_000);
 
    it('does not store an order twice when it is pulled again', async () => {
       const alice = addAllegroUser('alice');

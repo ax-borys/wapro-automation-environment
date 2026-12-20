@@ -17,4 +17,5 @@ export default function distributeNumber(
 
 export { runtimeError } from './runtime-errors';
 export { requiredEnv } from './env';
+export { chunk } from './utils/chunk';
 export { type HandledStatusCodes } from './app-error';

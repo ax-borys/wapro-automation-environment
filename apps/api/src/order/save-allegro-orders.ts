@@ -16,6 +16,7 @@ import {
 import { obtainAddresses } from '@wae/address';
 import { obtainCustomers } from '@wae/customer';
 import { syncOffers } from '@wae/offer';
+import { chunk } from '@wae/core';
 
 export type AllegroOrder = Awaited<
    ReturnType<typeof allegro.pullProcessingOrdersSince>
@@ -29,6 +30,12 @@ function byClientTag<T extends { clientTag: string | null }>(
 }
 
 /**
+ * Orders saved per batch. Each batch looks entities up with one OR term per
+ * order, and SQLite rejects an expression deeper than 1000 terms.
+ */
+const BATCH_SIZE = 200;
+
+/**
  * Saves orders pulled from Allegro with their offers, customers, recipients, deliveries
  * and addresses. Orders that already exist are left as they are.
  */
@@ -36,10 +43,13 @@ export async function saveAllegroOrders(
    tx: Tx,
    allegroOrders: Array<AllegroOrder>,
 ) {
-   if (!allegroOrders.length) {
-      return;
+   // One after another: a batch may reuse a customer saved by an earlier one.
+   for (const batch of chunk(allegroOrders, BATCH_SIZE)) {
+      await saveBatch(tx, batch);
    }
+}
 
+async function saveBatch(tx: Tx, allegroOrders: Array<AllegroOrder>) {
    await syncOffers(tx, allegro.extractInvolvedOffersFromOrders(allegroOrders));
 
    const customerAddresses = byClientTag(
