@@ -1,3 +1,3 @@
 export * from './fetch-orders';
-export * from './cancel-orders';
+export * from './move-orders';
 export * from './sync-orders';

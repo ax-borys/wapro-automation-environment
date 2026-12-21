@@ -1,6 +1,6 @@
 # Order architecture
 
-Status: agreed design. Only the schema (step 1) is built. Branch: `refactor/channel-independent-core`.
+Status: agreed design. Built so far: the schema (step 1) and the order status rules (part of step 2). Branch: `refactor/channel-independent-core`.
 
 ## Principles
 
@@ -240,7 +240,7 @@ Removed: `customers`, `recipients`, `deliveries`.
 
 ## Order of work
 
-1. Schema: new tables, app-generated ids, no `clientTag`
+1. Schema: new tables, app-generated ids, no `clientTag`; the matching types in `@wae/types`
 2. Core: status rules, `ChannelOrder` validation, `importOrders`
 3. Allegro adapter
 4. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery products
@@ -249,6 +249,7 @@ Removed: `customers`, `recipients`, `deliveries`.
 
 ## Open questions
 
+- SQLite allows one writer at a time. While receipts are being created in WAPRO, every other write (cancelling, importing) fails at once with "database is locked". Decide in step 4. Suggested: queue our write transactions in the app. SQLite's own busy timeout isn't an option if it blocks Node while the other transaction needs it to finish.
 - How many Allegro accounts are connected in production? Existing orders don't say which one they came from.
 - Can pending orders be imported again instead of migrated? Receipt/invoice choices changed on them in WAE would be lost.
 - Staff can change `requiredDocumentType` in WAE. Should a later import overwrite it? Suggested: no, their choice wins.
