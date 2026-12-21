@@ -1,45 +1,52 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
-import { migrate } from 'drizzle-orm/libsql/migrator';
 import { reset } from 'drizzle-seed';
 import {
    addressesTable,
-   customersTable,
-   deliveriesTable,
+   channelsTable,
+   contactsTable,
+   deliveryMethodsTable,
    filePath,
+   fulfillmentsTable,
+   importFailuresTable,
    initDb,
    invoicesTable,
    itemsTable,
-   migrationsFolder,
    offersTable,
    ordersTable,
+   paymentsTable,
+   pickupPointsTable,
    positionsTable,
    productsTable,
    receiptsTable,
-   recipientsTable,
+   schemaSqlFile,
 } from '@wae/db';
 
 const tables = [
    addressesTable,
-   customersTable,
-   recipientsTable,
-   deliveriesTable,
-   ordersTable,
-   receiptsTable,
+   channelsTable,
+   contactsTable,
+   deliveryMethodsTable,
+   fulfillmentsTable,
+   importFailuresTable,
    invoicesTable,
+   itemsTable,
+   offersTable,
+   ordersTable,
+   paymentsTable,
+   pickupPointsTable,
    positionsTable,
    productsTable,
-   offersTable,
-   itemsTable,
+   receiptsTable,
 ];
 
 const DB_FILENAME = 'vitest.test.db';
 
 /**
- * Gives the test file its own SQLite database: a migrated temp file, emptied before
- * each test and removed after the file. Call it once in a Vitest setup file.
+ * Gives the test file its own SQLite database: a temp file with the current
+ * schema, emptied before each test and removed after the file. Call it once in a Vitest setup file.
  */
 export function useTestDb() {
    let dir: string | null = null;
@@ -61,7 +68,7 @@ export function useTestDb() {
       db = initDb(testFilePath);
       assertTestDb();
 
-      await migrate(db, { migrationsFolder });
+      await db.$client.executeMultiple(readFileSync(schemaSqlFile, 'utf8'));
    });
 
    beforeEach(async () => {

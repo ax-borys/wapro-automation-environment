@@ -5,7 +5,8 @@
    "types": "./dist/index.d.ts",
    "type": "module",
    "scripts": {
-      "build": "tsc -b && tsdown"
+      "build": "tsc -b && tsdown && pnpm build:sql",
+      "build:sql": "drizzle-kit export --dialect sqlite --schema ./src/schemas/index.ts > dist/schema.sql"
    },
    "dependencies": {
       "@libsql/client": "^0.17.4",

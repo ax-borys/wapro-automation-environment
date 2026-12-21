@@ -1,23 +1,33 @@
 import {
    addressesTable,
-   customersTable,
+   channelsTable,
+   contactsTable,
    db,
-   deliveriesTable,
    offersTable,
    ordersTable,
-   recipientsTable,
 } from '@wae/db';
 
+type ChannelInsert = typeof channelsTable.$inferInsert;
+type ContactInsert = typeof contactsTable.$inferInsert;
 type OfferInsert = typeof offersTable.$inferInsert;
 type OrderInsert = typeof ordersTable.$inferInsert;
 
-export type OrderRefs = Pick<
-   OrderInsert,
-   'customerId' | 'recepientId' | 'deliveryId'
->;
+export async function seedChannel(overrides: Partial<ChannelInsert> = {}) {
+   const [channel] = await db
+      .insert(channelsTable)
+      .values({
+         type: 'ALLEGRO',
+         externalId: 'account-1',
+         name: 'Allegro',
+         ...overrides,
+      })
+      .returning();
 
-/** An address, customer, recipient and delivery for orders to point to. */
-export async function seedOrderRefs(): Promise<OrderRefs> {
+   return channel;
+}
+
+/** A contact with its own address. */
+export async function seedContact(overrides: Partial<ContactInsert> = {}) {
    const [address] = await db
       .insert(addressesTable)
       .values({
@@ -27,39 +37,38 @@ export async function seedOrderRefs(): Promise<OrderRefs> {
          city: 'Warszawa',
       })
       .returning();
-   const [customer] = await db.insert(customersTable).values({}).returning();
-   const [recipient] = await db
-      .insert(recipientsTable)
-      .values({ addressId: address.id })
-      .returning();
-   const [delivery] = await db
-      .insert(deliveriesTable)
-      .values({ addressId: address.id })
+   const [contact] = await db
+      .insert(contactsTable)
+      .values({
+         firstName: 'Jan',
+         lastName: 'Kowalski',
+         addressId: address.id,
+         ...overrides,
+      })
       .returning();
 
-   return {
-      customerId: customer.id,
-      recepientId: recipient.id,
-      deliveryId: delivery.id,
-   };
+   return contact;
 }
 
+/** A pending order of the given channel, with its own buyer. */
 export async function seedOrder(
-   refs: OrderRefs,
+   channelId: string,
    overrides: Partial<OrderInsert> = {},
 ) {
+   const buyerId = overrides.buyerId ?? (await seedContact()).id;
    const [order] = await db
       .insert(ordersTable)
       .values({
-         ...refs,
+         channelId,
          externalId: 'order-1',
-         src: 'allegro',
-         status: 'PROCESSING',
-         totalToPay: 100,
-         totalPaid: 100,
-         paymentMethod: 'PREPAID',
-         preparedAt: new Date(),
+         requiredDocumentType: 'RECEIPT',
+         paymentType: 'PREPAID',
+         total: 100,
+         deliveryCost: 0,
+         placedAt: new Date(),
+         sourceUpdatedAt: new Date(),
          ...overrides,
+         buyerId,
       })
       .returning();
 
@@ -67,18 +76,24 @@ export async function seedOrder(
 }
 
 /** Offer values with test defaults, ready to insert or to pass to a service. */
-export const offerInput = (overrides: Partial<OfferInsert> = {}) => ({
+export const offerInput = (
+   channelId: string,
+   overrides: Partial<OfferInsert> = {},
+) => ({
+   channelId,
    externalId: 'external-1',
-   src: 'test',
    title: 'Title for test product #1',
    imgSrc: 'https://placeholder.com/128x128',
    ...overrides,
 });
 
-export async function seedOffer(overrides: Partial<OfferInsert> = {}) {
+export async function seedOffer(
+   channelId: string,
+   overrides: Partial<OfferInsert> = {},
+) {
    const [offer] = await db
       .insert(offersTable)
-      .values(offerInput(overrides))
+      .values(offerInput(channelId, overrides))
       .returning();
 
    return offer;

@@ -10,6 +10,12 @@ export type Db = ReturnType<typeof createDb>;
 /** The migrations folder; resolved from the built dist/ next to it. */
 export const migrationsFolder = resolve(import.meta.dirname, '../drizzle');
 
+/**
+ * The whole schema as SQL, written by the build. Tests create their database
+ * from it while the schema is being redesigned and has no migration yet.
+ */
+export const schemaSqlFile = resolve(import.meta.dirname, '../dist/schema.sql');
+
 let instance: Db | null = null;
 export let filePath: string | null;
 
@@ -46,17 +52,4 @@ export const db = new Proxy({} as Db, {
    },
 });
 
-export {
-   receiptsTable,
-   offersTable,
-   itemsTable,
-   productsTable,
-   positionsTable,
-   customersTable,
-   addressesTable,
-   ordersTable,
-   deliveriesTable,
-   recipientsTable,
-   invoicesTable,
-} from './schemas';
-
+export * from './schemas';
