@@ -3,8 +3,6 @@ export * from './factories/create-compare-entity';
 
 export * from './offer';
 export * from './product';
-export * from './recipient';
-export * from './delivery';
 export * from './order';
 
 export * from './utils/src-external-id-utils';

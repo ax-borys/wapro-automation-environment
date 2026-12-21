@@ -1,16 +1,21 @@
 import type { db } from '@wae/db';
 
+export * from './domain/address';
+export * from './domain/channel';
+export * from './domain/contact';
+export * from './domain/delivery-method';
+export * from './domain/fulfillment';
+export * from './domain/import-failure';
+export * from './domain/invoice';
+export * from './domain/item';
+export * from './domain/money';
 export * from './domain/offer';
 export * from './domain/order';
-export * from './domain/receipt';
-export * from './domain/customer';
-export * from './domain/product';
-export * from './domain/item';
+export * from './domain/payment';
+export * from './domain/pickup-point';
 export * from './domain/position';
-export * from './domain/address';
-export * from './domain/delivery';
-export * from './domain/recipient';
-export * from './domain/invoice';
+export * from './domain/product';
+export * from './domain/receipt';
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type { WaproConfig } from './wapro-types.ts';

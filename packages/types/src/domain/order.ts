@@ -1,92 +1,34 @@
-import { ordersTable, positionsTable } from '@wae/db';
+import { ordersTable } from '@wae/db';
 import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
 import * as v from 'valibot';
-import {
-   fullPositionInputSchema,
-   fullPositionSchema,
-   positionWithOfferSchema,
-} from './position';
-import {
-   customerWithAddressInputSchema,
-   customerWithAddressSchema,
-} from './customer';
-import {
-   recipientWithAddressInputSchema,
-   recipientWithAddressSchema,
-} from './recipient';
-import {
-   deliveryWithAddressInputSchema,
-   deliveryWithAddressSchema,
-} from './delivery';
-import { invoiceInputSchema, invoiceSchema } from './invoice';
-import { receiptInputSchema, receiptSchema } from './receipt';
+import { channelSchema } from './channel';
+import { contactWithAddressSchema } from './contact';
+import { fullFulfillmentSchema } from './fulfillment';
+import { invoiceSchema } from './invoice';
+import { moneySchema } from './money';
+import { paymentSchema } from './payment';
+import { fullPositionSchema } from './position';
+import { receiptSchema } from './receipt';
 
-export const orderSchema = createSelectSchema(ordersTable, {
-   paymentMethod: v.picklist(['PREPAID', 'POSTPAID']),
-   status: v.picklist([
-      'NEW',
-      'READY_FOR_PROCESSING',
-      'PROCESSING',
-      'PROCESSED',
-      'FULFILLED',
-      'CANCELLED',
-   ]),
-   requiredDocumentType: v.picklist(['RECEIPT', 'INVOICE']),
-   totalPaid: v.pipe(v.number(), v.integer(), v.minValue(0)),
-   totalToPay: v.pipe(v.number(), v.integer(), v.minValue(0)),
-   packages: v.pipe(v.number(), v.integer(), v.minValue(1)),
-});
-
-export const orderWithPositionsWithOfferSchema = v.object({
-   ...orderSchema.entries,
-   positions: v.array(positionWithOfferSchema),
-});
-
+export const orderSchema = createSelectSchema(ordersTable);
 export const orderInputSchema = createInsertSchema(ordersTable, {
-   paymentMethod: v.picklist(['PREPAID', 'POSTPAID']),
-   status: v.picklist([
-      'NEW',
-      'READY_FOR_PROCESSING',
-      'PROCESSING',
-      'PROCESSED',
-      'FULFILLED',
-      'CANCELLED',
-   ]),
-   requiredDocumentType: v.optional(v.picklist(['RECEIPT', 'INVOICE'])),
-   totalPaid: v.pipe(v.number(), v.integer(), v.minValue(0)),
-   totalToPay: v.pipe(v.number(), v.integer(), v.minValue(0)),
-   packages: v.pipe(v.number(), v.integer(), v.minValue(1)),
+   total: moneySchema,
+   deliveryCost: moneySchema,
 });
 
 export type Order = v.InferOutput<typeof orderSchema>;
 export type OrderInput = v.InferInput<typeof orderInputSchema>;
 
-export const orderPositionSchema = createSelectSchema(positionsTable);
-export const orderPositionInputSchema = createInsertSchema(positionsTable);
-
-export type OrderPoisition = v.InferOutput<typeof orderPositionSchema>;
-export type OrderPoisitionInput = v.InferInput<typeof orderPositionInputSchema>;
-
-export const fullOrderShema = v.object({
+/** An order with everything that belongs to it. */
+export const fullOrderSchema = v.object({
    ...orderSchema.entries,
-   customer: customerWithAddressSchema,
-   recipient: recipientWithAddressSchema,
-   delivery: deliveryWithAddressSchema,
-   invoice: v.nullable(invoiceSchema),
-   receipt: v.nullable(receiptSchema),
+   channel: v.pick(channelSchema, ['id', 'type', 'name']),
+   buyer: contactWithAddressSchema,
    positions: v.array(fullPositionSchema),
+   payments: v.array(paymentSchema),
+   fulfillment: v.nullable(fullFulfillmentSchema),
+   receipt: v.nullable(receiptSchema),
+   invoice: v.nullable(invoiceSchema),
 });
 
-export type FullOrder = v.InferOutput<typeof fullOrderShema>;
-
-export const fullOrderInputShema = v.object({
-   ...orderInputSchema.entries,
-   customer: customerWithAddressInputSchema,
-   recipient: recipientWithAddressInputSchema,
-   delivery: deliveryWithAddressInputSchema,
-   invoice: v.nullish(invoiceInputSchema),
-   receipt: v.nullish(receiptInputSchema),
-   positions: v.array(fullPositionInputSchema),
-});
-
-export type FullOrderInput = v.InferInput<typeof fullOrderInputShema>;
+export type FullOrder = v.InferOutput<typeof fullOrderSchema>;
