@@ -67,6 +67,7 @@ export async function seedOrder(
          deliveryCost: 0,
          placedAt: new Date(),
          sourceUpdatedAt: new Date(),
+         sourceFingerprint: '',
          ...overrides,
          buyerId,
       })

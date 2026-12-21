@@ -40,6 +40,12 @@ export const ordersTable = sqliteTable(
       requiredDocumentType: text('required_document_type', {
          enum: DOCUMENT_TYPES,
       }).notNull(),
+      /** Staff chose the document type, so imports leave it alone. */
+      documentTypeSetByStaff: int('document_type_set_by_staff', {
+         mode: 'boolean',
+      })
+         .notNull()
+         .default(false),
       paymentType: text('payment_type', { enum: PAYMENT_TYPES }).notNull(),
       buyerId: text('buyer_id')
          .notNull()
@@ -56,6 +62,11 @@ export const ordersTable = sqliteTable(
       placedAt: time('placed_at').notNull(),
       /** When the channel last changed the order. */
       sourceUpdatedAt: time('source_updated_at').notNull(),
+      /**
+       * Hash of the channel data the document depends on, as last imported.
+       * Shows whether the channel changed it since then.
+       */
+      sourceFingerprint: text('source_fingerprint').notNull(),
       recordedAt: time('recorded_at'),
       cancelledAt: time('cancelled_at'),
       /**

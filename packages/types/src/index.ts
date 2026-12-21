@@ -2,6 +2,7 @@ import type { db } from '@wae/db';
 
 export * from './domain/address';
 export * from './domain/channel';
+export * from './domain/channel-order';
 export * from './domain/contact';
 export * from './domain/delivery-method';
 export * from './domain/fulfillment';

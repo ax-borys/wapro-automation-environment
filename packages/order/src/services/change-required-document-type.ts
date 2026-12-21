@@ -10,35 +10,31 @@ export const changeRequiredDocumentTypeInputSchema = v.object({
    requiredDocumentType: orderSchema.entries.requiredDocumentType,
 });
 
+/** Staff's choice: later imports leave it alone. */
 export async function changeRequiredDocumentType(
    tx: Tx,
    input: v.InferOutput<typeof changeRequiredDocumentTypeInputSchema>,
 ): Promise<Order> {
+   const { orderId, requiredDocumentType } = input;
    const [order] = await tx
       .select()
       .from(ordersTable)
-      .where(eq(ordersTable.id, input.orderId));
+      .where(eq(ordersTable.id, orderId));
 
    if (!order) {
-      throw invalidReference(
-         `There is no order with such id: #${input.orderId}`,
-      );
+      throw invalidReference(`There is no order with such id: #${orderId}`);
    }
 
-   if (order.status === 'CANCELLED' || order.status === 'FULFILLED') {
+   if (order.status !== 'PENDING') {
       throw businessRuleViolation(
-         'Order has been cancel or fulfilled. Changing required document type for those statuses are not allowed.',
+         `Can't change the document type of a ${order.status} order.`,
       );
-   }
-
-   if (order.requiredDocumentType === input.requiredDocumentType) {
-      return order;
    }
 
    const [updatedOrder] = await tx
       .update(ordersTable)
-      .set({ requiredDocumentType: input.requiredDocumentType })
-      .where(eq(ordersTable.id, input.orderId))
+      .set({ requiredDocumentType, documentTypeSetByStaff: true })
+      .where(eq(ordersTable.id, orderId))
       .returning();
 
    return updatedOrder;

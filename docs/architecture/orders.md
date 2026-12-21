@@ -1,6 +1,6 @@
 # Order architecture
 
-Status: agreed design. Built so far: the schema (step 1) and the order status rules (part of step 2). Branch: `refactor/channel-independent-core`.
+Status: agreed design. Built so far: steps 1 and 2. Branch: `refactor/channel-independent-core`.
 
 ## Principles
 
@@ -42,7 +42,7 @@ interface SalesChannelAdapter {
 The adapter:
 
 - decides which orders are ready, and returns only those. The core doesn't filter.
-- also returns cancelled orders, so that saved ones can be cancelled. The core ignores the ones it never saved.
+- also returns cancelled orders, whether or not they were ready before. The core cancels the saved ones and saves the rest as `CANCELLED`.
 - returns final prices. If the channel sends a discount separately, the adapter recalculates `unitPrice` or `delivery.cost`. The core never sees discounts.
 - sets `total` to what the channel says the buyer pays, not to its own sum.
 
@@ -133,8 +133,11 @@ Checked on import:
 - **An order fails a check:** skip it, import the rest, and show it with its reason (`import_failures`). The cursor must not move past it.
 - **A saved order's buyer, positions, prices or document type changed:** `PENDING` → update our copy. `RECORDED` → keep our copy and set `attentionReason`.
 - **Its payment or shipping changed:** update our copy, whatever the order's status.
-- **An order was cancelled on the channel:** the first time it's reported, set `sourceCancelledAt`. `PENDING` → `CANCELLED`. `RECORDED` → keep the status and set `attentionReason`, because WAPRO may need a correction. Later reports change nothing, so an order that staff restored stays restored.
-- Staff clear `attentionReason` once they've dealt with it.
+- **An order was cancelled on the channel:** the first time it's reported, set `sourceCancelledAt`. Not saved yet → save it as `CANCELLED`. `PENDING` → `CANCELLED`. `RECORDED` → keep the status and set `attentionReason`, because WAPRO may need a correction. Later reports change nothing, so an order that staff restored stays restored.
+- Staff clear `attentionReason` once they've dealt with it. It's set again only when the channel changes something else: `sourceFingerprint` is a hash of what the document depends on, as last imported.
+- **Staff chose the document type themselves:** imports leave it alone (`documentTypeSetByStaff`).
+- **Data older than what is stored** (`sourceUpdatedAt`) is ignored.
+- **Unknown offers** are created, without products. Known ones aren't changed, because the title in an order may be old.
 - **A new delivery method:** save it without a product. Orders with paid delivery can't be recorded until someone maps it.
 - Orders and the channel's cursor are saved in one transaction.
 
@@ -211,11 +214,11 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 
 - `channelId`, `externalId`
 - `status`, `attentionReason?` (`CHANGED_AFTER_RECORDING`, `CANCELLED_AFTER_RECORDING`)
-- `requiredDocumentType`, `paymentType`
+- `requiredDocumentType`, `documentTypeSetByStaff`, `paymentType`
 - `buyerId` → `contacts`, `buyerExternalId?` (empty = guest)
 - `total`, `deliveryCost`
 - `buyerNote?`, `sellerNote?`
-- `placedAt`, `sourceUpdatedAt`, `recordedAt?`, `cancelledAt?`, `sourceCancelledAt?`, `createdAt`, `updatedAt`
+- `placedAt`, `sourceUpdatedAt`, `sourceFingerprint`, `recordedAt?`, `cancelledAt?`, `sourceCancelledAt?`, `createdAt`, `updatedAt`
 
 Removed: `customers`, `recipients`, `deliveries`.
 
@@ -242,7 +245,7 @@ Removed: `customers`, `recipients`, `deliveries`.
 
 1. Schema: new tables, app-generated ids, no `clientTag`; the matching types in `@wae/types`
 2. Core: status rules, `ChannelOrder` validation, `importOrders`
-3. Allegro adapter
+3. Allegro adapter. Also move offer syncing to `channelId`: it must keep unlinking an offer's products when its title or image changes
 4. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery products
 5. API and web app: text ids, delivery method mapping, failed imports, orders that need attention
 6. Data migration, once the tables stop changing. No migration files before that; until then tests build their database from the schema.
@@ -252,6 +255,5 @@ Removed: `customers`, `recipients`, `deliveries`.
 - SQLite allows one writer at a time. While receipts are being created in WAPRO, every other write (cancelling, importing) fails at once with "database is locked". Decide in step 4. Suggested: queue our write transactions in the app. SQLite's own busy timeout isn't an option if it blocks Node while the other transaction needs it to finish.
 - How many Allegro accounts are connected in production? Existing orders don't say which one they came from.
 - Can pending orders be imported again instead of migrated? Receipt/invoice choices changed on them in WAE would be lost.
-- Staff can change `requiredDocumentType` in WAE. Should a later import overwrite it? Suggested: no, their choice wins.
 - To check in Allegro's API: is there a purchase date for `placedAt`, how often is the delivery method id missing, and what does a guest's `login` look like?
 - Ask the accountant: what goes on the receipt when the marketplace pays for the discount?

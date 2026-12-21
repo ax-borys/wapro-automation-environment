@@ -1,6 +1,7 @@
 import type { FullOrder, Tx } from '@wae/types';
-import { fullOrderShema, orderSchema } from '@wae/types';
+import { fullOrderSchema, orderSchema } from '@wae/types';
 import * as v from 'valibot';
+import { fullOrderRelations } from '../utils/full-order';
 
 export const fetchOrdersFilterSchema = v.object({
    createdAtGte: v.optional(
@@ -34,16 +35,7 @@ export async function fetchOrders(
    filter?: FetchOrdersFilter,
 ): Promise<Array<FullOrder>> {
    const orders = await tx.query.ordersTable.findMany({
-      with: {
-         customer: { with: { address: true } },
-         recipient: { with: { address: true } },
-         delivery: { with: { address: true } },
-         positions: {
-            with: { offer: { with: { items: { with: { product: true } } } } },
-         },
-         invoice: true,
-         receipt: true,
-      },
+      with: fullOrderRelations,
       where: {
          createdAt: {
             gte: filter?.createdAtGte ?? new Date(0),
@@ -52,7 +44,7 @@ export async function fetchOrders(
       },
    });
 
-   const validatedOrders = v.parse(v.array(fullOrderShema), orders);
+   const validatedOrders = v.parse(v.array(fullOrderSchema), orders);
 
    return validatedOrders;
 }

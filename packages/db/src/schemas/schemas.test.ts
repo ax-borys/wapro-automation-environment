@@ -61,6 +61,7 @@ async function orderValues(
       deliveryCost: 999,
       placedAt: new Date(),
       sourceUpdatedAt: new Date(),
+      sourceFingerprint: '',
       ...overrides,
    };
 }
