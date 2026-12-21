@@ -13,16 +13,10 @@ import { contactsTable } from './contacts';
 import { offersTable } from './offers';
 
 /** Whether the order's receipt or invoice has been issued. */
-export const ORDER_STATUSES = [
-   'PENDING',
-   'RECORDING',
-   'RECORDED',
-   'CANCELLED',
-] as const;
+export const ORDER_STATUSES = ['PENDING', 'RECORDED', 'CANCELLED'] as const;
 
 /** Why someone has to look at the order. */
 export const ATTENTION_REASONS = [
-   'RECORDING_INTERRUPTED',
    'CHANGED_AFTER_RECORDING',
    'CANCELLED_AFTER_RECORDING',
 ] as const;
@@ -64,6 +58,11 @@ export const ordersTable = sqliteTable(
       sourceUpdatedAt: time('source_updated_at').notNull(),
       recordedAt: time('recorded_at'),
       cancelledAt: time('cancelled_at'),
+      /**
+       * When the channel cancelled the order. Kept when staff restore it, so the
+       * next import doesn't cancel it again.
+       */
+      sourceCancelledAt: time('source_cancelled_at'),
       ...timestamps(),
    },
    (t) => [

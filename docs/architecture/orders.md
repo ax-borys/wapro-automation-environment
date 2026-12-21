@@ -1,6 +1,6 @@
 # Order architecture
 
-Status: agreed design, not built yet. Branch: `refactor/channel-independent-core`.
+Status: agreed design. Only the schema (step 1) is built. Branch: `refactor/channel-independent-core`.
 
 ## Principles
 
@@ -131,8 +131,10 @@ Checked on import:
 
 - `importOrders(channelId, orders)` is the only way in. It sets the channel, so an adapter can't label an order wrongly.
 - **An order fails a check:** skip it, import the rest, and show it with its reason (`import_failures`). The cursor must not move past it.
-- **A saved order changed on the channel:** `PENDING` → update our copy. `RECORDING` or `RECORDED` → keep our copy and set `attentionReason`.
-- **An order was cancelled on the channel:** `PENDING` → `CANCELLED`. `RECORDING` or `RECORDED` → keep the status and set `attentionReason`, because WAPRO may need a correction.
+- **A saved order's buyer, positions, prices or document type changed:** `PENDING` → update our copy. `RECORDED` → keep our copy and set `attentionReason`.
+- **Its payment or shipping changed:** update our copy, whatever the order's status.
+- **An order was cancelled on the channel:** the first time it's reported, set `sourceCancelledAt`. `PENDING` → `CANCELLED`. `RECORDED` → keep the status and set `attentionReason`, because WAPRO may need a correction. Later reports change nothing, so an order that staff restored stays restored.
+- Staff clear `attentionReason` once they've dealt with it.
 - **A new delivery method:** save it without a product. Orders with paid delivery can't be recorded until someone maps it.
 - Orders and the channel's cursor are saved in one transaction.
 
@@ -141,14 +143,38 @@ Checked on import:
 ### Order: has the document been issued?
 
 ```
-PENDING → RECORDING → RECORDED
-   │  ↑________│  WAPRO refused, nothing was written there
-   └→ CANCELLED
+ PENDING ──record──→ RECORDED
+  ↑   │
+  │   │ cancel
+  │   ↓
+ CANCELLED
+   restore
 ```
 
-- One function changes the status. It rejects every other move, and updates only if the status is still the one it read, so two simultaneous calls can't both win.
-- `RECORDING` is committed before calling WAPRO. After a crash the order stays there and gets `RECORDING_INTERRUPTED`: someone must check WAPRO before it's recorded again.
-- `RECORDED` and `CANCELLED` are final. Returns show up in payments and fulfillments, and the receipt correction is done in WAPRO.
+| Move | Who | Conditions | Also happens |
+|---|---|---|---|
+| **record**: `PENDING` → `RECORDED` | Staff | No `attentionReason`, offers and paid delivery mapped to products, fiscal or invoice number given | Receipt or invoice saved, `recordedAt` set |
+| **cancel**: `PENDING` → `CANCELLED` | Staff or channel | | `cancelledAt` set |
+| **restore**: `CANCELLED` → `PENDING` | Staff, always | | `cancelledAt` cleared, `sourceCancelledAt` kept |
+
+- One function changes the status and rejects every other move. It updates only if the status is still the one it read, so two people can't both record an order.
+- `RECORDED` is final. Returns show up in payments and fulfillments, and the receipt correction is done in WAPRO.
+- Invoices follow the same path, but WAE only checks that they exist in WAPRO.
+
+Recording a batch is all or nothing:
+
+```
+open our transaction
+  mark the orders RECORDED
+  open the WAPRO transaction
+    create the receipts, save them in our database
+  WAPRO commits
+our database commits
+```
+
+- Every write of ours, except the commit itself, happens before WAPRO commits. An error up to then rolls back both databases, and staff see which order caused it.
+- **Known risk:** if the app dies between the two commits, or our commit fails, the receipts exist in WAPRO but the orders still look pending. Recording them again creates duplicates. Accepted because the gap is tiny. If it ever matters, store our order id in the receipt's notes in WAPRO (`uwagi` in `MAGSRC_DodajParagon`) and look for it before recording.
+- There's no `RECORDING` status: within one transaction nobody else could see it. The web app shows "Recording…" itself while it waits.
 
 ### Fulfillment: where is the parcel?
 
@@ -184,12 +210,12 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 `orders`:
 
 - `channelId`, `externalId`
-- `status`, `attentionReason?` (`RECORDING_INTERRUPTED`, `CHANGED_AFTER_RECORDING`, `CANCELLED_AFTER_RECORDING`)
+- `status`, `attentionReason?` (`CHANGED_AFTER_RECORDING`, `CANCELLED_AFTER_RECORDING`)
 - `requiredDocumentType`, `paymentType`
 - `buyerId` → `contacts`, `buyerExternalId?` (empty = guest)
 - `total`, `deliveryCost`
 - `buyerNote?`, `sellerNote?`
-- `placedAt`, `sourceUpdatedAt`, `recordedAt?`, `cancelledAt?`, `createdAt`, `updatedAt`
+- `placedAt`, `sourceUpdatedAt`, `recordedAt?`, `cancelledAt?`, `sourceCancelledAt?`, `createdAt`, `updatedAt`
 
 Removed: `customers`, `recipients`, `deliveries`.
 
@@ -217,7 +243,7 @@ Removed: `customers`, `recipients`, `deliveries`.
 1. Schema: new tables, app-generated ids, no `clientTag`
 2. Core: status rules, `ChannelOrder` validation, `importOrders`
 3. Allegro adapter
-4. Receipts and invoices: `RECORDING` step, one document per order, delivery products
+4. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery products
 5. API and web app: text ids, delivery method mapping, failed imports, orders that need attention
 6. Data migration, once the tables stop changing. No migration files before that; until then tests build their database from the schema.
 
@@ -226,6 +252,5 @@ Removed: `customers`, `recipients`, `deliveries`.
 - How many Allegro accounts are connected in production? Existing orders don't say which one they came from.
 - Can pending orders be imported again instead of migrated? Receipt/invoice choices changed on them in WAE would be lost.
 - Staff can change `requiredDocumentType` in WAE. Should a later import overwrite it? Suggested: no, their choice wins.
-- Can `MAGSRC_DodajParagon` store our order id? Then WAE could check interrupted recordings itself.
 - To check in Allegro's API: is there a purchase date for `placedAt`, how often is the delivery method id missing, and what does a guest's `login` look like?
 - Ask the accountant: what goes on the receipt when the marketplace pays for the discount?
