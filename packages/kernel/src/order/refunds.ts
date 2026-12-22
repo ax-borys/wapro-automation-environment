@@ -140,17 +140,23 @@ export const staffConfirmRefund = (order: RefundConfirmationFacts) =>
 /**
  * "Refund needed": the channel removed items, and staff have to confirm the
  * refund. It follows from the facts: a refund clears it, and so does the
- * channel putting the items back.
+ * channel putting the items back. Free items have nothing to refund.
  */
 export const isRefundNeeded = (
    order: Pick<Order, 'status'> &
       RefundConfirmationFacts & {
-         positions: Array<Parameters<typeof refundNeededQuantity>[0]>;
+         positions: Array<
+            Parameters<typeof refundNeededQuantity>[0] &
+               Pick<Position, 'unitPrice'>
+         >;
       },
 ) =>
    canRefund(order) &&
    staffConfirmRefund(order) &&
-   order.positions.some((position) => refundNeededQuantity(position) > 0);
+   order.positions.some(
+      (position) =>
+         position.unitPrice > 0 && refundNeededQuantity(position) > 0,
+   );
 
 /** The order status the refunds lead to. Compensation doesn't change it. */
 export function refundStatusOf(facts: RefundFacts): Order['status'] {

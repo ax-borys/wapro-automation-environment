@@ -11,4 +11,6 @@ export {
    type User,
 } from './store/store';
 
+export { loginOfTokens } from './auth/utils/jwt';
+
 export * from './account';

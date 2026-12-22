@@ -1,4 +1,4 @@
-import type { AllegroAccount } from '@wae/allegro';
+import type { AllegroAccount, AllegroAccountStatus } from '@wae/allegro';
 import { createAllegroAdapter, getAccounts } from '@wae/allegro';
 import { saveChannel } from '@wae/channel';
 import type { Channel, SalesChannelAdapter } from '@wae/contract';
@@ -15,6 +15,13 @@ type LinkedAccount = AllegroAccount & { allegroLogin: string };
 const isLinked = (account: AllegroAccount): account is LinkedAccount =>
    account.allegroLogin !== null;
 
+/** Which of a seller's accounts to use: the lowest. */
+const STATUS_ORDER: Record<AllegroAccountStatus, number> = {
+   CONNECTED: 0,
+   AUTHORIZATION_PENDING: 1,
+   REAUTHORIZATION_REQUIRED: 2,
+};
+
 /**
  * One account per Allegro seller: a seller connected twice under two names
  * would be pulled twice into the same channel. One that needs reconnecting is
@@ -26,7 +33,7 @@ function linkedAccounts(): Array<LinkedAccount> {
    for (const account of getAccounts().filter(isLinked)) {
       const other = bySeller.get(account.allegroLogin);
 
-      if (!other || other.status === 'REAUTHORIZATION_REQUIRED') {
+      if (!other || STATUS_ORDER[account.status] < STATUS_ORDER[other.status]) {
          bySeller.set(account.allegroLogin, account);
       }
    }

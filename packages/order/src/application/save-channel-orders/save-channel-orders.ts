@@ -16,7 +16,12 @@ import { loadOrderFacts } from '../../services/order-facts';
 import { createContact, updateContact } from '../../services/save-contact';
 import { settleOrder } from '../../services/settle-order';
 import { applyChannelCancellation } from './channel-cancellation';
-import { clearFailure, forgetFailure, saveFailure } from './save-failure';
+import {
+   clearFailure,
+   forgetFailure,
+   moveTrackedDate,
+   saveFailure,
+} from './save-failure';
 import {
    createFulfillment,
    saveChannelStatus,
@@ -239,13 +244,16 @@ export async function saveChannelOrders(
    for (const failure of failures) {
       const stored = await findOrder(tx, channelId, failure.externalId);
 
-      // A recorded order's data is frozen, so its full check doesn't matter.
       // Older failures come e.g. from a slower pull.
-      if (
-         stored &&
-         (isRecorded(stored.status) ||
-            failure.sourceUpdatedAt < stored.sourceUpdatedAt)
-      ) {
+      if (stored && failure.sourceUpdatedAt < stored.sourceUpdatedAt) {
+         continue;
+      }
+
+      // A recorded order's data is frozen, so its full check doesn't matter.
+      // The next trackOrders brings the rest with the lighter check.
+      if (stored && isRecorded(stored.status)) {
+         await settleOrder(tx, stored.id);
+         await moveTrackedDate(tx, channelId, failure);
          continue;
       }
 

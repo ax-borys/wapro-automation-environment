@@ -5,6 +5,8 @@ import { createDb, db } from '@wae/db';
 import type { Db } from '@wae/db';
 import { getWorklist, saveChannelOrders } from '@wae/order';
 import type { ChannelOrder } from '@wae/contract';
+import type { User } from '@wae/allegro';
+import { allegroJwt } from '@wae/allegro/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { convertOldDb } from './convert-old-db';
 import { findOnlySeller } from './find-only-seller';
@@ -185,6 +187,43 @@ describe('convertOldDb()', () => {
       expect(orders.get('pending')?.status).toBe('PENDING');
    });
 
+   it('counts every item as sent once a parcel comes', async () => {
+      await convert();
+      const channel = await db.query.channelsTable.findFirst();
+      const incoming = channelOrder('recorded');
+
+      await db.transaction((tx) =>
+         saveChannelOrders(tx, {
+            channelId: channel?.id ?? '',
+            orders: [
+               {
+                  ...incoming,
+                  shipments: [
+                     {
+                        externalId: 'parcel',
+                        trackingNumbers: [{ number: 'T1', carrier: 'INPOST' }],
+                        positionExternalIds: incoming.positions.map(
+                           (p) => p.externalId,
+                        ),
+                     },
+                  ],
+               },
+            ],
+            recordedOrders: [],
+            failures: [],
+         }),
+      );
+
+      const order = (await savedOrders()).find(
+         (o) => o.externalId === 'recorded',
+      );
+
+      expect(order?.fulfillment?.status).toBe('SHIPPED');
+      expect(order?.shipments[0].positions).toMatchObject([
+         { kind: 'PRODUCT' },
+      ]);
+   });
+
    it('reads a database from before the order notes', async () => {
       await oldDb.$client.executeMultiple(
          'ALTER TABLE orders DROP COLUMN buyer_note; ALTER TABLE orders DROP COLUMN seller_note;',
@@ -194,17 +233,18 @@ describe('convertOldDb()', () => {
    });
 });
 
-const tokenFile = (logins: Record<string, string | null>) =>
+const tokenFileOf = (users: Array<Pick<User, 'name'> & Partial<User>>) =>
    JSON.stringify({
-      state: {
-         _users: Object.fromEntries(
-            Object.entries(logins).map(([name, allegroLogin]) => [
-               name,
-               { name, allegroLogin },
-            ]),
-         ),
-      },
+      state: { _users: Object.fromEntries(users.map((u) => [u.name, u])) },
    });
+
+const tokenFile = (logins: Record<string, string | null>) =>
+   tokenFileOf(
+      Object.entries(logins).map(([name, allegroLogin]) => ({
+         name,
+         allegroLogin,
+      })),
+   );
 
 describe('findOnlySeller()', () => {
    it('ignores accounts that never got connected', () => {
@@ -212,6 +252,17 @@ describe('findOnlySeller()', () => {
          name: 'Shop',
          login: 'shop',
       });
+   });
+
+   it('reads the login from the tokens of older accounts', () => {
+      const old = { name: 'Old', accessToken: allegroJwt('old') };
+
+      expect(findOnlySeller(tokenFileOf([old]))).toEqual({ name: 'Old', login: 'old' });
+      expect(() =>
+         findOnlySeller(
+            tokenFileOf([old, { name: 'New', allegroLogin: 'new' }]),
+         ),
+      ).toThrow('there are 2');
    });
 
    it.each<Record<string, string | null>>([

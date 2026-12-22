@@ -31,7 +31,7 @@ export const refundOrderInputSchema = v.object({
 /**
  * Gives money back for a recorded order. Refunded items that were handed
  * over are recorded as returned (staff can undo that); items that weren't are
- * removed. A return staff recorded earlier is kept and linked instead.
+ * removed. Items staff recorded as returned earlier aren't returned twice.
  * Repeating it with the same id gives the saved refund.
  */
 export async function refundOrder(

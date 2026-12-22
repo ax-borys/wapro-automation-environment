@@ -2,8 +2,29 @@ import { importFailuresTable, trackedOrdersTable } from '@wae/db';
 import type { Channel, ChannelOrderFailure, Order } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { newId } from '@wae/lib';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, lt } from 'drizzle-orm';
 import { settleOrder } from '../../services/settle-order';
+
+/**
+ * trackOrders finds an order by its date, so the row needs the latest one, even
+ * when that version of the order couldn't be saved.
+ */
+export async function moveTrackedDate(
+   tx: Tx,
+   channelId: string,
+   { externalId, sourceUpdatedAt }: ChannelOrderFailure,
+): Promise<void> {
+   await tx
+      .update(trackedOrdersTable)
+      .set({ sourceUpdatedAt })
+      .where(
+         and(
+            eq(trackedOrdersTable.channelId, channelId),
+            eq(trackedOrdersTable.externalId, externalId),
+            lt(trackedOrdersTable.sourceUpdatedAt, sourceUpdatedAt),
+         ),
+      );
+}
 
 /**
  * Keeps an order that failed the checks on the failures list and in
@@ -82,15 +103,7 @@ export async function saveFailure(
       return;
    }
 
-   // The adapter builds its ranges from this date, so it must be the latest.
-   const [row] = await tx.select().from(trackedOrdersTable).where(isOwnRow);
-
-   if (row && row.sourceUpdatedAt < sourceUpdatedAt) {
-      await tx
-         .update(trackedOrdersTable)
-         .set({ sourceUpdatedAt })
-         .where(eq(trackedOrdersTable.id, row.id));
-   }
+   await moveTrackedDate(tx, channel.id, failure);
 }
 
 /** The order passed the checks: our copy is up to date again. */

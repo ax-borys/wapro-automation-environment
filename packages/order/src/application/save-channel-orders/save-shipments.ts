@@ -18,6 +18,8 @@ import { eq } from 'drizzle-orm';
  * - a staff mark stays;
  * - a new number on a cancelled order is saved marked, so it stays cancelled.
  * Which positions a shipment holds is set once: staff may change it later.
+ * Items without the channel's id (orders from the old database) count as part
+ * of every shipment: nobody can tell which one holds them.
  */
 export async function saveShipments(
    tx: Tx,
@@ -25,10 +27,13 @@ export async function saveShipments(
    incoming: ChannelOrder['shipments'],
 ): Promise<void> {
    const positions = await tx
-      .select({ id: positionsTable.id, externalId: positionsTable.externalId })
+      .select({
+         id: positionsTable.id,
+         kind: positionsTable.kind,
+         externalId: positionsTable.externalId,
+      })
       .from(positionsTable)
       .where(eq(positionsTable.orderId, order.id));
-   const positionIds = new Map(positions.map((p) => [p.externalId, p.id]));
    const stored = await tx.query.shipmentsTable.findMany({
       where: { orderId: order.id },
       with: { trackingNumbers: true, positions: { with: { returns: true } } },
@@ -48,16 +53,18 @@ export async function saveShipments(
             externalId: shipment.externalId,
          });
 
-         for (const externalId of shipment.positionExternalIds) {
-            const positionId = positionIds.get(externalId);
+         // A position removed before it was saved has no row.
+         const held = positions.filter(
+            ({ kind, externalId }) =>
+               kind === 'PRODUCT' &&
+               (externalId === null ||
+                  shipment.positionExternalIds.includes(externalId)),
+         );
 
-            // A position removed before it was saved has no row.
-            if (positionId) {
-               await tx
-                  .insert(shipmentPositionsTable)
-                  .values({ id: newId(), shipmentId, positionId })
-                  .onConflictDoNothing();
-            }
+         for (const { id: positionId } of held) {
+            await tx
+               .insert(shipmentPositionsTable)
+               .values({ id: newId(), shipmentId, positionId });
          }
       }
 

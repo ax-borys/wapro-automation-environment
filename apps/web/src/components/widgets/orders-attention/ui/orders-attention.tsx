@@ -31,9 +31,16 @@ export function OrdersAttention() {
    const loadOrders = useLoadOrders();
    const { data, reload } = useLoaded(
       useCallback(async () => {
-         const { toRefund, failures } = await fetchAttention();
+         let failures: Array<OpenFailure> = [];
+         // Fetched inside, so that orders changed meanwhile keep their state.
+         const ids = await loadOrders(async () => {
+            const attention = await fetchAttention();
+            failures = attention.failures;
 
-         return { ids: await loadOrders(async () => toRefund), failures };
+            return attention.toRefund;
+         });
+
+         return { ids, failures };
       }, [loadOrders]),
    );
 

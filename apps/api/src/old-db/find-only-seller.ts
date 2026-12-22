@@ -1,3 +1,4 @@
+import { loginOfTokens } from '@wae/allegro';
 import { runtimeError } from '@wae/lib';
 import * as v from 'valibot';
 
@@ -11,6 +12,8 @@ const tokenFileSchema = v.pipe(
             v.object({
                name: v.string(),
                allegroLogin: v.nullish(v.string(), null),
+               accessToken: v.nullish(v.string()),
+               refreshToken: v.nullish(v.string()),
             }),
          ),
       }),
@@ -27,11 +30,16 @@ export type Seller = { name: string; login: string };
 export function findOnlySeller(tokenFile: string): Seller {
    const { state } = v.parse(tokenFileSchema, tokenFile);
    const sellers = new Map(
-      Object.values(state._users).flatMap(({ name, allegroLogin }) =>
-         allegroLogin === null
+      Object.values(state._users).flatMap((user) => {
+         // Accounts stored before the login was kept have it in their tokens.
+         const login =
+            user.allegroLogin ??
+            loginOfTokens(user.accessToken, user.refreshToken);
+
+         return login === null
             ? []
-            : [[allegroLogin, { name, login: allegroLogin }] as const],
-      ),
+            : [[login, { name: user.name, login }] as const];
+      }),
    );
    const [seller] = sellers.values();
 

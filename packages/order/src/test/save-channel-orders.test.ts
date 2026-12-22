@@ -722,6 +722,16 @@ describe('saveChannelOrders(), after recording', () => {
       await pull({ ...channelOrder({ sourceUpdatedAt: later(1) }), total: 1 });
 
       expect(await failureRows()).toEqual([]);
+      // trackOrders finds it by its new date.
+      expect(await trackedRows()).toMatchObject([
+         { sourceUpdatedAt: later(1) },
+      ]);
+
+      // An older answer doesn't move it back.
+      await pull({ ...channelOrder(), total: 1 });
+      expect(await trackedRows()).toMatchObject([
+         { sourceUpdatedAt: later(1) },
+      ]);
    });
 });
 

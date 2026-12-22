@@ -72,7 +72,7 @@ type ChannelFulfillmentStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SUSPENDED';
 - **`chunkRanges()`:** sort the dates. Neighbours closer than a minimum gap share a range. While there are more than the maximum number of ranges, join the two with the smallest gap. Result: at most N ranges, leaving out the largest gaps.
 - The core reads `tracked_orders` for the channel and passes the rows. Expired rows (`until` passed) are deleted first.
 - **Recorded orders get a lighter check** (`recordedChannelOrderSchema`): only position ids and quantities, shipments and the shipping status, because everything else is frozen. A recorded order with a broken total still updates its shipping. The adapter returns them in `recordedOrders`.
-- `pullNewOrders` can't know which orders are recorded, so it checks everything. The core ignores its failures for recorded orders: their order data is frozen, and shipping changes come through `trackOrders`.
+- `pullNewOrders` can't know which orders are recorded, so it checks everything. The core doesn't list its failures for recorded orders: their order data is frozen. It only moves the date in `tracked_orders`, so the next `trackOrders` finds the order and brings its shipping changes.
 
 ### tracked_orders
 
@@ -225,7 +225,7 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 - When only some items were removed, the delivery isn't offered. Staff can refund it as usual.
 - An automatic refund (no shipment, not delivered) includes the delivery when that pull removes the last items → `REFUNDED`. If staff refunded the items themselves and kept the delivery, WAE leaves it alone.
 
-"Refund needed" is calculated (`isRefundNeeded()` in `@wae/kernel`), not stored: `quantity − sourceQuantity − removedQuantity − restoredQuantity − refundedQuantity > 0`, while the order is `RECORDED` or `PARTIALLY_REFUNDED` and has a shipment or was delivered. `sourceQuantity` is what the channel had left the last time; `refundedQuantity` counts refunded items that were handed over. So a refund clears it, and so does the channel putting the items back.
+"Refund needed" is calculated (`isRefundNeeded()` in `@wae/kernel`), not stored: `quantity − sourceQuantity − removedQuantity − restoredQuantity − refundedQuantity > 0`, while the order is `RECORDED` or `PARTIALLY_REFUNDED` and has a shipment or was delivered. `sourceQuantity` is what the channel had left the last time; `refundedQuantity` counts refunded items that were handed over. So a refund clears it, and so does the channel putting the items back. Free items (`unitPrice` 0) don't count: there's nothing to refund.
 
 **Staff restore removed items** (`restoreItems()`), only while the order is `PENDING`. The items move from `removedQuantity` to `restoredQuantity`: they're shipped and on the receipt, and `total` goes up by their price.
 
@@ -459,7 +459,7 @@ The old database is copied into a new file and never changed, so going back mean
 | Old data | What happens |
 |---|---|
 | Products, offers, links | Copied. Picture links get the size the adapter uses, or the next sync would unlink the products |
-| Recorded orders | Copied with their document. Their positions have no `externalId`, so items Allegro removes later don't show as "Refund needed" |
+| Recorded orders | Copied with their document. Their positions have no `externalId`, so items Allegro removes later don't show as "Refund needed", and every parcel counts as holding all of them |
 | Cancelled orders | Copied, or they'd come back as pending. Their items come with the next sync |
 | Pending orders | Not copied: the first sync pulls them again, from `ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE`. Keep that date |
 

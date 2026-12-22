@@ -53,7 +53,7 @@ export function ChannelWindows() {
    return (
       <PageSection
          title="How long orders are watched"
-         description="Write a number with a unit: 30m, 12h, 3d or 1w."
+         description="Write a number with a unit: 30m, 12h or 3d."
       >
          {connected.map((channel) => (
             <WindowsForm

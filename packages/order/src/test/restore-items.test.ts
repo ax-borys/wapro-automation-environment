@@ -4,6 +4,7 @@ import { seedChannel } from '@wae/test';
 import {
    cancelOrders,
    recordReturn,
+   refundOrder,
    restoreItems,
    restoreItemsInputSchema,
 } from '../index';
@@ -138,6 +139,29 @@ describe('restoreItems()', () => {
          order.refunds.map((r) => r.amount).sort((a, b) => a - b),
       ).toEqual([500, 1800]);
       expect(await mugCounts()).toEqual([1, 1]);
+   });
+
+   it('lets staff refund a restored item before it is sent', async () => {
+      await pullLeft(0, [1, 1]);
+      await pullLeft(1, [0, 1]);
+      await restore(0, 1);
+      const { id, positions } = await storedOrder();
+      await record(id);
+      await db.transaction((tx) =>
+         refundOrder(tx, {
+            id: newId(),
+            orderId: id,
+            positionId: positions[0].id,
+            amount: 1800,
+            quantity: 1,
+         }),
+      );
+
+      expect(await mugCounts()).toEqual([1, 0]);
+
+      // The refund isn't made again by the next pull.
+      await pullLeft(2, [0, 1]);
+      expect((await storedOrder()).refunds).toHaveLength(1);
    });
 
    it('changes nothing when repeated, and can be undone', async () => {

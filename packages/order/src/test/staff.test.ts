@@ -199,6 +199,44 @@ describe('delivered without a shipment', () => {
    });
 });
 
+/** Five shipped mugs, recorded. */
+const fiveMugs = async () => {
+   const [first] = channelOrder().positions;
+   await pull(
+      channelOrder({
+         positions: [{ ...first, quantity: 5 }],
+         shipments: [parcel('TRACK-1', ['line-1'])],
+      }),
+   );
+   const { id, positions } = await storedOrder();
+   await record(id);
+
+   return {
+      giveBack: (quantity: number) =>
+         run((tx) =>
+            recordReturn(tx, {
+               id: newId(),
+               positionId: positions[0].id,
+               quantity,
+            }),
+         ),
+      refund: (quantity: number) =>
+         run((tx) =>
+            refundOrder(tx, {
+               id: newId(),
+               orderId: id,
+               positionId: positions[0].id,
+               amount: quantity * 1800,
+               quantity,
+            }),
+         ),
+   };
+};
+
+const mugReturns = async () => (await storedOrder()).positions[0].returns;
+const returnedMugs = async () =>
+   (await mugReturns()).reduce((sum, r) => sum + r.quantity, 0);
+
 describe('refunds', () => {
    it('refuses an order that is not recorded', async () => {
       const { order, delivery } = await savedOrder();
@@ -291,26 +329,28 @@ describe('refunds', () => {
       });
    });
 
-   it('links a return staff recorded before', async () => {
-      const { order, mug } = await recordedOrder();
-      await run((tx) =>
-         recordReturn(tx, { id: newId(), positionId: mug.id, quantity: 2 }),
-      );
-      await run((tx) =>
-         refundOrder(tx, {
-            id: newId(),
-            orderId: order.id,
-            positionId: mug.id,
-            amount: 3600,
-            quantity: 2,
-         }),
-      );
+   it('returns nothing twice when staff recorded it before', async () => {
+      const { giveBack, refund } = await fiveMugs();
+      await giveBack(3);
+      await refund(1);
+      await refund(2);
+      expect(await returnedMugs()).toBe(3);
 
-      const [refunded] = (await storedOrder()).positions;
+      // This one hadn't come back yet.
+      await refund(1);
+      expect(await returnedMugs()).toBe(4);
+   });
 
-      expect(refunded.returns).toMatchObject([
-         { quantity: 2, refundId: expect.any(String) },
-      ]);
+   it('returns its own items after staff lowered an earlier return', async () => {
+      const { giveBack, refund } = await fiveMugs();
+      await refund(3);
+      const [{ id }] = await mugReturns();
+      // What the dialog sends for "2 instead of 3".
+      await run((tx) => undoReturn(tx, { returnId: id }));
+      await giveBack(2);
+      await refund(2);
+
+      expect(await returnedMugs()).toBe(4);
    });
 
    it('keeps the status for compensation, capped at the paid', async () => {

@@ -19,9 +19,13 @@ const attention = async () => (await (await order.attention.$get()).json()).data
 const sync = async () => (await (await order.sync.$post()).json()).data;
 
 /** A connected account whose orders the test can change. */
-function connect(name: string, orders: FakeAccount['orders']): FakeAccount {
+function connect(
+   name: string,
+   orders: FakeAccount['orders'],
+   overrides: Parameters<typeof addAllegroUser>[1] = {},
+): FakeAccount {
    return {
-      token: addAllegroUser(name).accessToken ?? '',
+      token: addAllegroUser(name, overrides).accessToken ?? '',
       offers: ['offer-1', 'offer-2'],
       orders,
       shipments: {},
@@ -112,6 +116,20 @@ describe('POST /order/sync', () => {
       fakeAllegro({ alice });
 
       expect(await sync()).toHaveLength(1);
+      expect(await worklist()).toHaveLength(1);
+   });
+
+   it('pulls through the connected one of a seller\'s accounts', async () => {
+      // Its tokens are dead, and nobody confirmed the new code yet.
+      addAllegroUser('a', {
+         allegroLogin: 'seller',
+         accessToken: null,
+         deviceCode: { value: 'device', used: false },
+      });
+      const b = connect('b', [rawOrder('order-1')], { allegroLogin: 'seller' });
+      fakeAllegro({ b });
+
+      expect(await sync()).toEqual([{ channel: 'b', error: null }]);
       expect(await worklist()).toHaveLength(1);
    });
 
