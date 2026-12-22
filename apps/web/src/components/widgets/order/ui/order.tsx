@@ -4,8 +4,10 @@ import {
    HandCoinsIcon,
    InvoiceIcon,
    ReceiptIcon,
+   SealCheckIcon,
    SpinnerIcon,
 } from '@phosphor-icons/react';
+import { isRecorded } from '@wae/kernel';
 import { useState } from 'react';
 import { OrderActions } from '@/components/features/order-actions';
 import { RefundOrderDialog } from '@/components/features/refund-order';
@@ -116,13 +118,17 @@ export function Order({
                ) : null}
             </div>
             <OrderCardTotals
-               tax={isPending ? getOrderTotals(original) : undefined}
-               gross={original.total}
+               {...getOrderTotals(original)}
                refunded={original.refunds.reduce((sum, r) => sum + r.amount, 0)}
             />
             <DocumentNumbers order={original} />
             <div className="mt-auto flex flex-col gap-2">
                {isPending ? <RecordOrder order={order} {...recordProps} /> : null}
+               {isRecorded(original.status) ? (
+                  <Button variant="outline" disabled className="w-full">
+                     <SealCheckIcon /> Recorded
+                  </Button>
+               ) : null}
                {stage === 'refund-needed' ? (
                   <ConfirmRefund order={original} />
                ) : null}

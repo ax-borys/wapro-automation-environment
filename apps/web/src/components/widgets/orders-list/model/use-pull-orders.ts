@@ -2,8 +2,8 @@ import { startOfDay } from 'date-fns';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useError } from '@/entities/error';
 import {
-   compareOrders,
    fetchWorklist,
+   mergeOrders,
    syncChannels,
    useLoadOrders,
    useOrdersStore,
@@ -31,11 +31,13 @@ export function usePullOrders() {
       const ids = await loadOrders(() => fetchWorklist(startOfDay(new Date())));
       const { orders } = useOrdersStore.getState();
 
+      const { orderIds } = useOrdersListStore.getState();
+
       setOrderIds(
-         ids
-            .map((id) => orders[id])
-            .sort(compareOrders)
-            .map(({ id }) => id),
+         mergeOrders(
+            orderIds ?? [],
+            ids.map((id) => orders[id]),
+         ).map(({ id }) => id),
       );
    };
 

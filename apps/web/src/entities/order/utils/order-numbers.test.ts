@@ -75,4 +75,25 @@ describe('getOrderTotals()', () => {
          vat: null,
       });
    });
+
+   it('stays the same after a refund removed items', () => {
+      const refund = {
+         id: 'refund',
+         orderId: 'order',
+         positionId: 'mug',
+         amount: 2000,
+         createdAt: new Date(),
+         updatedAt: new Date(),
+      };
+      const refunded = (removedQuantity: number) =>
+         fullOrder({
+            status: 'PARTIALLY_REFUNDED',
+            positions: [item('mug', { removedQuantity }), delivery(1000)],
+            refunds: [refund],
+         });
+
+      expect(getOrderTotals(refunded(1))).toEqual(getOrderTotals(fullOrder()));
+      // One mug was already gone before recording: which one was charged?
+      expect(getOrderTotals({ ...refunded(2), total: 3000 }).net).toBeNull();
+   });
 });

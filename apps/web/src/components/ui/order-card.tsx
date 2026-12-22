@@ -821,25 +821,23 @@ const taxAmount = (value: number | null) =>
 
 /** Amounts in grosze. */
 export function OrderCardTotals({
-   tax,
+   net,
+   vat,
    gross,
    refunded,
 }: {
-   /** Left out once recorded: the document has them. Null = not known yet. */
-   tax?: { net: number | null; vat: number | null };
+   /** Null = not known, e.g. an offer isn't linked yet. */
+   net: number | null;
+   vat: number | null;
    gross: number;
    refunded: number;
 }) {
    return (
       <dl className="grid grid-cols-2 gap-y-1 text-sm">
-         {tax ? (
-            <>
-               <dt className="text-muted-foreground">Net</dt>
-               <dd className="text-right tabular-nums">{taxAmount(tax.net)}</dd>
-               <dt className="text-muted-foreground">VAT</dt>
-               <dd className="text-right tabular-nums">{taxAmount(tax.vat)}</dd>
-            </>
-         ) : null}
+         <dt className="text-muted-foreground">Net</dt>
+         <dd className="text-right tabular-nums">{taxAmount(net)}</dd>
+         <dt className="text-muted-foreground">VAT</dt>
+         <dd className="text-right tabular-nums">{taxAmount(vat)}</dd>
          <dt className="font-medium">Gross</dt>
          <dd className="text-right text-lg font-semibold tabular-nums">
             {formatGrosze(gross)}
