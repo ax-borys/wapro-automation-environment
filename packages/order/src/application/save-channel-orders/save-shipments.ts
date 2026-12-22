@@ -13,6 +13,8 @@ import { eq } from 'drizzle-orm';
  * Saves the channel's parcels and tracking numbers. Nothing is deleted:
  * - a number that disappears is marked by the channel; one that comes back is
  *   unmarked, but only if the channel marked it;
+ * - one whose items came back isn't marked: they were handed over. If staff
+ *   undo the return, the next pull marks it;
  * - a staff mark stays;
  * - a new number on a cancelled order is saved marked, so it stays cancelled.
  * Which positions a shipment holds is set once: staff may change it later.
@@ -29,7 +31,7 @@ export async function saveShipments(
    const positionIds = new Map(positions.map((p) => [p.externalId, p.id]));
    const stored = await tx.query.shipmentsTable.findMany({
       where: { orderId: order.id },
-      with: { trackingNumbers: true },
+      with: { trackingNumbers: true, positions: { with: { returns: true } } },
    });
    const isCancelled = order.status === 'CANCELLED';
    const channelMark = { markedAt: new Date(), markedBy: 'CHANNEL' } as const;
@@ -101,6 +103,7 @@ export async function saveShipments(
    }
 
    const gone = stored
+      .filter((s) => s.positions.every((p) => p.returns.length === 0))
       .flatMap((s) => s.trackingNumbers)
       .filter(
          (n) => n.source === 'CHANNEL' && n.onChannel && !stillThere.has(n.id),

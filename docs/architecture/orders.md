@@ -240,7 +240,8 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 - **The channel** marks only its own numbers, and only when one **disappears** (it was there last time, now it isn't). If it comes back, the mark is undone, but only if the channel made it.
 - **Staff** can mark and unmark any number. Marking a shipment marks all its numbers. A channel number marked or unmarked by staff is sent to the channel.
 - A number marked by staff stays marked, even if the channel still has it.
-- Numbers can't be marked or unmarked once their items have been returned, or while the order is `CANCELLED` (restore it first).
+- **Once items of a shipment have been returned,** neither staff nor the channel can mark its numbers: a return proves the parcel was handed over. If staff undo the return, the next pull marks a number that's gone from the channel.
+- Staff can't mark or unmark numbers while the order is `CANCELLED` (restore it first).
 - **A new channel number on a cancelled order** is saved already marked by the channel, so the order stays cancelled. The order card shows it; after restoring the order, staff can unmark it.
 
 ### Failures

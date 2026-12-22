@@ -14,6 +14,7 @@ import {
    cancelOrders,
    changeRequiredDocumentType,
    dismissFailure,
+   recordReturn,
    refundOrder,
    restoreOrders,
    saveChannelOrdersInputSchema,
@@ -312,6 +313,31 @@ describe('saveChannelOrders(), shipments', () => {
          markedAt: null,
       });
       expect((await storedOrder()).fulfillment?.status).toBe('SHIPPED');
+   });
+
+   it('keeps a number that disappears once its items came back', async () => {
+      await pull(channelOrder({ shipments: [parcel()] }));
+      const [returned] = (await storedOrder()).positions;
+      const id = newId();
+      await db.transaction((tx) =>
+         recordReturn(tx, { id, positionId: returned.id, quantity: 1 }),
+      );
+      const gone = channelOrder({ sourceUpdatedAt: later(1), shipments: [] });
+      await pull(gone);
+
+      expect(await storedOrder()).toMatchObject({
+         fulfillment: { status: 'PARTIALLY_RETURNED' },
+         shipments: [{ trackingNumbers: [{ markedAt: null }] }],
+      });
+
+      // The return was a mistake, so the number's disappearing counts.
+      await db.transaction((tx) => undoReturn(tx, { returnId: id }));
+      await pull(gone);
+
+      expect(await storedOrder()).toMatchObject({
+         fulfillment: { status: 'PENDING' },
+         shipments: [{ trackingNumbers: [{ markedBy: 'CHANNEL' }] }],
+      });
    });
 
    it("keeps a staff mark while the channel still has the number", async () => {
