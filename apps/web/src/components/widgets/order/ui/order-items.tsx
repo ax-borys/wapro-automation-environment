@@ -23,7 +23,8 @@ function notesOf(position: PositionModel): Array<OrderCardItemNote> {
    const notes: Array<[number, string, OrderCardItemNote['tone']]> = [
       // A refund of shipped items takes over from here.
       [refundNeededQuantity(position), 'removed by the channel', 'danger'],
-      [position.removedQuantity, 'removed', 'warning'],
+      // The card's quantity is what's left, so say how many there were.
+      [position.removedQuantity, `of ${position.quantity} removed`, 'warning'],
       [position.restoredQuantity, 'restored', 'muted'],
       [position.refundedQuantity, 'refunded', 'muted'],
       [returned, 'returned', 'muted'],
