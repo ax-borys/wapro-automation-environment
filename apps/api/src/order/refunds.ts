@@ -1,4 +1,5 @@
-import { refundOrderInputSchema } from '@wae/order';
+import { idSchema } from '@wae/contract';
+import { recordReturnInputSchema, refundOrderInputSchema } from '@wae/order';
 import * as v from 'valibot';
 
 /**
@@ -11,4 +12,12 @@ export const refundsInputSchema = v.object({
       v.array(v.omit(refundOrderInputSchema, ['orderId'])),
       v.nonEmpty('Choose what to refund.'),
    ),
+});
+
+/** What came back and what didn't after all, saved together or not at all. */
+export const returnsInputSchema = v.object({
+   orderId: idSchema,
+   returns: v.array(recordReturnInputSchema),
+   /** Ids of the returns to undo. */
+   undone: v.array(idSchema),
 });

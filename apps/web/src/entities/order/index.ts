@@ -10,6 +10,7 @@ export * from './utils/fiscal-numbers';
 export * from './utils/format-fullname';
 export * from './utils/get-order-stage';
 export * from './utils/get-order-totals';
+export * from './utils/group-refunds';
 export * from './utils/order-abilities';
 export * from './utils/position-products';
 export * from './utils/refund-draft';

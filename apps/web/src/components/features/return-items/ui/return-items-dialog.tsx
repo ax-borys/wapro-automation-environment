@@ -19,8 +19,24 @@ import {
 import { Button } from '@/components/ui/button';
 import { QuantityInput } from '@/components/ui/quantity-input';
 import { returnablePositions, useOrderChanges } from '@/entities/order';
+import { cn } from '@/lib/utils';
 
-/** Records items that came back, and undoes returns that didn't happen. */
+/** The order as it would be without the undone returns. */
+const withoutReturns = (
+   order: FullOrder,
+   undone: ReadonlySet<string>,
+): FullOrder => ({
+   ...order,
+   positions: order.positions.map((position) => ({
+      ...position,
+      returns: position.returns.filter(({ id }) => !undone.has(id)),
+   })),
+});
+
+/**
+ * Records items that came back, and undoes returns that didn't happen. Nothing
+ * is applied until it's saved.
+ */
 export function ReturnItemsDialog({
    order,
    onClosed,
@@ -28,31 +44,49 @@ export function ReturnItemsDialog({
    order: FullOrder;
    onClosed: () => void;
 }) {
-   const { recordReturn, undoReturn } = useOrderChanges();
+   const { saveReturns } = useOrderChanges();
+   const [undone, setUndone] = useState<ReadonlySet<string>>(new Set());
    // The new return's id is made once, so sending it again changes nothing.
    const [chosen, setChosen] = useState<
       Record<string, { id: string; quantity: number }>
    >({});
 
-   const returnable = returnablePositions(order);
+   const returnable = returnablePositions(withoutReturns(order, undone));
    const recorded = order.positions.flatMap(({ title, returns }) =>
       returns.map((item) => ({ ...item, title })),
    );
-   const newReturns = returnable.flatMap(({ id: positionId }) => {
-      const line = chosen[positionId];
+   // Keeping a return after all leaves fewer items than were chosen.
+   const quantityOf = (position: (typeof returnable)[number]) =>
+      Math.min(
+         chosen[position.id]?.quantity ?? 0,
+         returnableQuantity(position),
+      );
+   const newReturns = returnable.flatMap((position) => {
+      const line = chosen[position.id];
+      const quantity = quantityOf(position);
 
-      return line?.quantity ? [{ ...line, positionId }] : [];
+      return line && quantity
+         ? [{ id: line.id, positionId: position.id, quantity }]
+         : [];
    });
 
-   const save = async () => {
-      for (const line of newReturns) {
-         if (!(await recordReturn({ orderId: order.id, ...line }))) {
-            return false;
-         }
-      }
+   const toggleUndone = (id: string) =>
+      setUndone((ids) => {
+         const next = new Set(ids);
 
-      return true;
-   };
+         if (!next.delete(id)) {
+            next.add(id);
+         }
+
+         return next;
+      });
+
+   const save = () =>
+      saveReturns({
+         orderId: order.id,
+         returns: newReturns,
+         undone: [...undone],
+      });
 
    return (
       <AppDialog defaultOpen onSubmit={save} onClosed={onClosed}>
@@ -81,7 +115,7 @@ export function ReturnItemsDialog({
                         </span>
                         <QuantityInput
                            label={`Returned items of ${position.title}`}
-                           value={chosen[position.id]?.quantity ?? 0}
+                           value={quantityOf(position)}
                            max={returnableQuantity(position)}
                            onChange={(quantity) =>
                               setChosen((all) => ({
@@ -108,7 +142,13 @@ export function ReturnItemsDialog({
                            key={item.id}
                            className="flex items-center gap-3 text-sm"
                         >
-                           <span className="min-w-0 flex-1 truncate">
+                           <span
+                              className={cn(
+                                 'min-w-0 flex-1 truncate',
+                                 undone.has(item.id) &&
+                                    'text-muted-foreground line-through',
+                              )}
+                           >
                               {item.quantity} × {item.title}
                            </span>
                            <span className="shrink-0 text-xs text-muted-foreground">
@@ -118,14 +158,16 @@ export function ReturnItemsDialog({
                            <Button
                               size="sm"
                               variant="ghost"
-                              onClick={() =>
-                                 void undoReturn({
-                                    orderId: order.id,
-                                    returnId: item.id,
-                                 })
-                              }
+                              className="w-20"
+                              onClick={() => toggleUndone(item.id)}
                            >
-                              <ArrowCounterClockwiseIcon /> Undo
+                              {undone.has(item.id) ? (
+                                 'Keep'
+                              ) : (
+                                 <>
+                                    <ArrowCounterClockwiseIcon /> Undo
+                                 </>
+                              )}
                            </Button>
                         </li>
                      ))}
@@ -133,10 +175,8 @@ export function ReturnItemsDialog({
                </div>
             ) : null}
             <AppDialogFooter>
-               <AppDialogCancel>Close</AppDialogCancel>
-               <AppDialogSubmit disabled={!newReturns.length}>
-                  Record return
-               </AppDialogSubmit>
+               <AppDialogCancel />
+               <AppDialogSubmit disabled={!newReturns.length && !undone.size} />
             </AppDialogFooter>
          </AppDialogContent>
       </AppDialog>

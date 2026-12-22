@@ -1,5 +1,4 @@
 import { format } from 'date-fns';
-import { formatGrosze } from '@wae/lib';
 import { isRefundNeeded } from '@wae/kernel';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +12,7 @@ import type { OrderModel } from '@/entities/order';
 import { formatFullname, useDismissFailure } from '@/entities/order';
 import { OrderItems } from './order-items';
 import { OrderParcels } from './order-parcels';
+import { OrderRefunds } from './order-refunds';
 
 type Order = OrderModel['original'];
 
@@ -94,34 +94,5 @@ function OrderCallouts({ order }: { order: Order }) {
             </OrderCardCallout>
          ) : null}
       </>
-   );
-}
-
-function OrderRefunds({ order }: { order: Order }) {
-   if (!order.refunds.length) {
-      return null;
-   }
-
-   const titles = new Map(order.positions.map((p) => [p.id, p.title]));
-
-   return (
-      <div className="flex flex-col gap-1 text-sm">
-         <span className="text-xs text-muted-foreground">Refunds</span>
-         <ul className="flex flex-col gap-0.5">
-            {order.refunds.map(({ id, positionId, amount, createdAt }) => (
-               <li key={id} className="flex items-baseline gap-3">
-                  <span className="min-w-0 flex-1 truncate">
-                     {positionId ? titles.get(positionId) : 'Compensation'}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                     {format(createdAt, 'd MMM, HH:mm')}
-                  </span>
-                  <span className="shrink-0 tabular-nums">
-                     {formatGrosze(amount)}
-                  </span>
-               </li>
-            ))}
-         </ul>
-      </div>
    );
 }

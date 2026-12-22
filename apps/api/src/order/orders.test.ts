@@ -285,17 +285,33 @@ describe('staff changes', () => {
       await order.delivered.$put({ json: { orderId: id, delivered: true } });
 
       const [{ positions }] = await worklist();
-      const item = { orderId: id, positionId: positions[0].id, quantity: 1 };
-      const returned = await order.returns.$post({
-         json: { ...item, id: newId() },
+      const back = (quantity: number) => ({
+         id: newId(),
+         positionId: positions[0].id,
+         quantity,
       });
-      const [after] = (await returned.json()).data ?? [];
+      const first = back(1);
+      const returned = await order.returns.$post({
+         json: { orderId: id, returns: [first], undone: [] },
+      });
 
-      expect(after.fulfillment?.status).toBe('PARTIALLY_RETURNED');
+      expect((await returned.json()).data).toMatchObject([
+         { fulfillment: { status: 'PARTIALLY_RETURNED' } },
+      ]);
 
-      const [{ id: returnId }] = after.positions.flatMap((p) => p.returns);
-      const undone = await order.returns.undo.$post({
-         json: { orderId: id, returnId },
+      // One of the two fails, so the first return isn't undone either.
+      const refused = await order.returns.$post({
+         json: { orderId: id, returns: [back(999)], undone: [first.id] },
+      });
+      const [kept] = await worklist();
+
+      expect(refused.status).toBe(422);
+      expect(kept.positions.flatMap((p) => p.returns)).toMatchObject([
+         { id: first.id },
+      ]);
+
+      const undone = await order.returns.$post({
+         json: { orderId: id, returns: [], undone: [first.id] },
       });
 
       expect((await undone.json()).data).toMatchObject([

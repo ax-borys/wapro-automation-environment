@@ -21,7 +21,6 @@ import {
    markTrackingNumbers,
    markTrackingNumbersInputSchema,
    recordReturn,
-   recordReturnInputSchema,
    refundOrder,
    restoreItems,
    restoreItemsInputSchema,
@@ -32,7 +31,6 @@ import {
    trackOrder,
    trackOrderInputSchema,
    undoReturn,
-   undoReturnInputSchema,
    untrackOrder,
 } from '@wae/order';
 import {
@@ -49,7 +47,7 @@ import {
 import { pushShipping } from '../sync/push-shipping';
 import { syncChannels } from '../sync/sync-channels';
 import { recordInputSchema, recordWithDocuments } from './record';
-import { refundsInputSchema } from './refunds';
+import { refundsInputSchema, returnsInputSchema } from './refunds';
 
 /** The order an item belongs to, which the answer returns as it is now. */
 const ofOrder = { orderId: idSchema };
@@ -211,38 +209,26 @@ export const order = new Hono()
          ),
       );
    })
-   .post(
-      '/returns',
-      json(v.object({ ...recordReturnInputSchema.entries, ...ofOrder })),
-      async (c) => {
-         const { orderId, ...input } = c.req.valid('json');
+   .post('/returns', json(returnsInputSchema), async (c) => {
+      const { orderId, undone, returns } = c.req.valid('json');
 
-         return c.json(
-            ok(
-               await change(async (tx) => {
-                  await recordReturn(tx, input);
-                  return [orderId];
-               }),
-            ),
-         );
-      },
-   )
-   .post(
-      '/returns/undo',
-      json(v.object({ ...undoReturnInputSchema.entries, ...ofOrder })),
-      async (c) => {
-         const { orderId, ...input } = c.req.valid('json');
+      return c.json(
+         ok(
+            await change(async (tx) => {
+               // First, so that the same items can be recorded anew.
+               for (const returnId of undone) {
+                  await undoReturn(tx, { returnId });
+               }
 
-         return c.json(
-            ok(
-               await change(async (tx) => {
-                  await undoReturn(tx, input);
-                  return [orderId];
-               }),
-            ),
-         );
-      },
-   )
+               for (const line of returns) {
+                  await recordReturn(tx, line);
+               }
+
+               return [orderId];
+            }),
+         ),
+      );
+   })
    .put(
       '/tracked',
       json(v.object({ ...trackOrderInputSchema.entries, tracked: v.boolean() })),
