@@ -373,7 +373,7 @@ const TABLES = [
    ], null],
    ['offers', 'catalog', 1, 3, [
       'id text PK', 'channelId text FK channels', 'externalId text', 'title text',
-      'imgSrc text', 'approved bool',
+      'imgSrc text ?', 'approved bool',
    ], 'channelId + externalId'],
    ['items', 'catalog', 1, 4, [
       'offerId text PK FK offers', 'productId text PK FK products', 'quantity int',
@@ -1266,6 +1266,7 @@ const EVENTS = [
          if (!t.ask('Is the order PENDING?', s.status === 'PENDING', GO_ON, 'Refused: restore it first')) return end('refused', 'Refused: only a pending order can be recorded');
          if (t.ask('Is there a failure that isn\'t dismissed?', s.failure && !s.dismissed, 'Refused: WAE\'s copy is outdated', GO_ON)) return end('refused', 'Refused: the last import failed', ['WAE\'s copy is outdated. Staff can dismiss the failure to accept it.']);
          if (t.ask('Is shipping SUSPENDED?', shippingOf(s) === 'SUSPENDED', 'Refused: the order is on hold', GO_ON)) return end('refused', 'Refused: the order is on hold');
+         if (t.ask('Did every item get removed?', s.removed === 'all', 'Refused: nothing to put on the document', GO_ON)) return end('refused', 'Refused: no items are left', ['Staff can restore removed items, or cancel the order.']);
          if (!t.ask('Are all offers and paid delivery mapped to products?', s.mapped, GO_ON, 'Refused: map them first')) return end('refused', 'Refused: map the offers and delivery first');
          n.status = 'RECORDED';
          return end('applied', 'Recorded', ['The receipt or invoice is saved, recordedAt is set.', 'Order data is frozen from now on.', 'Shipping isn\'t touched: it\'s still tracked.']);
@@ -2016,13 +2017,13 @@ const PKGS = [
       what: 'Next.js dashboard',
       role: 'Shows orders and sends staff actions to the API. Never writes the database itself.',
       holds: [
-         'Pages: orders, failures, shipments, refunds and returns, channel settings',
+         'Pages: pending orders, needs attention (refunds to confirm, failures), repository, offers, delivery methods, accounts and windows, test orders when mocked',
          'Uses <code>@wae/kernel</code> to show only the buttons that will work: <code>canMoveOrder</code>, <code>refundProblem</code>',
-         'Gets API types from <code>@wae/api-types</code>',
+         'Gets API types from <code>@wae/api-types</code>, and checks every answer with the schemas of <code>@wae/contract</code>',
       ],
-      imports: ['@wae/kernel', '@wae/api-types'],
+      imports: ['@wae/kernel', '@wae/contract', '@wae/lib', '@wae/api-types'],
       never: ['@wae/order', '@wae/db', 'adapters'],
-      status: 'Reworked in step 6',
+      status: 'Done in step 6',
    },
    {
       id: 'api', name: 'apps/api', kind: 'app', x: 620, y: 40,
@@ -2032,11 +2033,12 @@ const PKGS = [
          '<b>Sync job</b> per channel: <code>ordersToTrack</code> → <code>pullNewOrders</code> + <code>trackOrders</code> → <code>saveChannelOrders</code> twice, in one transaction, with the new cursor',
          '<b>Staff routes</b>: record, cancel, restore, mark numbers, shipping status, delivered, refund, returns, failures, tracking',
          'After a staff shipping change: <code>fulfillmentPushOf</code> → <code>adapter.pushFulfillment</code> → <code>savePushedFulfillment</code>',
-         'Picks the adapter by <code>channels.type</code>',
+         'Runs every 5 minutes and on request, one run at a time; makes a channel for every connected account',
+         'Creates the database on startup; <code>convert-old-db</code> copies the old one into a new file',
       ],
-      imports: ['@wae/order', '@wae/allegro', '@wae/receipt', '@wae/db', '@wae/contract'],
+      imports: ['@wae/order', '@wae/channel', '@wae/allegro', '@wae/receipt', '@wae/db', '@wae/contract'],
       never: [],
-      status: 'Reworked in step 6',
+      status: 'Done in step 6',
    },
    {
       id: 'order', name: '@wae/order', kind: 'core', x: 140, y: 210,
@@ -2049,12 +2051,25 @@ const PKGS = [
          'Staff: <code>changeShippingStatus</code>, <code>markTrackingNumbers</code>, <code>setDelivered</code>, <code>refundOrder</code>, <code>recordReturn</code>, <code>undoReturn</code>, <code>restoreItems</code>',
          'Tracking: <code>ordersToTrack</code>, <code>trackOrder</code>, <code>untrackOrder</code>, <code>dismissFailure</code>',
          'Push helpers: <code>fulfillmentPushOf</code>, <code>savePushedFulfillment</code>',
-         'Reading: <code>fetchOrders</code>, <code>getRecordedOrders</code>',
+         'Reading: <code>getOrders</code>, <code>getWorklist</code>, <code>getFinishedOrders</code>',
          'An input schema for every service (<code>refundOrderInputSchema</code>, …). Every service is safe to repeat',
       ],
       imports: ['@wae/kernel', '@wae/contract', '@wae/db', '@wae/lib', '@wae/error'],
       never: ['adapters (@wae/allegro, …)', 'network calls'],
       status: 'Done in step 3',
+   },
+   {
+      id: 'channel', name: '@wae/channel', kind: 'core', x: 140, y: 380,
+      what: 'Channels and their delivery methods',
+      role: 'Database services for the connected accounts. Knows nothing about orders.',
+      holds: [
+         '<code>saveChannel</code>, <code>disableChannel</code>, <code>saveSyncCursor</code>',
+         '<code>changeChannelWindows</code>: how long orders are watched',
+         '<code>mapDeliveryMethod</code>: the product a delivery gets on the receipt',
+      ],
+      imports: ['@wae/contract', '@wae/db', '@wae/lib', '@wae/error'],
+      never: ['@wae/order', 'adapters'],
+      status: 'Done in step 6',
    },
    {
       id: 'receipt', name: '@wae/receipt', kind: 'docs', x: 540, y: 210,
@@ -2067,7 +2082,7 @@ const PKGS = [
       ],
       imports: ['@wae/db', '@wae/contract', '@wae/wapro', '@wae/lib', '@wae/error'],
       never: ['adapters'],
-      status: 'Reworked in step 5',
+      status: 'Done in step 5',
    },
    {
       id: 'allegro', name: '@wae/allegro', kind: 'adapter', x: 940, y: 210,
@@ -2083,7 +2098,7 @@ const PKGS = [
       ],
       imports: ['@wae/kernel', '@wae/contract', '@wae/lib', '@wae/error'],
       never: ['@wae/order', 'the database'],
-      status: 'Reworked in step 4',
+      status: 'Done in step 4',
    },
    {
       id: 'allegroApi', name: 'Allegro REST API', kind: 'ext', x: 940, y: 40, ext: true,
@@ -2146,7 +2161,7 @@ const PKGS = [
       id: 'lib', name: '@wae/lib', kind: 'base', x: 620, y: 720,
       what: 'Small shared utils',
       role: 'Helpers with no domain knowledge.',
-      holds: ['<code>newId()</code>: UUIDv7, also in the browser', '<code>toSeconds(\'3d\')</code>, <code>chunk</code>, <code>chunkRanges</code>, <code>uniqueBy</code>, <code>requiredEnv</code>, …'],
+      holds: ['<code>newId()</code>: UUIDv7, also in the browser', '<code>formatGrosze</code>, <code>parseAmount</code>', '<code>toSeconds(\'3d\')</code>, <code>chunk</code>, <code>chunkRanges</code>, <code>uniqueBy</code>, <code>requiredEnv</code>, …'],
       imports: [],
       never: [],
       status: 'Done',
@@ -2262,12 +2277,12 @@ const SCENARIOS = [
             title: 'Staff click Record',
             actors: ['staff', 'web', 'kernel'],
             calls: [['staff', 'web', ''], ['web', 'kernel', 'canMoveOrder']],
-            text: 'The button shows only if <code>canMoveOrder(order, \'record\')</code> says yes: pending, no open failure, not suspended.',
+            text: 'The button shows only if <code>canMoveOrder(order, \'record\')</code> says yes: pending, no open failure, not suspended, items left.',
          },
          {
             title: 'API opens our transaction',
             actors: ['web', 'api', 'order', 'sqlite'],
-            calls: [['web', 'api', 'POST /orders/record'], ['api', 'order', 'recordOrders(ids)'], ['order', 'sqlite', 'UPDATE … WHERE status = PENDING']],
+            calls: [['web', 'api', 'POST /order/record'], ['api', 'order', 'recordOrders(ids)'], ['order', 'sqlite', 'UPDATE … WHERE status = PENDING']],
             text: 'The API validates the ids and opens our transaction. <code>recordOrders</code> checks and writes in one statement, so two people can\'t record the same order. If one order can\'t move, it throws and nothing changes.',
          },
          {

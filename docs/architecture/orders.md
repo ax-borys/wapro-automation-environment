@@ -1,6 +1,6 @@
 # Order architecture
 
-Status: agreed design. Built: steps 1 to 5. An interactive view of the tables and the flow: `orders-explorer.html`. Branch: `refactor/channel-independent-core`.
+Status: built. An interactive view of the tables and the flow: `orders-explorer.html`. Branch: `refactor/channel-independent-core`.
 
 ## Principles
 
@@ -139,7 +139,7 @@ type ChannelOrder = {
       externalId: string;                 // this row in this order
       offerExternalId: string;            // the offer that was bought
       title: string;
-      imgSrc: string;
+      imgSrc: string | null; // null = the channel gave none
       quantity: number;                   // what's left on the channel; 0 = removed
       unitPrice: number;                  // for one piece, after discounts
    }[];
@@ -275,7 +275,7 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 
 | Move | Who | Conditions | Also happens |
 |---|---|---|---|
-| **record**: `PENDING` → `RECORDED` | Staff | No failure (or it's dismissed), shipping not `SUSPENDED`, offers and paid delivery mapped to products, fiscal or invoice number given | Receipt or invoice saved, `recordedAt` set |
+| **record**: `PENDING` → `RECORDED` | Staff | No failure (or it's dismissed), shipping not `SUSPENDED`, at least one item left, offers and paid delivery mapped to products, fiscal or invoice number given | Receipt or invoice saved, `recordedAt` set |
 | **cancel**: `PENDING` → `CANCELLED` | Staff or channel | Nothing handed over | `cancelledAt` and `cancelledBy` set; shipping becomes `CANCELLED` |
 | **restore**: `CANCELLED` → `PENDING` | Staff, always. The channel within its window, if it cancelled the order | | `cancelledAt` and `cancelledBy` cleared |
 | **refund** | Staff, later also the channel | `RECORDED` or `PARTIALLY_REFUNDED` | See "Refunds and returns" |
@@ -339,7 +339,7 @@ Both point to positions and are independent of each other and of shipments. Staf
 
 - **`refunds` is the only place for money given back.** Payments only record money coming in.
 - **`refunds`:** money given back. `positionId` = an item or a delivery; empty = compensation.
-  - **Caps:** all refunds of one position together are at most its amount (`quantity × unitPrice`). All item and delivery refunds together are at most the order's `total`, which leaves out items removed before recording. Compensation is at most what was paid, minus the item and delivery refunds already made. So all refunds together never exceed what the buyer paid; an unpaid cash-on-delivery order leaves no room for compensation.
+  - **Caps:** all refunds of one position together are at most its amount (`quantity × unitPrice`). All item and delivery refunds together are at most the order's `total`, which leaves out items removed before recording. Compensation is at most what was paid, minus the item and delivery refunds already made. An item or delivery refund isn't lowered by compensation given earlier: the buyer is owed it either way. An unpaid cash-on-delivery order leaves no room for compensation.
   - An item refund is at most the price of the items it refunds (`quantity` × `unitPrice`), so its amount and its quantity can't contradict each other.
   - Compensation doesn't change the order status.
   - The order status: item and delivery refunds add up to `total` → `REFUNDED`; any refund of an item or delivery → `PARTIALLY_REFUNDED`.
@@ -424,12 +424,45 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 3. Core for this model: schema changes (delivery positions, shipments, tracking numbers, refunds, returns, tracked orders, channel settings), the shipping calculation, `saveChannelOrders`, `chunkRanges`, refunds and returns. Done, with the `contract`, `lib` and `kernel` packages.
 4. Allegro adapter: `pullNewOrders`, `trackOrders`, a mock `pushFulfillment`, offers by `channelId`. Done.
 5. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery positions. Done.
-6. API and web app: text ids, delivery method mapping, failures, shipments, refunds and returns ("Refund needed", with the delivery offered), channel settings.
-7. Data migration, once the tables stop changing. No migration files before that.
+6. API and web app: text ids, delivery method mapping, failures, shipments, refunds and returns ("Refund needed", with the delivery offered), channel settings. Done.
+7. Data migration. Done, see below.
+
+## The app around the core
+
+- **`@wae/channel`** has the channels, their windows and cursors, and the products of delivery methods. The API creates one channel per connected Allegro seller; `disabledAt` is set when the account is disconnected, and its orders stay.
+- **Sync job** (`apps/api/src/sync`): all channels every 5 minutes, and when staff ask for it. Only one runs at a time; a second request waits for the same result. A channel that fails doesn't stop the others. New pulls start 10 minutes before the cursor.
+- **Every request that changes orders returns the changed orders**, so the web app replaces its copies instead of guessing.
+- **The web app** asks `@wae/kernel` what is possible and shows only that. It checks every answer with the contract's schemas.
+- An offer without a picture has `imgSrc: null`. It never unlinks the offer's products; a new title, or another picture, does.
+
+## Testing without Allegro and WAPRO
+
+1. In `apps/api/.env` set `ALLEGRO_MOCKING_SERVICE_MODE=true`, `WAPRO_MOCKING_SERVICE_MODE=true`, and point `DB_FILE_PATH` and `ALLEGRO_STORE_PATH` to files that don't exist yet. The API creates them.
+2. `pnpm build`, then `pnpm dev:api` and `pnpm dev:web`.
+3. Connect an account with any name on *Allegro → Configuration*. The fake Allegro confirms it by itself.
+4. On *Test orders*, link everything to products, then record orders and change them "on Allegro": cancel, remove items, add or remove a parcel, break an order.
+
+The fake Allegro lives in memory, so restarting the API brings its orders back as they were.
+
+## Moving to the new database
+
+The old database is copied into a new file and never changed, so going back means pointing `DB_FILE_PATH` at the old file.
+
+1. Record as many pending orders as possible in the old version, then stop it.
+2. Run `node dist/convert-old-db.mjs <old file> <new file>` from `apps/api` (or `/app` in the image). It needs `ALLEGRO_STORE_PATH`.
+3. Set `DB_FILE_PATH` to the new file and start the new version.
+4. After the first sync, map the delivery methods, and check the invoice orders the command listed.
+
+| Old data | What happens |
+|---|---|
+| Products, offers, links | Copied. Picture links get the size the adapter uses, or the next sync would unlink the products |
+| Recorded orders | Copied with their document. Their positions have no `externalId`, so items Allegro removes later don't show as "Refund needed" |
+| Cancelled orders | Copied, or they'd come back as pending. Their items come with the next sync |
+| Pending orders | Not copied: the first sync pulls them again, from `ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE`. Keep that date |
+
+It refuses to run with several connected sellers: old orders don't say whose they are, and a wrong guess would bring an order in twice, with a second receipt.
 
 ## Open questions
 
-- How many Allegro accounts are connected in production? Existing orders don't say which one they came from.
-- Can pending orders be imported again instead of migrated? Document type choices made in WAE would be lost.
-- Old Allegro cursors are still in the token file after an upgrade. Use them in step 7 or start from the configured date.
+- If several Allegro sellers are connected in production, the conversion has to ask Allegro which order belongs to whom.
 - Ask the accountant: what goes on the receipt when the marketplace pays for the discount?
