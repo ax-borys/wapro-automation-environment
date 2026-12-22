@@ -1,5 +1,6 @@
-import type { invoiceSchema, Tx } from '@wae/types';
-import { invoiceInputSchema } from '@wae/types';
+import type { invoiceSchema } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { invoiceInputSchema } from '@wae/contract';
 import * as v from 'valibot';
 import * as wapro from '@wae/wapro';
 import { businessRuleViolation } from '@wae/error';

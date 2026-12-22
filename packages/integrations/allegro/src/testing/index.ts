@@ -48,14 +48,6 @@ export function makeUser(name: string, overrides: Partial<User> = {}): User {
       accessToken: null,
       refreshToken: null,
       deviceCode: null,
-      cursors: {
-         readyForProcessingOrders: {
-            lastSyncUpdatedAt: TEST_CONFIG.initialCursorUpdatedAtIsoDate,
-         },
-         processingOrders: {
-            lastSyncUpdatedAt: TEST_CONFIG.initialCursorUpdatedAtIsoDate,
-         },
-      },
       ...overrides,
    };
 }
@@ -74,6 +66,7 @@ export function rawOrder(
    id: string,
    {
       offerIds = ['offer-1'],
+      status = 'READY_FOR_PROCESSING',
       fulfillmentStatus = 'SENT',
       updatedAt = '2026-12-01T10:00:00.000Z',
       buyerLogin = `login-${id}`,
@@ -81,6 +74,7 @@ export function rawOrder(
       sellerNote = null,
    }: {
       offerIds?: Array<string>;
+      status?: RawOrder['status'];
       fulfillmentStatus?: RawOrder['fulfillment']['status'];
       updatedAt?: string;
       buyerLogin?: string;
@@ -88,6 +82,9 @@ export function rawOrder(
       sellerNote?: string | null;
    } = {},
 ): RawOrder {
+   // Every offer costs 100.00, and delivery is free.
+   const total = `${offerIds.length * 100}.00`;
+
    return {
       id,
       buyer: {
@@ -98,7 +95,6 @@ export function rawOrder(
          lastName: 'Kowalski',
          companyName: null,
          guest: false,
-         personalIdentity: null,
          phoneNumber: '+48500000000',
          address: {
             street: 'Testowa 1',
@@ -108,16 +104,20 @@ export function rawOrder(
          },
       },
       payment: {
+         id: `payment-${id}`,
          type: 'ONLINE',
-         paidAmount: { amount: '100.00', currency: 'PLN' },
+         paidAmount: { amount: total, currency: 'PLN' },
+         finishedAt: '2026-11-30T10:05:00.000Z',
       },
+      surcharges: [],
       lineItems: offerIds.map((offerId, index) => ({
          id: `${id}-line-${index}`,
          offer: { id: offerId, name: `Offer ${offerId}` },
          quantity: 1,
          price: { amount: '100.00', currency: 'PLN' },
+         boughtAt: '2026-11-30T10:00:00.000Z',
       })),
-      status: 'READY_FOR_PROCESSING',
+      status,
       fulfillment: { status: fulfillmentStatus },
       delivery: {
          address: {
@@ -136,7 +136,7 @@ export function rawOrder(
          calculatedNumberOfPackages: 1,
       },
       invoice: null,
-      summary: { totalToPay: { amount: '100.00', currency: 'PLN' } },
+      summary: { totalToPay: { amount: total, currency: 'PLN' } },
       messageToSeller: buyerNote,
       note: sellerNote === null ? null : { text: sellerNote },
       updatedAt,
@@ -144,7 +144,7 @@ export function rawOrder(
 }
 
 export const ordersPage = (
-   orders: Array<RawOrder>,
+   orders: Array<unknown>,
    totalCount = orders.length,
 ) => jsonResponse({ checkoutForms: orders, count: orders.length, totalCount });
 
@@ -169,9 +169,19 @@ export function asAllegroError(value: unknown): AllegroError {
    return value;
 }
 
+/** Any field of an Allegro order, also with values that break the schema. */
+// Wrong values are the point: tests check how they are rejected.
+// oxlint-disable-next-line quality/no-unsafe-dictionary-type
+export type RawOrderOverrides = { [Key in keyof RawOrder]?: unknown };
+
+/** The fake API itself only needs these three to be right. */
+// oxlint-disable-next-line quality/no-unsafe-dictionary-type
+export type FakeOrder = RawOrderOverrides &
+   Pick<RawOrder, 'id' | 'status' | 'updatedAt'>;
+
 export type FakeAccount = {
    token: string;
-   orders: Array<RawOrder>;
+   orders: Array<FakeOrder>;
    offers: Array<string>;
 };
 
@@ -197,9 +207,18 @@ export function fakeAllegro(accounts: Record<string, FakeAccount>) {
 
       if (url.pathname === '/order/checkout-forms') {
          const gte = url.searchParams.get('updatedAt.gte');
-         return ordersPage(
-            account.orders.filter((order) => !gte || order.updatedAt >= gte),
-         );
+         const statuses = url.searchParams.getAll('status');
+         const offset = Number(url.searchParams.get('offset'));
+         const limit = Number(url.searchParams.get('limit'));
+         const found = account.orders
+            .filter(
+               (order) =>
+                  (!gte || order.updatedAt >= gte) &&
+                  (!statuses.length || statuses.includes(order.status)),
+            )
+            .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+
+         return ordersPage(found.slice(offset, offset + limit), found.length);
       }
 
       if (url.pathname === '/sale/offers') {

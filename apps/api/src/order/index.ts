@@ -1,4 +1,4 @@
-import { requiredEnv } from '@wae/core';
+import { requiredEnv } from '@wae/lib';
 import { Hono } from 'hono';
 import * as allegro from '@wae/allegro';
 import * as v from 'valibot';
@@ -7,13 +7,13 @@ import type {
    FullOrder,
    invoiceSchema,
    receiptSchema,
-} from '@wae/types';
-import type { FetchOrdersFilterInput } from '@wae/order';
+} from '@wae/contract';
+import type { FetchOrdersInput } from '@wae/order';
 import {
    changeRequiredDocumentType,
    changeRequiredDocumentTypeInputSchema,
    fetchOrders,
-   fetchOrdersFilterSchema,
+   fetchOrdersInputSchema,
    fulfillOrders,
    getFulfilledOrdersByFilter,
    getFulfilledOrdersByFilterInputSchema,
@@ -142,13 +142,13 @@ export const order = new Hono()
          // Saving leaves existing orders as they are, so update them here.
          await syncOrders(tx, v.parse(syncOrdersInputSchema, allegroOrders));
 
-         const fetchOrdersFilter = v.parse(fetchOrdersFilterSchema, {
+         const fetchOrdersFilter = v.parse(fetchOrdersInputSchema, {
             status: 'PROCESSING',
             // Also checked to be a valid date at startup (config/init-allegro-storage.ts).
             createdAtGte: requiredEnv(
                'ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE',
             ),
-         } satisfies FetchOrdersFilterInput);
+         } satisfies FetchOrdersInput);
 
          return fetchOrders(tx, fetchOrdersFilter);
       });

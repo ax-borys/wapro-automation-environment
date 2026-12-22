@@ -1,5 +1,6 @@
-import type { Order, Tx } from '@wae/types';
-import { orderSchema } from '@wae/types';
+import type { Order } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { orderSchema } from '@wae/contract';
 import * as v from 'valibot';
 import { ordersTable } from '@wae/db';
 import { eq } from 'drizzle-orm';
@@ -23,6 +24,13 @@ export async function changeRequiredDocumentType(
 
    if (!order) {
       throw invalidReference(`There is no order with such id: #${orderId}`);
+   }
+
+   if (
+      order.requiredDocumentType === requiredDocumentType &&
+      order.documentTypeSetByStaff
+   ) {
+      return order;
    }
 
    if (order.status !== 'PENDING') {

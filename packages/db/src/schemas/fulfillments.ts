@@ -5,14 +5,27 @@ import { addressesTable, contactsTable } from './contacts';
 import { ordersTable } from './orders';
 import { productsTable } from './products';
 
-/** Where the parcel is. */
-export const FULFILLMENT_STATUSES = [
+/**
+ * Statuses before anything is handed over, set by staff or the channel.
+ * SUSPENDED = on hold: the order can't be recorded until it changes.
+ */
+export const CHANNEL_FULFILLMENT_STATUSES = [
    'PENDING',
    'PREPARING',
    'READY',
+   'SUSPENDED',
+] as const;
+
+/**
+ * Where the items are. Calculated from shipments, returns and removals once
+ * something is handed over; see docs/architecture/orders.md.
+ */
+export const FULFILLMENT_STATUSES = [
+   ...CHANNEL_FULFILLMENT_STATUSES,
    'SHIPPED',
-   'DELIVERED',
+   'PARTIALLY_RETURNED',
    'RETURNED',
+   'DELIVERED',
    'CANCELLED',
 ] as const;
 
@@ -57,6 +70,10 @@ export const fulfillmentsTable = sqliteTable('fulfillments', {
       .unique()
       .references(() => ordersTable.id),
    status: text({ enum: FULFILLMENT_STATUSES }).notNull(),
+   /** The status last seen on the channel. null = not seen yet. */
+   channelStatus: text('channel_status', {
+      enum: CHANNEL_FULFILLMENT_STATUSES,
+   }),
    recipientId: text('recipient_id')
       .notNull()
       .references(() => contactsTable.id),
@@ -68,7 +85,9 @@ export const fulfillmentsTable = sqliteTable('fulfillments', {
       () => pickupPointsTable.id,
    ),
    packages: int().notNull().default(1),
+   /** When the first valid shipment appeared. */
    shippedAt: time('shipped_at'),
+   /** Set by staff when the buyer got the items without a parcel. */
    deliveredAt: time('delivered_at'),
    returnedAt: time('returned_at'),
    cancelledAt: time('cancelled_at'),

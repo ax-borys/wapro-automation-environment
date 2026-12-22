@@ -2,10 +2,12 @@ import * as v from 'valibot';
 
 export const rawOfferSchema = v.object({
    id: v.string(),
-   name: v.string(),
-   primaryImage: v.object({
-      url: v.string(),
-   }),
+   // An unfinished or old offer may have neither.
+   name: v.nullish(v.string(), null),
+   primaryImage: v.nullish(
+      v.object({ url: v.nullish(v.string(), null) }),
+      null,
+   ),
 });
 
 export const apiResponseRawOffersSchema = v.object({

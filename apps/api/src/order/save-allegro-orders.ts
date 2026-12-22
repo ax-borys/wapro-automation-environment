@@ -1,12 +1,12 @@
 import * as allegro from '@wae/allegro';
 import * as v from 'valibot';
-import type { Tx } from '@wae/types';
+import type { Tx } from '@wae/db';
 import {
    addressSchema,
    customerSchema,
    deliverySchema,
    recipientSchema,
-} from '@wae/types';
+} from '@wae/contract';
 import {
    obtainDeliveries,
    obtainOrderInputSchema,
@@ -16,7 +16,7 @@ import {
 import { obtainAddresses } from '@wae/address';
 import { obtainCustomers } from '@wae/customer';
 import { syncOffers } from '@wae/offer';
-import { chunk } from '@wae/core';
+import { chunk } from '@wae/lib';
 
 export type AllegroOrder = Awaited<
    ReturnType<typeof allegro.pullProcessingOrdersSince>

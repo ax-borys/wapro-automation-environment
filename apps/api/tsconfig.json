@@ -19,10 +19,10 @@
          "path": "../../packages/receipt/"
       },
       {
-         "path": "../../packages/types/"
+         "path": "../../packages/contract/"
       },
       {
-         "path": "../../packages/core/"
+         "path": "../../packages/lib/"
       },
       {
          "path": "../../packages/offer/"

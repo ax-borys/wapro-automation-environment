@@ -1,6 +1,7 @@
-import { db, newId, ordersTable } from '@wae/db';
-import type { OrderMove, OrderState } from '@wae/kernel';
-import { canMoveOrder } from '@wae/kernel';
+import { db, ordersTable } from '@wae/db';
+import { newId } from '@wae/lib';
+import type { OrderMove, OrderStatus } from '@wae/kernel';
+import { canMoveOrder, isMoveDone } from '@wae/kernel';
 import { seedChannel, seedOrder } from '@wae/test';
 import { eq } from 'drizzle-orm';
 import {
@@ -32,13 +33,13 @@ beforeEach(async () => {
    channelId = (await seedChannel()).id;
 });
 
-const seedState = ({ status, attentionReason }: OrderState) =>
+const seedStatus = (status: OrderStatus) =>
    seedOrder(channelId, {
       externalId: newId(),
       status,
-      attentionReason,
       recordedAt: status === 'RECORDED' ? new Date() : null,
       cancelledAt: status === 'CANCELLED' ? new Date() : null,
+      cancelledBy: status === 'CANCELLED' ? 'STAFF' : null,
    });
 
 describe('order moves', () => {
@@ -52,7 +53,7 @@ describe('order moves', () => {
       });
    });
 
-   it('restores a cancelled order and remembers that the channel cancelled it', async () => {
+   it('restores a cancelled order, remembering the channel did', async () => {
       const sourceCancelledAt = new Date('2026-12-20T10:00:00Z');
       const { id } = await seedOrder(channelId, { sourceCancelledAt });
 
@@ -60,6 +61,7 @@ describe('order moves', () => {
       expect(await stored(id)).toMatchObject({
          status: 'CANCELLED',
          cancelledAt: expect.any(Date),
+         cancelledBy: 'STAFF',
       });
 
       await run('restore', [id]);
@@ -71,39 +73,40 @@ describe('order moves', () => {
    });
 
    it('follows the same rules as canMoveOrder()', async () => {
-      const statuses = ['PENDING', 'RECORDED', 'CANCELLED'] as const;
-      const reasons = [null, 'CHANGED_AFTER_RECORDING'] as const;
+      for (const status of ['PENDING', 'RECORDED', 'CANCELLED'] as const) {
+         for (const move of ['record', 'cancel', 'restore'] as const) {
+            const { id } = await seedStatus(status);
+            const allowed = await run(move, [id]).then(
+               () => true,
+               () => false,
+            );
 
-      for (const status of statuses) {
-         for (const attentionReason of reasons) {
-            for (const move of ['record', 'cancel', 'restore'] as const) {
-               const state = { status, attentionReason };
-               const { id } = await seedState(state);
-               const allowed = await run(move, [id]).then(
-                  () => true,
-                  () => false,
-               );
-
-               expect({ ...state, move, allowed }).toEqual({
-                  ...state,
-                  move,
-                  allowed: canMoveOrder(state, move),
-               });
-            }
+            expect({ status, move, allowed }).toEqual({
+               status,
+               move,
+               // save-channel-orders.test.ts covers the rest.
+               allowed:
+                  isMoveDone(status, move) ||
+                  canMoveOrder(
+                     { status, fulfillment: null, importFailure: null },
+                     move,
+                  ),
+            });
          }
       }
    });
 
-   it('moves none of the orders when one is refused, and names it', async () => {
+   it('moves no orders when one is refused, and names it', async () => {
       const pending = await seedOrder(channelId, { externalId: 'good' });
-      const recorded = await seedOrder(channelId, {
+      const cancelled = await seedOrder(channelId, {
          externalId: 'bad',
-         status: 'RECORDED',
-         recordedAt: new Date(),
+         status: 'CANCELLED',
+         cancelledAt: new Date(),
+         cancelledBy: 'STAFF',
       });
 
-      await expect(run('record', [pending.id, recorded.id])).rejects.toThrow(
-         "Can't record orders: bad (RECORDED).",
+      await expect(run('record', [pending.id, cancelled.id])).rejects.toThrow(
+         "Can't record orders: bad (CANCELLED).",
       );
       expect((await stored(pending.id)).status).toBe('PENDING');
    });
@@ -122,17 +125,32 @@ describe('order moves', () => {
       expect(await run('record', [id, id])).toHaveLength(1);
    });
 
-   it('lets only one of two simultaneous calls record an order', async () => {
+   it('leaves an order that already made the move as it is', async () => {
+      const done = await seedStatus('RECORDED');
+      const pending = await seedOrder(channelId);
+      const orders = await run('record', [done.id, pending.id]);
+
+      expect(orders.map((order) => order.id).sort()).toEqual(
+         [done.id, pending.id].sort(),
+      );
+      expect(await stored(done.id)).toEqual(done);
+   });
+
+   it('records an order once in two simultaneous calls', async () => {
       const { id } = await seedOrder(channelId);
       const results = await Promise.allSettled([
          run('record', [id]),
          run('record', [id]),
       ]);
-
-      const recorded = results.filter(
-         (result) => result.status === 'fulfilled',
+      const dates = results.flatMap((result) =>
+         result.status === 'fulfilled'
+            ? result.value.map((order) => order.recordedAt?.getTime())
+            : [],
       );
 
-      expect(recorded).toHaveLength(1);
+      expect(dates.length).toBeGreaterThan(0);
+      expect(new Set(dates)).toEqual(
+         new Set([(await stored(id)).recordedAt?.getTime()]),
+      );
    });
 });

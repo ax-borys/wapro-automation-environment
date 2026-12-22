@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import currency from 'currency.js';
 import { format } from 'date-fns';
 import React from 'react';
-import type { Address } from '@wae/types';
+import type { Address } from '@wae/contract';
 import type { OfferVat } from '@/entities/offer';
 import type { OrderModel, OrderStage } from '@/entities/order';
 import { Badge } from './badge';

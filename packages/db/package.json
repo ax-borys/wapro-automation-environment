@@ -1,8 +1,6 @@
 {
    "name": "@wae/db",
    "private": true,
-   "main": "./dist/index.mjs",
-   "types": "./dist/index.d.ts",
    "type": "module",
    "scripts": {
       "build": "tsc -b && tsdown && pnpm build:sql",
@@ -10,10 +8,22 @@
    },
    "dependencies": {
       "@libsql/client": "^0.17.4",
-      "drizzle-orm": "1.0.0-rc.4"
+      "@wae/lib": "workspace:*",
+      "drizzle-orm": "1.0.0-rc.4",
+      "valibot": "^1.4.2"
    },
    "devDependencies": {
       "@types/mssql": "^12.3.0",
       "drizzle-kit": "rc"
+   },
+   "exports": {
+      ".": {
+         "types": "./dist/index.d.ts",
+         "default": "./dist/index.mjs"
+      },
+      "./schemas": {
+         "types": "./dist/schemas/index.d.ts",
+         "default": "./dist/schemas/index.mjs"
+      }
    }
 }

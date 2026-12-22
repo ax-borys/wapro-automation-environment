@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { newId } from '@wae/lib';
 import { createDb, schemaSqlFile } from '../index';
 import type { Db } from '../index';
 import {
@@ -10,13 +11,19 @@ import {
    contactsTable,
    deliveryMethodsTable,
    fulfillmentsTable,
-   newId,
+   importFailuresTable,
    offersTable,
    ordersTable,
    paymentsTable,
    pickupPointsTable,
    positionsTable,
    receiptsTable,
+   refundsTable,
+   returnsTable,
+   shipmentPositionsTable,
+   shipmentsTable,
+   trackedOrdersTable,
+   trackingNumbersTable,
 } from './index';
 
 // Not useTestDb(): @wae/test depends on this package.
@@ -58,15 +65,35 @@ async function orderValues(
       paymentType: 'PREPAID' as const,
       buyerId,
       total: 4599,
-      deliveryCost: 999,
       placedAt: new Date(),
       sourceUpdatedAt: new Date(),
-      sourceFingerprint: '',
       ...overrides,
    };
 }
 
-/** Expects the insert to break the constraint the database names in its error. */
+/** A saved order with one offer and one delivery method of the channel. */
+async function seedOrderWithRefs() {
+   const order = await orderValues();
+   const [offerId, deliveryMethodId] = [newId(), newId()];
+   await db.insert(ordersTable).values(order);
+   await db.insert(offersTable).values({
+      id: offerId,
+      channelId,
+      externalId: newId(),
+      title: 'Mug',
+      imgSrc: '',
+   });
+   await db.insert(deliveryMethodsTable).values({
+      id: deliveryMethodId,
+      channelId,
+      externalId: newId(),
+      name: 'Locker',
+   });
+
+   return { order, offerId, deliveryMethodId };
+}
+
+/** Expects the insert to break the constraint named in the database error. */
 const expectRefused = (insert: Promise<unknown>, constraint: string) =>
    expect(insert).rejects.toHaveProperty(
       'cause.message',
@@ -75,13 +102,14 @@ const expectRefused = (insert: Promise<unknown>, constraint: string) =>
 
 describe('schemas', () => {
    it('reads a whole order back through the relations', async () => {
-      const order = await orderValues();
-      const [addressId, offerId, deliveryMethodId, pickupPointId] = [
+      const { order, offerId, deliveryMethodId } = await seedOrderWithRefs();
+      const [addressId, pickupPointId, productId, deliveryId] = [
          newId(),
          newId(),
          newId(),
          newId(),
       ];
+      const [shipmentId, refundId] = [newId(), newId()];
 
       await db.insert(addressesTable).values({
          id: addressId,
@@ -90,41 +118,85 @@ describe('schemas', () => {
          city: 'Warszawa',
          countryCode: 'PL',
       });
-      await db.insert(ordersTable).values(order);
-      await db.insert(offersTable).values({
-         id: offerId,
-         channelId,
-         externalId: 'offer',
-         title: 'Mug',
-         imgSrc: '',
-      });
-      await db.insert(positionsTable).values({
-         orderId: order.id,
-         offerId,
-         externalId: 'line',
-         title: 'Mug',
-         imgSrc: '',
-         quantity: 2,
-         unitPrice: 1800,
-      });
+      await db.insert(positionsTable).values([
+         {
+            id: productId,
+            orderId: order.id,
+            kind: 'PRODUCT',
+            offerId,
+            externalId: 'line',
+            title: 'Mug',
+            quantity: 2,
+            unitPrice: 1800,
+         },
+         {
+            id: deliveryId,
+            orderId: order.id,
+            kind: 'DELIVERY',
+            deliveryMethodId,
+            title: 'Locker',
+            quantity: 1,
+            unitPrice: 999,
+         },
+      ]);
       await db
          .insert(paymentsTable)
-         .values({ orderId: order.id, status: 'PENDING', amount: 4599 });
-      await db.insert(deliveryMethodsTable).values({
-         id: deliveryMethodId,
-         channelId,
-         externalId: 'locker',
-         name: 'Locker',
-      });
+         .values({
+            id: newId(),
+            orderId: order.id,
+            status: 'PAID',
+            amount: 4599,
+         });
       await db
          .insert(pickupPointsTable)
          .values({ id: pickupPointId, externalId: 'WAW1', addressId });
       await db.insert(fulfillmentsTable).values({
+         id: newId(),
          orderId: order.id,
-         status: 'READY',
+         status: 'SHIPPED',
+         channelStatus: 'READY',
          recipientId: order.buyerId,
          deliveryMethodId,
          pickupPointId,
+      });
+      await db
+         .insert(shipmentsTable)
+         .values({ id: shipmentId, orderId: order.id, externalId: 'parcel' });
+      await db
+         .insert(shipmentPositionsTable)
+         .values({ id: newId(), shipmentId, positionId: productId });
+      await db.insert(trackingNumbersTable).values({
+         id: newId(),
+         shipmentId,
+         number: 'TRACK1',
+         carrier: 'INPOST',
+         source: 'CHANNEL',
+         onChannel: true,
+      });
+      await db.insert(refundsTable).values([
+         {
+            id: refundId,
+            orderId: order.id,
+            positionId: productId,
+            amount: 1800,
+         },
+         { id: newId(), orderId: order.id, amount: 500 },
+      ]);
+      await db
+         .insert(returnsTable)
+         .values({ id: newId(), positionId: productId, quantity: 1, refundId });
+      await db.insert(trackedOrdersTable).values({
+         id: newId(),
+         channelId,
+         externalId: order.externalId,
+         orderId: order.id,
+         sourceUpdatedAt: new Date(),
+      });
+      await db.insert(importFailuresTable).values({
+         id: newId(),
+         channelId,
+         externalId: order.externalId,
+         reason: 'Wrong total',
       });
 
       expect(
@@ -135,7 +207,18 @@ describe('schemas', () => {
                buyer: true,
                receipt: true,
                payments: true,
-               positions: { with: { offer: { with: { items: true } } } },
+               importFailure: true,
+               trackedOrder: true,
+               refunds: { orderBy: { amount: 'asc' } },
+               positions: {
+                  orderBy: { kind: 'desc' },
+                  with: {
+                     offer: { with: { items: true } },
+                     deliveryMethod: true,
+                     returns: true,
+                  },
+               },
+               shipments: { with: { positions: true, trackingNumbers: true } },
                fulfillment: {
                   with: {
                      recipient: true,
@@ -151,9 +234,37 @@ describe('schemas', () => {
          channel: { type: 'ALLEGRO' },
          buyer: { firstName: 'Anna' },
          receipt: null,
-         payments: [{ amount: 4599, refundedAmount: 0 }],
-         positions: [{ quantity: 2, offer: { title: 'Mug', items: [] } }],
+         payments: [{ amount: 4599, status: 'PAID' }],
+         importFailure: { reason: 'Wrong total', dismissedAt: null },
+         trackedOrder: { orderId: order.id, until: null },
+         refunds: [
+            { positionId: null, amount: 500 },
+            { positionId: productId, amount: 1800 },
+         ],
+         positions: [
+            {
+               kind: 'PRODUCT',
+               removedQuantity: 0,
+               offer: { title: 'Mug', items: [] },
+               deliveryMethod: null,
+               returns: [{ quantity: 1, refundId }],
+            },
+            {
+               kind: 'DELIVERY',
+               offer: null,
+               deliveryMethod: { name: 'Locker' },
+               returns: [],
+            },
+         ],
+         shipments: [
+            {
+               externalId: 'parcel',
+               positions: [{ id: productId }],
+               trackingNumbers: [{ number: 'TRACK1', markedBy: null }],
+            },
+         ],
          fulfillment: {
+            channelStatus: 'READY',
             recipient: { firstName: 'Anna' },
             deliveryMethod: { name: 'Locker', product: null },
             pickupPoint: { address: { city: 'Warszawa' } },
@@ -161,8 +272,28 @@ describe('schemas', () => {
       });
    });
 
+   it('gives a new channel its default windows, in seconds', async () => {
+      const [channel] = await db
+         .insert(channelsTable)
+         .values({
+            id: newId(),
+            type: 'SHOP',
+            externalId: newId(),
+            name: 'Shop',
+         })
+         .returning();
+
+      expect(channel).toMatchObject({
+         cancellationWindow: 24 * 60 * 60,
+         retryWindow: 3 * 24 * 60 * 60,
+         shippingWindow: 3 * 24 * 60 * 60,
+      });
+   });
+
    it.each([
       ['RECORDED', 'orders_recorded_at'],
+      ['PARTIALLY_REFUNDED', 'orders_recorded_at'],
+      ['REFUNDED', 'orders_recorded_at'],
       ['CANCELLED', 'orders_cancelled_at'],
    ] as const)('refuses a %s order without its date', async (status, name) => {
       const order = await orderValues({ status });
@@ -170,6 +301,18 @@ describe('schemas', () => {
       await expectRefused(
          db.insert(ordersTable).values(order),
          name,
+      );
+   });
+
+   it('refuses a cancelled order that does not say who did it', async () => {
+      const order = await orderValues({
+         status: 'CANCELLED',
+         cancelledAt: new Date(),
+      });
+
+      await expectRefused(
+         db.insert(ordersTable).values(order),
+         'orders_cancelled_by',
       );
    });
 
@@ -190,28 +333,111 @@ describe('schemas', () => {
       await db.insert(ordersTable).values(order);
       await db
          .insert(receiptsTable)
-         .values({ orderId: order.id, number: 'R1', fiscalNumber: 'F1' });
+         .values({
+            id: newId(),
+            orderId: order.id,
+            number: 'R1',
+            fiscalNumber: 'F1',
+         });
 
       await expectRefused(
          db
             .insert(receiptsTable)
-            .values({ orderId: order.id, number: 'R2', fiscalNumber: 'F2' }),
+            .values({
+               id: newId(),
+               orderId: order.id,
+               number: 'R2',
+               fiscalNumber: 'F2',
+            }),
          'receipts.order_id',
       );
    });
 
-   it('refuses to refund more than the payment', async () => {
-      const order = await orderValues();
-      await db.insert(ordersTable).values(order);
+   it.each([
+      ['a product without an offer', 'PRODUCT', false, false, 1],
+      ['a product with a delivery method', 'PRODUCT', true, true, 1],
+      ['a delivery without a delivery method', 'DELIVERY', false, false, 1],
+      ['a delivery with an offer', 'DELIVERY', true, true, 1],
+      ['a delivery of two', 'DELIVERY', false, true, 2],
+   ] as const)(
+      'refuses %s',
+      async (_, kind, withOffer, withDeliveryMethod, quantity) => {
+         const { order, offerId, deliveryMethodId } = await seedOrderWithRefs();
+
+         await expectRefused(
+            db.insert(positionsTable).values({
+               id: newId(),
+               orderId: order.id,
+               kind,
+               offerId: withOffer ? offerId : null,
+               deliveryMethodId: withDeliveryMethod ? deliveryMethodId : null,
+               title: 'Wrong',
+               quantity,
+               unitPrice: 100,
+            }),
+            'positions_kind',
+         );
+      },
+   );
+
+   it('refuses to remove more items than the position has', async () => {
+      const { order, offerId } = await seedOrderWithRefs();
 
       await expectRefused(
-         db.insert(paymentsTable).values({
+         db.insert(positionsTable).values({
+            id: newId(),
             orderId: order.id,
-            status: 'REFUNDED',
-            amount: 100,
-            refundedAmount: 101,
+            kind: 'PRODUCT',
+            offerId,
+            title: 'Mug',
+            quantity: 2,
+            unitPrice: 100,
+            removedQuantity: 3,
          }),
-         'payments_refunded_amount',
+         'positions_removed_quantity',
+      );
+   });
+
+   it.each([
+      [
+         'a mark without who made it',
+         { markedAt: new Date() },
+         'tracking_numbers_marked',
+      ],
+      [
+         'the channel marking a staff number',
+         { source: 'STAFF', markedAt: new Date(), markedBy: 'CHANNEL' },
+         'tracking_numbers_channel_marks_own',
+      ],
+   ] as const)('refuses %s', async (_, values, constraint) => {
+      const { order } = await seedOrderWithRefs();
+      const shipmentId = newId();
+      await db
+         .insert(shipmentsTable)
+         .values({ id: shipmentId, orderId: order.id });
+
+      await expectRefused(
+         db.insert(trackingNumbersTable).values({
+            id: newId(),
+            shipmentId,
+            number: 'TRACK1',
+            carrier: 'INPOST',
+            source: 'CHANNEL',
+            onChannel: true,
+            ...values,
+         }),
+         constraint,
+      );
+   });
+
+   it('refuses a refund of nothing', async () => {
+      const { order } = await seedOrderWithRefs();
+
+      await expectRefused(
+         db
+            .insert(refundsTable)
+            .values({ id: newId(), orderId: order.id, amount: 0 }),
+         'refunds_amount',
       );
    });
 

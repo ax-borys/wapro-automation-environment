@@ -1,5 +1,7 @@
 import { contactsTable } from '@wae/db';
-import type { Contact, Tx } from '@wae/types';
+import type { Contact } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { newId } from '@wae/lib';
 import { eq } from 'drizzle-orm';
 import type { AddressDetails } from './save-address';
 import { createAddress, deleteAddress, updateAddress } from './save-address';
@@ -28,6 +30,7 @@ export async function createContact(
    const [{ id }] = await tx
       .insert(contactsTable)
       .values({
+         id: newId(),
          ...contactValues(contact),
          addressId: contact.address && (await createAddress(tx, contact.address)),
       })

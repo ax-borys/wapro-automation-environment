@@ -5,11 +5,15 @@ import type { Offer } from '../types';
 
 type RawOffer = v.InferOutput<typeof rawOfferSchema>;
 
-export function mapOffer(offer: RawOffer): Offer {
+/** null when the offer has no name or image: not enough to show or compare. */
+export function mapOffer({ id, name, primaryImage }: RawOffer): Offer | null {
+   if (!name || !primaryImage?.url) {
+      return null;
+   }
+
    return {
-      src: 'allegro',
-      title: offer.name,
-      imgSrc: originalImgSrcTos128b(offer.primaryImage.url),
-      externalId: offer.id,
+      title: name,
+      imgSrc: originalImgSrcTos128b(primaryImage.url),
+      externalId: id,
    };
 }

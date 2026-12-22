@@ -1,5 +1,5 @@
 import { getAllProducts } from '@wae/offer';
-import type { ApiResponse } from '@wae/types';
+import type { ApiResponse } from '@wae/contract';
 import { Hono } from 'hono';
 
 import * as wapro from '@wae/wapro';
@@ -29,7 +29,7 @@ export const product = new Hono().get('/', async (c) => {
       syncProducts(tx, validatedSyncProductsInput, { scope: ['wapro'] }),
    );
 
-   const products = await getAllProducts();
+   const products = await db.transaction((tx) => getAllProducts(tx));
 
    return c.json<ApiResponse<typeof products>>({
       data: products,

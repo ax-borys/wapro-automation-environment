@@ -1,5 +1,7 @@
 import { addressesTable } from '@wae/db';
-import type { Address, Tx } from '@wae/types';
+import type { Address } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { newId } from '@wae/lib';
 import { eq } from 'drizzle-orm';
 
 export type AddressDetails = Omit<Address, 'id'>;
@@ -18,7 +20,7 @@ export async function createAddress(
 ): Promise<string> {
    const [{ id }] = await tx
       .insert(addressesTable)
-      .values(addressValues(address))
+      .values({ id: newId(), ...addressValues(address) })
       .returning({ id: addressesTable.id });
 
    return id;

@@ -1,0 +1,99 @@
+import { importFailuresTable, trackedOrdersTable } from '@wae/db';
+import type { Channel, ChannelOrderFailure, Order } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { newId } from '@wae/lib';
+import { and, eq } from 'drizzle-orm';
+import { settleOrder } from '../../services/settle-order';
+
+/**
+ * Keeps an order that failed the checks on the failures list and in
+ * tracked_orders. Its retry window restarts only when the failure is new,
+ * was dismissed, or its window ran out: not on every failed fetch.
+ */
+export async function saveFailure(
+   tx: Tx,
+   channel: Pick<Channel, 'id' | 'retryWindow'>,
+   failure: ChannelOrderFailure,
+   stored: Order | undefined,
+): Promise<void> {
+   const { externalId, sourceUpdatedAt, reason } = failure;
+   const isOwnFailure = and(
+      eq(importFailuresTable.channelId, channel.id),
+      eq(importFailuresTable.externalId, externalId),
+   );
+   const isOwnRow = and(
+      eq(trackedOrdersTable.channelId, channel.id),
+      eq(trackedOrdersTable.externalId, externalId),
+   );
+
+   const [existing] = await tx
+      .select()
+      .from(importFailuresTable)
+      .where(isOwnFailure);
+   const [tracked] = await tx
+      .select()
+      .from(trackedOrdersTable)
+      .where(isOwnRow);
+   const now = new Date();
+   const restarts = !existing || existing.dismissedAt !== null || !tracked;
+
+   if (!existing) {
+      await tx
+         .insert(importFailuresTable)
+         .values({ id: newId(), channelId: channel.id, externalId, reason });
+   } else {
+      await tx
+         .update(importFailuresTable)
+         .set({
+            reason,
+            ...(restarts && { dismissedAt: null, createdAt: now }),
+         })
+         .where(eq(importFailuresTable.id, existing.id));
+   }
+
+   if (stored) {
+      // The rules turn the failure into the row's end date.
+      await settleOrder(tx, stored.id);
+   } else if (restarts) {
+      const until = new Date(now.getTime() + channel.retryWindow * 1000);
+
+      await tx
+         .insert(trackedOrdersTable)
+         .values({
+            id: newId(),
+            channelId: channel.id,
+            externalId,
+            sourceUpdatedAt,
+            until,
+         })
+         .onConflictDoUpdate({
+            target: [
+               trackedOrdersTable.channelId,
+               trackedOrdersTable.externalId,
+            ],
+            set: { sourceUpdatedAt, until },
+         });
+      return;
+   }
+
+   // The adapter builds its ranges from this date, so it must be the latest.
+   const [row] = await tx.select().from(trackedOrdersTable).where(isOwnRow);
+
+   if (row && row.sourceUpdatedAt < sourceUpdatedAt) {
+      await tx
+         .update(trackedOrdersTable)
+         .set({ sourceUpdatedAt })
+         .where(eq(trackedOrdersTable.id, row.id));
+   }
+}
+
+/** The order passed the checks: our copy is up to date again. */
+export const clearFailure = (tx: Tx, channelId: string, externalId: string) =>
+   tx
+      .delete(importFailuresTable)
+      .where(
+         and(
+            eq(importFailuresTable.channelId, channelId),
+            eq(importFailuresTable.externalId, externalId),
+         ),
+      );

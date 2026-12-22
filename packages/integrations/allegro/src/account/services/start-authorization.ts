@@ -52,7 +52,7 @@ export async function connectAccount(
       throw nameTaken();
    }
 
-   const { initialCursorUpdatedAtIsoDate, setUser } = store.getState();
+   const { setUser } = store.getState();
    const user: User = {
       name,
       accessToken: null,
@@ -60,12 +60,6 @@ export async function connectAccount(
       deviceCode,
       allegroLogin: null,
       authProblem: null,
-      cursors: {
-         readyForProcessingOrders: {
-            lastSyncUpdatedAt: initialCursorUpdatedAtIsoDate,
-         },
-         processingOrders: { lastSyncUpdatedAt: initialCursorUpdatedAtIsoDate },
-      },
    };
 
    setUser(user);
@@ -74,8 +68,8 @@ export async function connectAccount(
 }
 
 /**
- * Asks Allegro for a new code for an existing account. Its tokens and sync position
- * are kept, so a still-connected account keeps working until the new code is confirmed.
+ * Asks Allegro for a new code for an existing account. Its tokens are
+ * kept, so a still-connected account keeps working until the new code is confirmed.
  */
 export async function reauthorizeAccount(
    name: User['name'],

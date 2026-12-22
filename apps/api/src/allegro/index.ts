@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import * as allegro from '@wae/allegro';
-import type { ApiResponse } from '@wae/types';
+import type { ApiResponse } from '@wae/contract';
 import {
    valibotJsonMiddleware,
    valibotParamMiddleware,

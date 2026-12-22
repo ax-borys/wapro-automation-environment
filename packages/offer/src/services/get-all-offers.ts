@@ -1,10 +1,7 @@
-import { db, offersTable } from '@wae/db';
-import type { Offer } from '../schemas';
+import type { Offer } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { offersTable } from '@wae/db';
 
-export async function getAllOffers(): Promise<Array<Offer>> {
-   const result = await db.transaction(
-      async (tx) => await tx.select().from(offersTable),
-   );
-
-   return result;
+export async function getAllOffers(tx: Tx): Promise<Array<Offer>> {
+   return tx.select().from(offersTable);
 }

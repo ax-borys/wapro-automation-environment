@@ -6,6 +6,7 @@ import {
    offersTable,
    ordersTable,
 } from '@wae/db';
+import { newId } from '@wae/lib';
 
 type ChannelInsert = typeof channelsTable.$inferInsert;
 type ContactInsert = typeof contactsTable.$inferInsert;
@@ -16,6 +17,7 @@ export async function seedChannel(overrides: Partial<ChannelInsert> = {}) {
    const [channel] = await db
       .insert(channelsTable)
       .values({
+         id: newId(),
          type: 'ALLEGRO',
          externalId: 'account-1',
          name: 'Allegro',
@@ -31,6 +33,7 @@ export async function seedContact(overrides: Partial<ContactInsert> = {}) {
    const [address] = await db
       .insert(addressesTable)
       .values({
+         id: newId(),
          postalCode: '00-001',
          street: 'Testowa 1',
          countryCode: 'PL',
@@ -40,6 +43,7 @@ export async function seedContact(overrides: Partial<ContactInsert> = {}) {
    const [contact] = await db
       .insert(contactsTable)
       .values({
+         id: newId(),
          firstName: 'Jan',
          lastName: 'Kowalski',
          addressId: address.id,
@@ -59,15 +63,14 @@ export async function seedOrder(
    const [order] = await db
       .insert(ordersTable)
       .values({
+         id: newId(),
          channelId,
          externalId: 'order-1',
          requiredDocumentType: 'RECEIPT',
          paymentType: 'PREPAID',
          total: 100,
-         deliveryCost: 0,
          placedAt: new Date(),
          sourceUpdatedAt: new Date(),
-         sourceFingerprint: '',
          ...overrides,
          buyerId,
       })
@@ -81,6 +84,7 @@ export const offerInput = (
    channelId: string,
    overrides: Partial<OfferInsert> = {},
 ) => ({
+   id: newId(),
    channelId,
    externalId: 'external-1',
    title: 'Title for test product #1',

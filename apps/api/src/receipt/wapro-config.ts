@@ -1,5 +1,5 @@
-import { requiredEnv, runtimeError } from '@wae/core';
-import type { WaproConfig } from '@wae/types';
+import { requiredEnv, runtimeError } from '@wae/lib';
+import type { WaproConfig } from '@wae/contract';
 
 /** A required numeric env var; throws at startup when it is missing or not a number. */
 function requiredNumber(name: string): number {

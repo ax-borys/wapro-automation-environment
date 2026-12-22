@@ -1,20 +1,6 @@
-import type * as v from 'valibot';
-import type { rawOrderSchema } from '../schema';
+import type { RawOrder } from '../types';
 import { MOCK_OFFERS } from '../../offer/api/'; // adjust path to your mock offers file
-import type { FetchOrdersOptions } from './fetch-orders';
-
-type RawOrder = v.InferOutput<typeof rawOrderSchema>;
-
-type ApiResponseRawOrder = {
-   checkoutForms: Array<RawOrder>;
-   count: number;
-   totalCount: number;
-};
-
-type AuthOptions = {
-   userAgent: string;
-   accessToken: string;
-};
+import type { AuthOptions, FetchOrdersOptions } from './fetch-orders';
 
 const MOCK_ORDERS_COUNT = 120;
 const BASE_TIME = new Date().getTime();
@@ -46,8 +32,6 @@ const BUYER_NOTES: Array<string | null> = [
    null,
    'Dzień dobry,\nproszę o staranne zapakowanie, poprzednie zamówienie przyszło uszkodzone.\nZ góry dziękuję!',
    null,
-   // Allegro can send a message with nothing in it; it must show as no note.
-   '   ',
 ];
 
 const SELLER_NOTES: Array<string | null> = [
@@ -78,7 +62,8 @@ const buildOrder = (i: number): RawOrder => {
          id: `line-${n}-${j + 1}`,
          offer: { id: offer.id, name: offer.name },
          quantity,
-         price: { amount: unitPrice.toFixed(2), currency: 'PLN' },
+         price: { amount: unitPrice.toFixed(2), currency: 'PLN' as const },
+         boughtAt: new Date(BASE_TIME - (i + 1) * HOUR).toISOString(),
       };
    });
 
@@ -100,7 +85,6 @@ const buildOrder = (i: number): RawOrder => {
          lastName: `Kowalski${n}`,
          companyName: null,
          guest: false,
-         personalIdentity: null,
          phoneNumber: '+48500000000',
          address: {
             street: `Testowa ${n}`,
@@ -111,6 +95,7 @@ const buildOrder = (i: number): RawOrder => {
       },
 
       payment: {
+         id: `payment-${n}`,
          type: online ? 'ONLINE' : 'CASH_ON_DELIVERY',
          paidAmount: online
             ? {
@@ -118,7 +103,11 @@ const buildOrder = (i: number): RawOrder => {
                  currency: 'PLN',
               }
             : null,
+         finishedAt: online
+            ? new Date(BASE_TIME - (i + 1) * HOUR).toISOString()
+            : null,
       },
+      surcharges: [],
 
       lineItems,
       status,
@@ -191,57 +180,26 @@ const delay = (ms: number) =>
 
 export async function fetchOrders(
    _auth: AuthOptions,
-   options?: FetchOrdersOptions,
-): Promise<ApiResponseRawOrder> {
+   { statuses, updatedSince }: FetchOrdersOptions,
+): Promise<Array<RawOrder>> {
    await delay(300);
-
-   const pagesLimit = options?.pagesLimit ?? Infinity;
-   const pageSize = options?.pageSize ?? 100;
 
    // Allegro keeps updatedAt when a note is edited, and so does this.
    const editedAt = new Date().toLocaleTimeString('pl-PL', {
       hour: '2-digit',
       minute: '2-digit',
    });
-   let orders = MOCK_ORDERS.map((order, i) =>
-      isEditedOrder(i)
+
+   return MOCK_ORDERS.flatMap((order, i) => {
+      if (
+         !statuses.includes(order.status) ||
+         new Date(order.updatedAt) < updatedSince
+      ) {
+         return [];
+      }
+
+      return isEditedOrder(i)
          ? { ...order, note: { text: `Notatka zmieniona o ${editedAt}.` } }
-         : order,
-   );
-
-   if (options?.status) {
-      orders = orders.filter((o) => o.status === options.status);
-   }
-   if (options?.updatedAtGte) {
-      const gte = options.updatedAtGte.getTime();
-      orders = orders.filter((o) => new Date(o.updatedAt).getTime() >= gte);
-   }
-   if (options?.updatedAtLte) {
-      const lte = options.updatedAtLte.getTime();
-      orders = orders.filter((o) => new Date(o.updatedAt).getTime() <= lte);
-   }
-   if (options?.fulfillmentStatus) {
-      orders = orders.filter(
-         (o) => o.fulfillment.status === options.fulfillmentStatus,
-      );
-   }
-
-   if (options?.sort) {
-      const direction = options.sort.startsWith('-') ? -1 : 1;
-      // lineItems.boughtAt isn't in the schema, so updatedAt is used for both
-      orders = [...orders].sort(
-         (a, b) =>
-            direction *
-            (new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime()),
-      );
-   }
-
-   const totalCount = orders.length;
-   const page = orders.slice(0, pagesLimit * pageSize);
-
-   return {
-      checkoutForms: page,
-      count: page.length,
-      totalCount,
-   };
+         : order;
+   }).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
 }

@@ -11,10 +11,10 @@
    "dependencies": {
       "@hono/valibot-validator": "^0.6.1",
       "@libsql/client": "^0.17.4",
-      "@wae/core": "workspace:*",
+      "@wae/contract": "workspace:*",
       "@wae/db": "workspace:*",
       "@wae/error": "workspace:*",
-      "@wae/types": "workspace:*",
+      "@wae/lib": "workspace:*",
       "@wae/wapro": "workspace:*",
       "currency.js": "^2.0.4",
       "drizzle-orm": "1.0.0-rc.4",

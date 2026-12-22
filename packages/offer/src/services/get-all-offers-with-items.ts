@@ -1,6 +1,5 @@
-import type { Offer } from '../schemas';
-import { db } from '@wae/db';
-import type { Product } from '@wae/types';
+import type { Offer, Product } from '@wae/contract';
+import type { Tx } from '@wae/db';
 
 export type GetAllOffersWithItemsOutput = Array<
    Offer & {
@@ -9,8 +8,10 @@ export type GetAllOffersWithItemsOutput = Array<
 >;
 
 /** Every offer with its linked products, each with the quantity from its link. */
-export async function getAllOffersWithItems(): Promise<GetAllOffersWithItemsOutput> {
-   const offers = await db.query.offersTable.findMany({
+export async function getAllOffersWithItems(
+   tx: Tx,
+): Promise<GetAllOffersWithItemsOutput> {
+   const offers = await tx.query.offersTable.findMany({
       with: { items: { with: { product: true } } },
    });
 

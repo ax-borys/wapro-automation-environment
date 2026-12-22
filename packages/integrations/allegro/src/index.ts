@@ -1,9 +1,4 @@
-export { getAllOffers } from './offer/';
-
-export {
-   extractInvolvedOffersFromOrders,
-   pullProcessingOrdersSince,
-} from './order/';
+export { createAllegroAdapter } from './adapter';
 
 export { originalImgSrcTos128b } from './utils/originalImgSrcTos128b';
 
@@ -16,8 +11,6 @@ export {
    type User,
 } from './store/store';
 
-export * from './core/cursors';
-export * from './utils/cursor-actions';
 export { getUserNames } from './utils/users';
 
 export * from './account';

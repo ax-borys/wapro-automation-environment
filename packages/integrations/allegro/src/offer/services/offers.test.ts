@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { getAllOffers } from './get-all-offers';
 import { getOffersById } from './get-offers';
 import { store } from '../../store/store';
 import { AllegroError } from '../../error/allegro-error';
@@ -33,68 +32,6 @@ function offersByAccount(
       return offersPage(ids);
    };
 }
-
-describe('getAllOffers', () => {
-   it("returns every user's offers plus one delivery offer", async () => {
-      const tokens = seedUsers();
-      const { requests } = mockFetch(
-         offersByAccount(tokens, { alice: ['a1', 'a2'], bob: ['b1'] }),
-      );
-
-      const offers = await getAllOffers();
-
-      expect(offers.map((o) => o.externalId).sort()).toEqual([
-         'a1',
-         'a2',
-         'b1',
-         'delivery',
-      ]);
-      expect(offers.filter((o) => o.externalId === 'delivery')).toHaveLength(1);
-      expect(requests.map(({ request }) => bearer(request))).toEqual(
-         expect.arrayContaining([tokens.alice, tokens.bob]),
-      );
-      expect(requests).toHaveLength(2);
-   });
-
-   it('maps offers and switches the image to the 128px version', async () => {
-      const tokens = seedUsers();
-      mockFetch(offersByAccount(tokens, { alice: ['a1'], bob: [] }));
-
-      const offers = await getAllOffers();
-
-      expect(offers).toContainEqual({
-         externalId: 'a1',
-         src: 'allegro',
-         title: 'Offer a1',
-         imgSrc: 'https://a.allegroimg.com/s128b/a1.jpg',
-      });
-   });
-
-   it('returns only the delivery offer when there are no users', async () => {
-      const { fetchMock } = mockFetch(() => offersPage([]));
-
-      await expect(getAllOffers()).resolves.toEqual([
-         {
-            externalId: 'delivery',
-            src: 'allegro',
-            imgSrc: 'placeholder',
-            title: 'Delivery',
-         },
-      ]);
-      expect(fetchMock).not.toHaveBeenCalled();
-   });
-
-   it("rejects when one user's request fails", async () => {
-      const tokens = seedUsers();
-      mockFetch((request) =>
-         bearer(request) === tokens.bob
-            ? jsonResponse({ errors: [] }, 403)
-            : offersPage(['a1']),
-      );
-
-      await expect(getAllOffers()).rejects.toBeInstanceOf(AllegroError);
-   });
-});
 
 describe('getOffersById', () => {
    it("asks only the given user's account, with that user's token", async () => {
@@ -156,13 +93,28 @@ describe('getOffersById', () => {
       expect(fetchMock).not.toHaveBeenCalled();
    });
 
-   it('does not add the delivery offer', async () => {
+   it('maps offers and switches the image to the 128px version', async () => {
       const tokens = seedUsers();
       mockFetch(offersByAccount(tokens, { alice: ['a1'], bob: [] }));
 
       const offers = await getOffersById('alice', ['a1']);
 
-      expect(offers.map((o) => o.externalId)).toEqual(['a1']);
+      expect(offers).toEqual([
+         {
+            externalId: 'a1',
+            title: 'Offer a1',
+            imgSrc: 'https://a.allegroimg.com/s128b/a1.jpg',
+         },
+      ]);
+   });
+
+   it('rejects when the request fails', async () => {
+      seedUsers();
+      mockFetch(() => jsonResponse({ errors: [] }, 403));
+
+      await expect(getOffersById('alice', ['a1'])).rejects.toBeInstanceOf(
+         AllegroError,
+      );
    });
 
    it('returns nothing for ids the account does not own', async () => {

@@ -9,11 +9,11 @@
       "test": "vitest"
    },
    "dependencies": {
-      "@wae/core": "workspace:*",
+      "@wae/lib": "workspace:*",
       "@wae/db": "workspace:*",
       "@wae/error": "workspace:*",
       "@wae/kernel": "workspace:*",
-      "@wae/types": "workspace:*",
+      "@wae/contract": "workspace:*",
       "drizzle-orm": "1.0.0-rc.4",
       "valibot": "^1.4.2"
    },

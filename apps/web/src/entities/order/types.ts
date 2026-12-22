@@ -7,7 +7,7 @@ import type {
    OrderPoisition,
    Receipt,
    Recipient,
-} from '@wae/types';
+} from '@wae/contract';
 import type { OfferModel } from '../offer';
 import type { client } from '@/lib/client';
 import type { InferResponseType } from 'hono/client';

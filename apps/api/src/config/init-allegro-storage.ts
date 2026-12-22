@@ -1,6 +1,6 @@
 import { createPersistentStore, providePersistentStore } from '@wae/allegro';
 import type { StateStorage } from '@wae/allegro';
-import { runtimeError } from '@wae/core';
+import { runtimeError } from '@wae/lib';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 
 if (!process.env.ALLEGRO_CLIENT_ID) {

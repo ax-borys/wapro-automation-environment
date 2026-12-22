@@ -2,7 +2,7 @@ import { useError } from '@/entities/error';
 import { cancelOrders } from '../api/cancel-orders';
 import { useOrdersStore } from '../orders.store';
 import type { OrderModel } from '../types';
-import { normalizeDateFields } from '@wae/kernel';
+import { normalizeDateFields } from '@wae/lib';
 
 export function useCancelOrders() {
    const { shallowPatchOrder } = useOrdersStore();

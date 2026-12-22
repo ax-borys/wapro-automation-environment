@@ -2,7 +2,7 @@ import type {
    WaproConfig,
    Mapping,
    RecordReceiptWaproPosition,
-} from '@wae/types';
+} from '@wae/contract';
 import type { RecordReceiptInput } from '@wae/wapro';
 
 import currency from 'currency.js';

@@ -27,7 +27,7 @@
          "path": "../../packages/receipt"
       },
       {
-         "path": "../../packages/types/"
+         "path": "../../packages/contract/"
       }
    ],
    "include": [

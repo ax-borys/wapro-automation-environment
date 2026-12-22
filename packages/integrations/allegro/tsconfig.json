@@ -9,10 +9,10 @@
    },
    "references": [
       {
-         "path": "../../types"
+         "path": "../../contract"
       },
       {
-         "path": "../../core"
+         "path": "../../lib"
       }
    ],
    "include": ["src"]

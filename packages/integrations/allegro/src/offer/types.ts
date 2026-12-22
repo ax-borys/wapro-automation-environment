@@ -1,3 +1,1 @@
-import type { OfferInput } from '@wae/types';
-
-export type Offer = Pick<OfferInput, 'src' | 'title' | 'imgSrc' | 'externalId'>;
+export type { ChannelOffer as Offer } from '@wae/contract';

@@ -1,5 +1,9 @@
-import type { WaproConfig, Mapping, Tx } from '@wae/types';
-import { orderWithPositionsWithOfferSchema, receiptSchema } from '@wae/types';
+import type { WaproConfig, Mapping } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import {
+   orderWithPositionsWithOfferSchema,
+   receiptSchema,
+} from '@wae/contract';
 import type { RecordReceiptOutput } from '@wae/wapro';
 import { dbWapro, recordReceipt } from '@wae/wapro';
 import * as v from 'valibot';

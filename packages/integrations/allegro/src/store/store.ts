@@ -3,7 +3,6 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { StateStorage } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import { assertStore } from '../assertions';
-import type { SerializedSyncCursor } from '../core';
 
 type Token = string;
 
@@ -12,11 +11,6 @@ type Config = {
    clientSecret: string;
    userAgent: string;
    initialCursorUpdatedAtIsoDate: string;
-};
-
-export type SyncCursors = {
-   readyForProcessingOrders: SerializedSyncCursor;
-   processingOrders: SerializedSyncCursor;
 };
 
 export type DeviceCode = {
@@ -45,7 +39,6 @@ export type User = {
    /** Seller the tokens were issued for (their `user_name` claim); kept after they expire. */
    allegroLogin?: string | null;
    authProblem?: AuthProblem | null;
-   cursors: SyncCursors;
 };
 
 type AppState = {
@@ -68,11 +61,6 @@ type AppState = {
       problem: AuthProblem | null,
    ) => void;
    removeUser: (userName: User['name']) => void;
-   setCursor: (
-      userName: User['name'],
-      name: keyof SyncCursors,
-      cursor: SerializedSyncCursor,
-   ) => void;
 };
 
 export const createPersistentStore = ({
@@ -173,16 +161,6 @@ export const createPersistentStore = ({
             removeUser: (userName) =>
                set((draft) => {
                   delete draft._users[userName];
-               }),
-            setCursor: (userName, name, cursor) =>
-               set((draft) => {
-                  const user = draft._users[userName];
-
-                  if (!user) {
-                     return;
-                  }
-
-                  user.cursors[name] = cursor;
                }),
          })),
          {

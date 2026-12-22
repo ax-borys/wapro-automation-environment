@@ -1,33 +1,30 @@
-import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
+import type { Item } from '@wae/contract';
+import { idSchema, itemInputSchema } from '@wae/contract';
+import type { Tx } from '@wae/db';
 import { itemsTable, offersTable } from '@wae/db';
-import * as v from 'valibot';
-import { and, eq } from 'drizzle-orm';
-import type { Tx } from '@wae/types';
 import { invalidReference } from '@wae/error';
+import { and, eq } from 'drizzle-orm';
+import * as v from 'valibot';
 
-const offerInputSchema = createInsertSchema(offersTable);
-const itemInputSchema = createInsertSchema(itemsTable);
-
-export const updateAndUnlinkItemsSchema = v.object({
-   offerId: v.nonNullish(v.pick(offerInputSchema, ['id']).entries.id),
+export const updateAndUnlinkItemsInputSchema = v.object({
+   offerId: idSchema,
    items: v.array(v.omit(itemInputSchema, ['offerId'])),
 });
 
-export type UpdateAndUnlinkItemsInput = v.InferInput<
-   typeof updateAndUnlinkItemsSchema
+export type UpdateAndUnlinkItemsInput = v.InferOutput<
+   typeof updateAndUnlinkItemsInputSchema
 >;
 
-const itemOutputSchema = createSelectSchema(itemsTable);
-
-type Item = v.InferOutput<typeof itemOutputSchema>;
-export type UpdateAndUnlinkItemsOutput = Array<Item>;
-
+/**
+ * Makes the given products the only ones of the offer. When a product is given
+ * twice, the last one counts.
+ */
 export async function updateAndUnlinkItems(
    tx: Tx,
    itemsInput: UpdateAndUnlinkItemsInput,
 ): Promise<Array<Item>> {
-   const offer = await tx
-      .select()
+   const [offer] = await tx
+      .select({ id: offersTable.id })
       .from(offersTable)
       .where(eq(offersTable.id, itemsInput.offerId));
 
@@ -76,9 +73,11 @@ export async function updateAndUnlinkItems(
       }
    }
 
-   const notAddedItems = itemsInput.items
-      .filter((i) => !newOfferItemsByProductId.has(i.productId))
-      .map((i) => ({ ...i, offerId: itemsInput.offerId }));
+   const notAddedItems = [...inputItemsByProductId.values()].flatMap((i) =>
+      newOfferItemsByProductId.has(i.productId)
+         ? []
+         : [{ ...i, offerId: itemsInput.offerId }],
+   );
 
    if (notAddedItems.length) {
       const newItems = await tx

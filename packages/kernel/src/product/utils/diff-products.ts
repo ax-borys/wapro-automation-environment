@@ -1,6 +1,5 @@
-import { objectKeys } from '../../utils/object-keys';
-import type { Product, ProductInput } from '@wae/types';
-import { assignKey } from '../../utils/assign-key';
+import { assignKey, objectKeys } from '@wae/lib';
+import type { Product, ProductInput } from '@wae/contract';
 
 export type DifferableProduct = Partial<ProductInput>;
 export type ProductDifference = DifferableProduct;

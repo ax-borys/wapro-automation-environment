@@ -7,7 +7,7 @@ import {
    updateFiscalNumber,
    updateFiscalNumberInputSchema,
 } from '@wae/receipt';
-import type { ApiResponse } from '@wae/types';
+import type { ApiResponse } from '@wae/contract';
 import { Hono } from 'hono';
 import { valibotJsonMiddleware } from '../helpers/valibot-middleware';
 import * as v from 'valibot';

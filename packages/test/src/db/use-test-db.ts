@@ -21,7 +21,13 @@ import {
    positionsTable,
    productsTable,
    receiptsTable,
+   refundsTable,
+   returnsTable,
    schemaSqlFile,
+   shipmentPositionsTable,
+   shipmentsTable,
+   trackedOrdersTable,
+   trackingNumbersTable,
 } from '@wae/db';
 
 const tables = [
@@ -40,6 +46,12 @@ const tables = [
    positionsTable,
    productsTable,
    receiptsTable,
+   refundsTable,
+   returnsTable,
+   shipmentPositionsTable,
+   shipmentsTable,
+   trackedOrdersTable,
+   trackingNumbersTable,
 ];
 
 const DB_FILENAME = 'vitest.test.db';

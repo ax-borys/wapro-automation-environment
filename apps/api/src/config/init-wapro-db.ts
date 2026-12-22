@@ -1,4 +1,4 @@
-import { runtimeError } from '@wae/core';
+import { runtimeError } from '@wae/lib';
 import { initWaproDb } from '@wae/wapro';
 
 if (!process.env.DB_HOST) {

@@ -1,12 +1,12 @@
 import { customersTable } from '@wae/db';
-import { createObtainEntities } from '@wae/kernel';
-import type { Tx } from '@wae/types';
+import { createObtainEntities } from '@wae/db';
+import type { Tx } from '@wae/db';
 import {
    customerFullInputSchema,
    customerWithCompanyNameInputSchema,
    customerWithFullNameInputSchema,
    customerSchema,
-} from '@wae/types';
+} from '@wae/contract';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 

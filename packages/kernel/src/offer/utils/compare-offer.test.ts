@@ -1,4 +1,4 @@
-import { normalizeText } from '../../utils/normalize-text';
+import { normalizeText } from '@wae/lib';
 import { compareOffer } from './compare-offer';
 
 describe('compareOffers', () => {

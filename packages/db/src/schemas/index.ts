@@ -1,5 +1,4 @@
 export * from './channels';
-export { newId } from './columns';
 export * from './contacts';
 export * from './documents';
 export * from './fulfillments';
@@ -7,5 +6,9 @@ export * from './import-failures';
 export * from './offers';
 export * from './orders';
 export * from './payments';
+export * from './positions';
 export * from './products';
+export * from './refunds';
+export * from './shipments';
+export * from './tracked-orders';
 export { relations } from './relations';

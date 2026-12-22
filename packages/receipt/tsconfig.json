@@ -15,7 +15,7 @@
          "path": "../integrations/wapro"
       },
       {
-         "path": "../types"
+         "path": "../contract"
       }
    ],
    "include": ["src"]

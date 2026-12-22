@@ -1,6 +1,7 @@
-import { db } from '@wae/db';
-import type { DateRangeFilter, FullOrder } from '@wae/types';
-import { fullOrderSchema } from '@wae/types';
+import type { Tx } from '@wae/db';
+import type { DateRangeFilter } from '@wae/lib';
+import type { FullOrder } from '@wae/contract';
+import { fullOrderSchema } from '@wae/contract';
 import * as v from 'valibot';
 import { fullOrderRelations } from '../utils/full-order';
 
@@ -18,9 +19,10 @@ type GetRecordedOrdersInput = v.InferOutput<
 >;
 
 /** Recorded orders that were saved within the date range. */
-export async function getRecordedOrders({
-   dateRange,
-}: GetRecordedOrdersInput): Promise<Array<FullOrder>> {
+export async function getRecordedOrders(
+   tx: Tx,
+   { dateRange }: GetRecordedOrdersInput,
+): Promise<Array<FullOrder>> {
    const createdAt: DateRangeFilter = {};
 
    if (dateRange?.from) {
@@ -31,7 +33,7 @@ export async function getRecordedOrders({
       createdAt.lte = new Date(dateRange.to);
    }
 
-   const orders = await db.query.ordersTable.findMany({
+   const orders = await tx.query.ordersTable.findMany({
       with: fullOrderRelations,
       where: { status: 'RECORDED', createdAt },
    });

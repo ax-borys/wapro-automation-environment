@@ -1,52 +1,114 @@
 # Order architecture
 
-Status: agreed design. Built so far: steps 1 and 2. Branch: `refactor/channel-independent-core`.
+Status: agreed design. Built: steps 1 and 2. Step 3 in progress. The old step 3 code on the branch (Allegro adapter) follows an earlier version of this design and is reworked in step 4. An interactive view of the tables and the flow: `orders-explorer.html`. Branch: `refactor/channel-independent-core`.
 
 ## Principles
 
-- The core (orders, payments, fulfillments) doesn't know any sales channel. It never imports an adapter.
+- The core (orders, payments, shipping) doesn't know any sales channel. It never imports an adapter, and an adapter never imports the core: they share only the contract (`@wae/contract`) and its helpers (`@wae/kernel`).
 - Every channel (Allegro, another marketplace, our own shop) has an adapter that translates its orders into `ChannelOrder`.
 - Our own shop is a separate system and just another adapter. WAE only imports orders; it never creates them.
-- The app generates all ids (UUIDv7) before inserting. No autoincrement, no `clientTag`.
-- Nothing is deleted to cancel it: it gets a status and a date.
+- **WAE is master.** It always shows the status it decided. The channel's statuses are followed only when they change, and only where the rules below allow it.
+- The adapter reports what is on the channel. The core decides what to apply.
+- Statuses that follow from facts are calculated, not set: shipping from shipments, returns and removals; refunded from refunds.
+- Nothing is deleted: it gets a status, a mark or a date. That includes shipments, tracking numbers and positions.
+- The app generates all ids (UUIDv7, `newId()` from `@wae/lib`) before inserting; the tables have no default. No autoincrement, no `clientTag`.
+- Every service is safe to repeat. The same data gives the saved result and changes nothing; different data is a conflict. Refunds and returns bring their id from the caller, because two equal ones can both be real.
 - Money is an integer in grosze.
 
 ```
-Allegro ───────────┐
-Other marketplace ─┼─ adapter → ChannelOrder → importOrders() → database → WAPRO
-Own shop ──────────┘
+Allegro ───────────┐                 pullNewOrders ─┐
+Other marketplace ─┼─ adapter ─┤     trackOrders ───┼─→ saveChannelOrders() → database → WAPRO
+Own shop ──────────┘           └──── pushFulfillment ←── staff changes in WAE
 ```
-
-## Who owns what
-
-| Data | Owner | WAE's role |
-|---|---|---|
-| Buyer, recipient, positions, prices, notes | Channel | Copies, and keeps updated until the order is recorded |
-| Payments and refunds | Channel | Copies |
-| Shipping status | Channel, for now | Copies, translated to our statuses |
-| `orders.status`, receipt or invoice | WAE | Decides |
-
-Staff will be able to change the shipping status in WAE later. That will need a way to send it back to the channel.
 
 ## Adapter contract
 
 ```ts
-interface SalesChannelAdapter {
-   pullOrders(input: {
-      cursor: string | null; // only the adapter understands it
-      openOrders: { externalId: string; sourceUpdatedAt: Date }[]; // still PENDING in WAE
-   }): Promise<{ orders: ChannelOrder[]; nextCursor: string }>;
-}
+type SalesChannelAdapter = {
+   // Orders that became ready, or changed, since the cursor.
+   pullNewOrders: (input: { cursor: string | null }) => Promise<{
+      orders: ChannelOrder[];
+      failures: ImportFailure[];
+      offers: ChannelOffer[];
+      nextCursor: string;
+   }>;
+
+   // The current state of the given orders: the core passes the rows of
+   // tracked_orders, each saying whether the order is recorded. The adapter
+   // never reads the database.
+   trackOrders: (input: { orders: TrackedOrder[] }) => Promise<{
+      orders: ChannelOrder[];
+      failures: ImportFailure[];
+      offers: ChannelOffer[];
+   }>;
+
+   // Tells the channel what staff changed. Returns the status the channel has now.
+   pushFulfillment: (input: {
+      externalId: string;
+      status: ChannelFulfillmentStatus | 'CANCELLED' | null; // CANCELLED = staff cancelled it; null = leave it
+      invalidTrackingNumbers: string[]; // channel numbers staff marked
+      validTrackingNumbers: string[];   // channel numbers staff unmarked
+   }) => Promise<{ status: ChannelFulfillmentStatus | null }>;
+};
+
+type TrackedOrder = {
+   externalId: string;
+   sourceUpdatedAt: Date;
+   recorded: boolean; // check only what WAE still uses; return it in recordedOrders
+};
+type ImportFailure = { externalId: string; sourceUpdatedAt: Date; reason: string };
+type ChannelFulfillmentStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SUSPENDED';
 ```
 
-The adapter:
+### pullNewOrders
 
-- decides which orders are ready, and returns only those. The core doesn't filter.
-- also returns cancelled orders, whether or not they were ready before. The core cancels the saved ones and saves the rest as `CANCELLED`.
-- returns final prices. If the channel sends a discount separately, the adapter recalculates `unitPrice` or `delivery.cost`. The core never sees discounts.
-- sets `total` to what the channel says the buyer pays, not to its own sum.
+- Uses a cursor on the channel's own date. It always moves forward: every order it passes is imported, failed, or not ready yet (and comes back once it's ready, because its date changes).
+- Returns orders that are ready to be processed, whatever their shipping status. An order whose shipping is already cancelled is imported as cancelled. Orders that aren't ready aren't imported.
+- Also returns orders WAE already has, when their date moved past the cursor. They go through the same save as tracked orders.
 
-Allegro: returned and suspended orders don't count as ready (today they do). `openOrders` is needed because Allegro doesn't change `updatedAt` when a seller note is edited.
+### trackOrders
+
+- Fetches exactly the orders it's given, by ranges of the channel's own date. It doesn't know why they're tracked, or where the list came from. The adapter decides which date, and builds the ranges with `chunkRanges()` from `@wae/lib`.
+- **`chunkRanges()`:** sort the dates. Neighbours closer than a minimum gap share a range. While there are more than the maximum number of ranges, join the two with the smallest gap. Result: at most N ranges, leaving out the largest gaps.
+- The core reads `tracked_orders` for the channel and passes the rows. Expired rows (`until` passed) are deleted first.
+- **Recorded orders get a lighter check** (`recordedChannelOrderSchema`): only position ids and quantities, shipments and the shipping status, because everything else is frozen. A recorded order with a broken total still updates its shipping. The adapter returns them in `recordedOrders`.
+- `pullNewOrders` can't know which orders are recorded, so it checks everything. The core ignores its failures for recorded orders: their order data is frozen, and shipping changes come through `trackOrders`.
+
+### tracked_orders
+
+The list of channel orders to fetch again. How a row got there doesn't matter: the save rules below, staff, or any other function can add or remove one. A row points at the channel's order, so a failed import (not an order in WAE yet) is tracked the same way as a saved order.
+
+| Event | Row |
+|---|---|
+| Order saved, nothing handed over | Added, no end |
+| First valid shipment | `until` = `shippedAt` + shipping window (default `3d`, until courier tracking exists) |
+| The channel cancels it | `until` = now + cancellation window (default `1d`; `0d` = deleted at once) |
+| Staff restore it | Added, no end |
+| Staff cancel it, fully refunded, `RETURNED` or `DELIVERED` | Deleted |
+| An import fails | Added, `until` = now + retry window (default `3d`) |
+| Staff dismiss a failure | Deleted |
+| Staff remove it, or add it to force a fetch | Deleted or added |
+| The order is seen again by a pull | The rules above apply again, so it may come back |
+
+### pushFulfillment
+
+- Called when staff change the shipping status, mark tracking numbers, cancel an order (`CANCELLED`) or restore one (the status before shipping again). WAE saves the change whether or not the channel accepts it.
+- For now a mock for Allegro: it changes nothing and returns the channel's old status.
+
+### Allegro
+
+One adapter per account: `createAllegroAdapter(accountName)`.
+
+- **Ready:** the order's `status` is `READY_FOR_PROCESSING`.
+- **Date for the cursor and the ranges:** Allegro's `updatedAt`. It changes only with the order's `status`, never with `fulfillment.status` or seller notes. Allegro can filter on it (`updatedAt.gte`, `updatedAt.lte`).
+- **Cancelled:** the order's `status` is `CANCELLED` (final on Allegro), or `fulfillment.status` is `CANCELLED` (can be taken back). Either way, the adapter reports the order as cancelled. Allegro gives no date, so `cancelledAt` is when the adapter saw it. A cancelled order that was never imported and fails the checks is left out: usually the buyer never chose a delivery.
+- **Shipping status:** `NEW` → `PENDING`, `PROCESSING` → `PREPARING`, `READY_FOR_SHIPMENT` and `READY_FOR_PICKUP` → `READY`, `SUSPENDED` → `SUSPENDED`. `SENT`, `PICKED_UP` and `RETURNED` are ignored: WAE decides those from tracking numbers and returns.
+- **Shipments:** one per Allegro tracking number (`/order/checkout-forms/{id}/shipments`), holding the items Allegro lists for it. Allegro lists items without quantities, so a shipment holds whole positions.
+- Pages are fetched by date, not by offset, so an order changing between two pages can't make us skip another one.
+- `placedAt` is the earliest `lineItems.boughtAt`.
+- A guest (`buyer.guest`) has no `buyerExternalId`. For others it's the login, because that's what staff see.
+- `price` already includes discounts. `EXTENDED_TERM` (a later due date) is `POSTPAID`.
+- Paid extra services and bottle deposits are only in Allegro's total, not in the positions we read, so those orders fail the total check.
 
 ## ChannelOrder
 
@@ -56,7 +118,7 @@ In code this is a valibot schema, with the types derived from it.
 type ChannelOrder = {
    externalId: string;
    placedAt: Date;                        // when the buyer ordered
-   sourceUpdatedAt: Date;                 // when the channel last changed the order
+   sourceUpdatedAt: Date;                 // the channel's date, as the adapter uses it
    cancelledAt: Date | null;              // null = not cancelled
    paymentType: 'PREPAID' | 'POSTPAID';   // when the buyer pays, not how
 
@@ -78,67 +140,122 @@ type ChannelOrder = {
       offerExternalId: string;            // the offer that was bought
       title: string;
       imgSrc: string;
-      quantity: number;
+      quantity: number;                   // what's left on the channel; 0 = removed
       unitPrice: number;                  // for one piece, after discounts
+   }[];
+
+   shipments: {
+      externalId: string;
+      trackingNumbers: { number: string; carrier: string }[];
+      positionExternalIds: string[];      // what the parcel carries
    }[];
 
    payments: {
       externalId: string | null;          // null = no id, e.g. cash on delivery
       status: PaymentStatus;
       amount: number;
-      refundedAmount: number;
       paidAt: Date | null;                // null = not paid yet
    }[];
 
-   fulfillmentStatus: FulfillmentStatus;
+   fulfillmentStatus: ChannelFulfillmentStatus | null; // null = nothing we follow
    requiredDocumentType: 'RECEIPT' | 'INVOICE';
    total: number;                         // what the buyer pays
    buyerNote: string | null;
    sellerNote: string | null;
 };
-
-type Contact = {
-   firstName: string | null;
-   lastName: string | null;
-   companyName: string | null;
-   email: string | null;
-   phoneNumber: string | null;
-};
-
-type Address = {
-   street: string;
-   postalCode: string;
-   city: string;
-   countryCode: string;
-};
-
-type PickupPoint = {
-   externalId: string | null;
-   name: string | null;
-   description: string | null;
-   address: Address;
-};
 ```
 
-Checked on import:
+`Contact`, `Address` and `PickupPoint` are as in step 2.
 
-- `total` = every `unitPrice × quantity` + `delivery.cost`
+Checked on import, but only for data WAE still uses (see "Saving"):
+
+- `total` = every `unitPrice × quantity` + `delivery.cost`. `orders.total` also has the items staff restored.
 - buyer and recipient each have a full name or a company name
-- `refundedAmount` isn't more than `amount`
-- position `externalId`s are unique within the order
+- position `externalId`s are unique within the order, and shipments only name positions of the order
 
-## Import rules
+The core turns `delivery.cost` into a `DELIVERY` position.
 
-- `importOrders(channelId, orders)` is the only way in. It sets the channel, so an adapter can't label an order wrongly.
-- **An order fails a check:** skip it, import the rest, and show it with its reason (`import_failures`). The cursor must not move past it.
-- **A saved order's buyer, positions, prices or document type changed:** `PENDING` → update our copy. `RECORDED` → keep our copy and set `attentionReason`.
-- **Its payment or shipping changed:** update our copy, whatever the order's status.
-- **An order was cancelled on the channel:** the first time it's reported, set `sourceCancelledAt`. Not saved yet → save it as `CANCELLED`. `PENDING` → `CANCELLED`. `RECORDED` → keep the status and set `attentionReason`, because WAPRO may need a correction. Later reports change nothing, so an order that staff restored stays restored.
-- Staff clear `attentionReason` once they've dealt with it. It's set again only when the channel changes something else: `sourceFingerprint` is a hash of what the document depends on, as last imported.
+## Saving
+
+`saveChannelOrders(channelId, result)` saves the result of both pulls. One job runs `pullNewOrders`, then `trackOrders`, outside any transaction, then saves both results in one transaction. The later copy of an order wins.
+
+### What is applied, and when
+
+| Data | Until the order is shipped | After shipping, until recorded | After recording |
+|---|---|---|---|
+| Positions, prices, quantities, total | Copied | Copied | Ignored; a position the channel removes becomes a refund, or "Refund needed" if the order has a shipment or was delivered |
+| Delivery positions | Copied | Copied | Ignored |
+| Buyer, recipient, address, pickup point, delivery method | Copied | Ignored, staff edit by hand | Ignored |
+| Notes, invoice request | Copied (invoice request unless staff chose) | Copied | Ignored |
+| Payments | Copied | Copied | Ignored, until refunds are connected |
+| Cancellation | See below | Ignored | Ignored, only staff cancel |
+| Shipping status before shipping | By last seen, see below | | |
+| Shipments and tracking numbers | Always | Always | Always |
+
+### Cancellation by the channel
+
+- **Order `PENDING`, nothing handed over:** cancelled, `cancelledBy` = `CHANNEL`. Counts once (`sourceCancelledAt`), so an order staff restored stays restored.
+- **Something handed over:** ignored, and not counted. Once staff mark the shipment or clear the delivery and the order is still cancelled on the channel, it's cancelled.
+- **Recorded:** ignored.
+- **The channel takes it back** within its cancellation window: the order is restored, but only if the channel cancelled it. A window of 0 = never.
+
+### Last seen
+
+`fulfillments.channelStatus` is the shipping status last seen on the channel.
+
+- The channel shows something different from last time → the channel changed it, which is newer than anything WAE saw. WAE takes it, if nothing is handed over and the order isn't cancelled.
+- The channel shows the same as last time → WAE's status stays, also when staff changed it in the meantime.
+- After `pushFulfillment`, `channelStatus` becomes what the channel returned. With the mock, that's the old status, so staff's change stays.
+- No last seen yet (a new or migrated order) → WAE takes the channel's status.
+
+### Positions removed by the channel
+
+The channel lowering a quantity, or removing a position, is stored on the position as `removedQuantity`. Nothing is deleted.
+
+- **Not in a valid shipment:** the items are removed: not shipped, not on the receipt if it isn't recorded yet.
+- **In a valid shipment:** the removal doesn't count yet. Staff decide: mark the shipment, wait for the return, or something else. The order card shows the removal.
+- **Recorded, no shipment and not delivered:** WAE refunds the items by itself and removes them, with the delivery when no items are left.
+- **Recorded, with a shipment (valid or not) or delivered:** WAE changes nothing but shows **"Refund needed"**, and staff confirm it with a normal refund. Items handed over are recorded as returned (staff can undo that), the others are removed.
+
+`SHIPPED` still means a valid tracking number; it doesn't decide this.
+
+**The delivery:** when the channel removed **all** items, the form for confirming the refund also offers the delivery, ticked by default, unless it's refunded already or was free. Staff untick it to refund the items only.
+
+- **Items and delivery:** one `refunds` row per removed position and one for the delivery (a `refundOrder()` each), in one transaction → `REFUNDED`.
+- **Items only** → `PARTIALLY_REFUNDED`, even if every item came back and shipping is `RETURNED`: the order status is about money, shipping is about items. Staff can refund the delivery later.
+- When only some items were removed, the delivery isn't offered. Staff can refund it as usual.
+- An automatic refund (no shipment, not delivered) includes the delivery when that pull removes the last items → `REFUNDED`. If staff refunded the items themselves and kept the delivery, WAE leaves it alone.
+
+"Refund needed" is calculated (`isRefundNeeded()` in `@wae/kernel`), not stored: `quantity − sourceQuantity − removedQuantity − restoredQuantity − refundedQuantity > 0`, while the order is `RECORDED` or `PARTIALLY_REFUNDED` and has a shipment or was delivered. `sourceQuantity` is what the channel had left the last time; `refundedQuantity` counts refunded items that were handed over. So a refund clears it, and so does the channel putting the items back.
+
+**Staff restore removed items** (`restoreItems()`), only while the order is `PENDING`. The items move from `removedQuantity` to `restoredQuantity`: they're shipped and on the receipt, and `total` goes up by their price.
+
+- Later pulls don't remove them again: before recording, `removedQuantity = quantity − sourceQuantity − restoredQuantity`. If the channel puts them back, `restoredQuantity` goes down by itself.
+- After recording they don't count as removed by the channel, so they're neither refunded nor "Refund needed".
+- The input is how many are restored in total, so repeating it changes nothing and `0` undoes it.
+
+### Tracking numbers
+
+- A number has a source: `CHANNEL` or `STAFF`. Staff can't add numbers yet; that comes with sending them to the channel.
+- **The channel** marks only its own numbers, and only when one **disappears** (it was there last time, now it isn't). If it comes back, the mark is undone, but only if the channel made it.
+- **Staff** can mark and unmark any number. Marking a shipment marks all its numbers. A channel number marked or unmarked by staff is sent to the channel.
+- A number marked by staff stays marked, even if the channel still has it.
+- Numbers can't be marked or unmarked once their items have been returned, or while the order is `CANCELLED` (restore it first).
+- **A new channel number on a cancelled order** is saved already marked by the channel, so the order stays cancelled. The order card shows it; after restoring the order, staff can unmark it.
+
+### Failures
+
+- **An order fails a check:** skip it, save the rest, and show it with its reason in `import_failures`. A saved order with a failure that isn't dismissed can't be recorded, because WAE's copy is outdated.
+- A failure is fetched again while it's in `tracked_orders` (the retry window).
+- **Staff dismiss a failure:** it's removed from `tracked_orders`, and a saved order can be recorded again. Dismissing means "WAE's copy is good enough", e.g. for an order that always fails because of Allegro's paid extras.
+- **Seen again** (a later pull meets it, whether it was dismissed or its window ran out): it goes through the same flow. Passes → saved and its failure deleted. Fails → back on the list, window restarted.
+
+### Other rules
+
 - **Staff chose the document type themselves:** imports leave it alone (`documentTypeSetByStaff`).
 - **Data older than what is stored** (`sourceUpdatedAt`) is ignored.
-- **Unknown offers** are created, without products. Known ones aren't changed, because the title in an order may be old.
-- **A new delivery method:** save it without a product. Orders with paid delivery can't be recorded until someone maps it.
+- **Unknown offers** are created, without products. Known ones aren't changed.
+- **A new delivery method:** saved without a product. Orders with paid delivery can't be recorded until someone maps it.
 - Orders and the channel's cursor are saved in one transaction.
 
 ## Statuses
@@ -146,8 +263,8 @@ Checked on import:
 ### Order: has the document been issued?
 
 ```
- PENDING ──record──→ RECORDED
-  ↑   │
+ PENDING ──record──→ RECORDED ──refund──→ PARTIALLY_REFUNDED ──refund──→ REFUNDED
+  ↑   │                  └──────────────────refund──────────────────────────↑
   │   │ cancel
   │   ↓
  CANCELLED
@@ -156,12 +273,15 @@ Checked on import:
 
 | Move | Who | Conditions | Also happens |
 |---|---|---|---|
-| **record**: `PENDING` → `RECORDED` | Staff | No `attentionReason`, offers and paid delivery mapped to products, fiscal or invoice number given | Receipt or invoice saved, `recordedAt` set |
-| **cancel**: `PENDING` → `CANCELLED` | Staff or channel | | `cancelledAt` set |
-| **restore**: `CANCELLED` → `PENDING` | Staff, always | | `cancelledAt` cleared, `sourceCancelledAt` kept |
+| **record**: `PENDING` → `RECORDED` | Staff | No failure (or it's dismissed), shipping not `SUSPENDED`, offers and paid delivery mapped to products, fiscal or invoice number given | Receipt or invoice saved, `recordedAt` set |
+| **cancel**: `PENDING` → `CANCELLED` | Staff or channel | Nothing handed over | `cancelledAt` and `cancelledBy` set; shipping becomes `CANCELLED` |
+| **restore**: `CANCELLED` → `PENDING` | Staff, always. The channel within its window, if it cancelled the order | | `cancelledAt` and `cancelledBy` cleared |
+| **refund** | Staff, later also the channel | `RECORDED` or `PARTIALLY_REFUNDED` | See "Refunds and returns" |
 
-- One function changes the status and rejects every other move. It updates only if the status is still the one it read, so two people can't both record an order.
-- `RECORDED` is final. Returns show up in payments and fulfillments, and the receipt correction is done in WAPRO.
+- One function changes the status and rejects every other move. Repeating a move the order already made changes nothing and returns the order, so creating a document checks for an existing one itself. It updates only if the status is still the one it read, so of two simultaneous calls only one records an order.
+- `REFUNDED` is final. A correction document in WAPRO is future work.
+- A shipped or delivered order can't be cancelled: staff mark its shipments, or clear the delivery, first.
+- **A returned order can be recorded.** The receipt may already be printed, or still has to be declared. Then it's refunded.
 - Invoices follow the same path, but WAE only checks that they exist in WAPRO.
 
 Recording a batch is all or nothing:
@@ -175,21 +295,62 @@ open our transaction
 our database commits
 ```
 
-- Every write of ours, except the commit itself, happens before WAPRO commits. An error up to then rolls back both databases, and staff see which order caused it.
-- **Known risk:** if the app dies between the two commits, or our commit fails, the receipts exist in WAPRO but the orders still look pending. Recording them again creates duplicates. Accepted because the gap is tiny. If it ever matters, store our order id in the receipt's notes in WAPRO (`uwagi` in `MAGSRC_DodajParagon`) and look for it before recording.
-- There's no `RECORDING` status: within one transaction nobody else could see it. The web app shows "Recording…" itself while it waits.
+- Every write of ours, except the commit itself, happens before WAPRO commits. An error up to then rolls back both databases.
+- **Known risk:** if the app dies between the two commits, the receipts exist in WAPRO but the orders still look pending. Accepted because the gap is tiny. If it ever matters, store our order id in the receipt's notes in WAPRO (`uwagi` in `MAGSRC_DodajParagon`) and look for it before recording.
+- No `RECORDING` status: within one transaction nobody else could see it.
 
-### Fulfillment: where is the parcel?
+### Shipping: where are the items?
 
-`PENDING → PREPARING → READY → SHIPPED → DELIVERED`, plus `RETURNED` and `CANCELLED`.
+`PENDING`, `PREPARING`, `READY`, `SUSPENDED`, `SHIPPED`, `PARTIALLY_RETURNED`, `RETURNED`, `CANCELLED`. `DELIVERED`. Later, with courier tracking: `PARTIALLY_DELIVERED`.
 
-Skipping forward is allowed, because we may not see every step. A report that breaks the rules is logged and not applied.
+Calculated by one function after every change, first matching row wins:
+
+| Situation | Status |
+|---|---|
+| Nothing handed over, and the order is `CANCELLED` or all its items are removed | `CANCELLED` |
+| Nothing handed over | `PENDING`, `PREPARING`, `READY` or `SUSPENDED`: set by staff or the channel (last seen) |
+| Every handed-over position fully returned | `RETURNED` |
+| Something returned | `PARTIALLY_RETURNED` |
+| Delivered without a shipment | `DELIVERED` |
+| Otherwise | `SHIPPED` |
+
+- **Handed over** = held by a valid shipment, or every item not removed once the order is delivered without a shipment.
+- **Delivered without a shipment:** staff set it for an order the buyer received without a parcel, e.g. picked up in person (`deliveredAt`). Staff can set it only while there's no valid shipment. A shipment that becomes valid later (a new channel number, or staff unmark one) doesn't clear it: staff saw the handover, so the order stays `DELIVERED`. Staff can clear it if it was a mistake. Later, courier tracking sets `DELIVERED` for shipped orders too.
+
+- **A shipment is valid** while at least one of its numbers isn't marked.
+- **Falling back:** when nothing is handed over any more, or a cancelled order is restored, shipping becomes `PENDING`. The status set before shipping was replaced, so there's nothing else to return to. Staff or the channel move it on from there.
+- **Removed items aren't expected back:** `RETURNED` means every handed-over item that wasn't removed came back.
+- Only `PRODUCT` positions are shipped or returned; delivery isn't an item.
+- Several shipments may hold the same positions, e.g. a parcel sent again. Staff can change which positions a shipment holds at any time; shipments only serve this calculation.
+- `SUSPENDED` = on hold; the order can't be recorded.
+- `shippedAt` is when the first valid shipment appeared.
 
 ### Payment: where is the money?
 
-`PENDING`, `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED`, `CANCELLED`.
+`PENDING`, `PAID`, `CANCELLED`: money coming in only. Refunds are in `refunds`. Cash-on-delivery payments stay `PENDING` for now. Receipts don't depend on the payment status.
 
-Cash-on-delivery payments always stay `PENDING` for now. Receipts don't depend on the payment status.
+## Refunds and returns
+
+Both point to positions and are independent of each other and of shipments. Staff enter what actually happened.
+
+- **`refunds` is the only place for money given back.** Payments only record money coming in.
+- **`refunds`:** money given back. `positionId` = an item or a delivery; empty = compensation.
+  - **Caps:** all refunds of one position together are at most its amount (`quantity × unitPrice`). All item and delivery refunds together are at most the order's `total`, which leaves out items removed before recording. Compensation is at most what was paid, minus the item and delivery refunds already made. So all refunds together never exceed what the buyer paid; an unpaid cash-on-delivery order leaves no room for compensation.
+  - Compensation doesn't change the order status.
+  - The order status: item and delivery refunds add up to `total` → `REFUNDED`; any refund of an item or delivery → `PARTIALLY_REFUNDED`.
+- **`returns`:** items that came back, by position and quantity.
+- **Refunding an item that was handed over** also records it as returned. Staff can undo that return.
+- **Refunding an item that wasn't handed over** removes it (`removedQuantity`), as a cancellation would.
+- Staff may record a return before the refund. The refund then keeps it.
+
+### The three cases
+
+1. **Shipped, but the courier hasn't picked it up:** staff mark the shipment. The items are no longer shipped, and the status is calculated again.
+2. **Came back** (not collected, or wrong address):
+   - recorded → refund → `RETURNED` or `PARTIALLY_RETURNED`;
+   - not recorded → staff record it and refund, or mark the shipment and cancel;
+   - wrong address → staff mark the shipment, and it falls back to `PENDING` to `SUSPENDED`, or `SHIPPED` if another valid shipment exists.
+3. **The buyer asks for a refund:** staff decide whether the items came back, then refund (recorded) or cancel (not recorded, nothing shipped).
 
 ## Tables
 
@@ -197,15 +358,21 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 
 | Table | Columns besides `id` | Unique |
 |---|---|---|
-| `channels` | `type` (`ALLEGRO`, `SHOP`), `externalId` (the account), `name`, `syncCursor?`, `lastSyncedAt?`, `disabledAt?` | `type` + `externalId` |
+| `channels` | `type`, `externalId` (the account), `name`, `syncCursor?`, `lastSyncedAt?`, `disabledAt?`, `cancellationWindow` (`1d`), `retryWindow` (`3d`), `shippingWindow` (`3d`) | `type` + `externalId` |
 | `orders` | see below | `channelId` + `externalId` |
-| `positions` | `orderId`, `offerId`, `externalId`, `title`, `imgSrc`, `quantity`, `unitPrice` | `orderId` + `externalId` |
-| `payments` | `orderId`, `externalId?`, `status`, `amount`, `refundedAmount`, `paidAt?`, `refundedAt?`, `cancelledAt?` | `orderId` + `externalId` |
-| `fulfillments` | `orderId`, `status`, `recipientId`, `deliveryMethodId`, `pickupPointId?`, `packages`, `shippedAt?`, `deliveredAt?`, `returnedAt?`, `cancelledAt?` | `orderId` |
+| `positions` | `orderId`, `kind` (`PRODUCT`, `DELIVERY`), `offerId?`, `deliveryMethodId?`, `externalId?`, `title`, `imgSrc?`, `quantity`, `unitPrice`, `removedQuantity`, `restoredQuantity`, `sourceQuantity?`, `refundedQuantity` | `orderId` + `externalId` |
+| `payments` | `orderId`, `externalId?`, `status`, `amount`, `paidAt?`, `cancelledAt?` | `orderId` + `externalId` |
+| `fulfillments` | `orderId`, `status`, `channelStatus?`, `recipientId`, `deliveryMethodId`, `pickupPointId?`, `packages`, `shippedAt?`, `deliveredAt?`, `returnedAt?`, `cancelledAt?` | `orderId` |
+| `shipments` | `orderId`, `externalId?` | `orderId` + `externalId` |
+| `shipment_positions` | `shipmentId`, `positionId` | both |
+| `tracking_numbers` | `shipmentId`, `number`, `carrier`, `source` (`CHANNEL`, `STAFF`), `onChannel`, `markedAt?`, `markedBy?` (`CHANNEL`, `STAFF`) | `shipmentId` + `number` |
+| `returns` | `positionId`, `quantity`, `refundId?` (set when a refund created it) | |
+| `refunds` | `orderId`, `positionId?` (empty = compensation), `amount` | |
 | `contacts` | `firstName?`, `lastName?`, `companyName?`, `email?`, `phoneNumber?`, `addressId?` | |
 | `pickup_points` | `externalId?`, `name?`, `description?`, `addressId` | |
 | `delivery_methods` | `channelId`, `externalId`, `name`, `productId?` (empty = not mapped yet) | `channelId` + `externalId` |
-| `import_failures` | `channelId`, `externalId`, `reason`; deleted once the import works | `channelId` + `externalId` |
+| `import_failures` | `channelId`, `externalId`, `reason`, `dismissedAt?` | `channelId` + `externalId` |
+| `tracked_orders` | `channelId`, `externalId`, `orderId?` (empty = failed import), `sourceUpdatedAt`, `until?` (empty = no end) | `channelId` + `externalId` |
 | `receipts`, `invoices` | as today, without `clientTag` | also `orderId` |
 | `offers` | as today, with `channelId` instead of `src` | `channelId` + `externalId` |
 | `addresses`, `products`, `items` | as today, without `clientTag` | as today |
@@ -213,47 +380,52 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 `orders`:
 
 - `channelId`, `externalId`
-- `status`, `attentionReason?` (`CHANGED_AFTER_RECORDING`, `CANCELLED_AFTER_RECORDING`)
+- `status` (`PENDING`, `RECORDED`, `CANCELLED`, `PARTIALLY_REFUNDED`, `REFUNDED`)
 - `requiredDocumentType`, `documentTypeSetByStaff`, `paymentType`
 - `buyerId` → `contacts`, `buyerExternalId?` (empty = guest)
-- `total`, `deliveryCost`
+- `total`
 - `buyerNote?`, `sellerNote?`
-- `placedAt`, `sourceUpdatedAt`, `sourceFingerprint`, `recordedAt?`, `cancelledAt?`, `sourceCancelledAt?`, `createdAt`, `updatedAt`
+- `placedAt`, `sourceUpdatedAt`, `recordedAt?`, `cancelledAt?`, `cancelledBy?` (`STAFF`, `CHANNEL`), `sourceCancelledAt?`, `createdAt`, `updatedAt`
 
-Removed: `customers`, `recipients`, `deliveries`.
+The windows are stored in seconds. Staff and defaults write them as durations (`30s`, `15m`, `1h`, `3d`), converted with `toSeconds()` from `@wae/lib`.
+
+Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `payments.refundedAmount`, `payments.refundedAt`, `orders.attentionReason`, `orders.sourceFingerprint`.
 
 ### Why it looks like this
 
-- **`contacts` for buyer and recipient:** same shape, often different people. Each order has its own `contacts` and `pickup_points` rows, never shared, so changing one order can't change another.
-- **No `customers`:** it would only hold an external id. Orders of one buyer are found by `channelId` + `buyerExternalId`.
-- **`total` on the order, not in `payments`:** an order can have several payments but owes one amount. What was paid is the sum of its payments.
-- **`paymentType` on the order:** it's agreed once, and the WAPRO receipt needs exactly one value. How a payment was made (BLIK, card) would be a `payments.method`.
-- **`deliveryCost` on the order:** it's part of what the buyer pays. It replaces the fake `delivery` offer.
-- **No `receiptId` or `invoiceId` on positions:** an order has one document that covers all its positions.
-- **`attentionReason` separate from `status`:** an order cancelled after recording is still recorded.
-- **Approximate dates:** shipping, refund and payment cancellation dates are when WAE first saw the change.
+- **Delivery as a position:** refunds, the total check and the receipt all work with one list of positions. Several delivery charges are several rows. A check constraint keeps the kinds right: `PRODUCT` has an offer, `DELIVERY` a delivery method.
+- **Shipments separate from fulfillment:** an order can have several parcels, each with its own numbers and items. The fulfillment keeps what's common: recipient, method, pickup point.
+- **`removedQuantity` instead of deleting:** the channel's removal stays a fact, and its meaning follows from the shipments. Staff's restoring is a fact of its own (`restoredQuantity`), so the next pull can't undo it.
+- **`onChannel` on tracking numbers:** the channel marks a number only when it disappears, so staff's unmarking isn't undone by the next pull.
+- **`tracked_orders` separate from the rules:** the save rules only add and remove rows, `trackOrders` only fetches what it's given. Staff can add or remove an order directly.
+- **`channelStatus` (last seen):** "newest wins" without timestamps, which Allegro doesn't give for shipping.
+- **`contacts` for buyer and recipient:** same shape, often different people. Each order has its own rows, never shared.
+- **`total` on the order:** an order can have several payments but owes one amount.
+- **`paymentType` on the order:** agreed once, and the WAPRO receipt needs exactly one value.
 
-## Left out for now
+## Future work
 
-- `order_events` (history of status changes)
-- `settledAt` (when the courier transferred the money)
-- Parcel tracking: later a `parcels` table under `fulfillments`, with carrier and tracking number
-- Changing the shipping status in WAE, and sending anything back to channels
-- Several shipments per order
+- **Courier tracking.** Connect InPost, DPD, DHL, Orlen and Allegro One. WAE then sets `DELIVERED` and `PARTIALLY_DELIVERED` for shipped orders, and tracks them until they're delivered instead of for a fixed window.
+- **Staff add tracking numbers**, with a carrier, and WAE sends them to the channel.
+- **A real `pushFulfillment` for Allegro** (`PUT /order/checkout-forms/{id}/fulfillment`). Only the adapter changes.
+- **Refunds from channels.** Staff enter refunds by hand for now. Once a channel's refunds are connected, the adapter reports them as `refunds` rows. Then add `refunds.source`, so one refund isn't counted twice, and `refunds.paymentId` if the refunds page needs it.
+- **Correction documents in WAPRO** after a refund. The WAPRO package needs a large refactor first.
+- `order_events` (history of status changes), `settledAt` (when the courier transferred the money).
 
 ## Order of work
 
-1. Schema: new tables, app-generated ids, no `clientTag`; the matching types in `@wae/types`
-2. Core: status rules, `ChannelOrder` validation, `importOrders`
-3. Allegro adapter. Also move offer syncing to `channelId`: it must keep unlinking an offer's products when its title or image changes
-4. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery products
-5. API and web app: text ids, delivery method mapping, failed imports, orders that need attention
-6. Data migration, once the tables stop changing. No migration files before that; until then tests build their database from the schema.
+1. Schema: new tables, app-generated ids, no `clientTag`; the matching types in `@wae/contract`. Done.
+2. Core: status rules, `ChannelOrder` validation, saving. Done, reworked in step 3.
+3. Core for this model: schema changes (delivery positions, shipments, tracking numbers, refunds, returns, tracked orders, channel settings), the shipping calculation, `saveChannelOrders`, `chunkRanges`, refunds and returns. Done, with the `contract`, `lib` and `kernel` packages.
+4. Allegro adapter: `pullNewOrders`, `trackOrders`, a mock `pushFulfillment`, offers by `channelId`. Much of the current step 3 code is reused.
+5. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery positions.
+6. API and web app: text ids, delivery method mapping, failures, shipments, refunds and returns ("Refund needed", with the delivery offered), channel settings.
+7. Data migration, once the tables stop changing. No migration files before that.
 
 ## Open questions
 
-- SQLite allows one writer at a time. While receipts are being created in WAPRO, every other write (cancelling, importing) fails at once with "database is locked". Decide in step 4. Suggested: queue our write transactions in the app. SQLite's own busy timeout isn't an option if it blocks Node while the other transaction needs it to finish.
+- SQLite allows one writer at a time. While receipts are being created in WAPRO, every other write fails with "database is locked". Decide in step 5. Suggested: queue our write transactions in the app.
 - How many Allegro accounts are connected in production? Existing orders don't say which one they came from.
-- Can pending orders be imported again instead of migrated? Receipt/invoice choices changed on them in WAE would be lost.
-- To check in Allegro's API: is there a purchase date for `placedAt`, how often is the delivery method id missing, and what does a guest's `login` look like?
+- Can pending orders be imported again instead of migrated? Document type choices made in WAE would be lost.
+- Old Allegro cursors are still in the token file after an upgrade. Use them in step 7 or start from the configured date.
 - Ask the accountant: what goes on the receipt when the marketplace pays for the discount?

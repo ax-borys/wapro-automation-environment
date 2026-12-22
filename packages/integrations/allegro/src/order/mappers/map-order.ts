@@ -1,287 +1,182 @@
-import {
-   addressSchema,
-   customerFullSchema,
-   customerWithCompanyNameSchema,
-   customerWithFullNameSchema,
-   deliverySchema,
-   offerSchema,
-   orderSchema,
-   positionSchema,
-   recipientFullSchema,
-   recipientWithCompanyNameSchema,
-   recipientWithFullNameSchema,
-} from '@wae/types';
-import type { RawOrder } from '../types';
-import * as v from 'valibot';
+import type { ChannelOffer, ChannelOrder } from '@wae/contract';
 import currency from 'currency.js';
-import type { Offer } from '../../offer';
+import type { RawOrder } from '../types';
 
-const customerSchema = v.union([
-   v.object({
-      ...v.omit(customerWithCompanyNameSchema, ['id', 'addressId']).entries,
-      address: v.nullable(v.omit(addressSchema, ['id'])),
-   }),
-   v.object({
-      ...v.omit(customerFullSchema, ['id', 'addressId']).entries,
-      address: v.nullable(v.omit(addressSchema, ['id'])),
-   }),
-   v.object({
-      ...v.omit(customerWithFullNameSchema, ['id', 'addressId']).entries,
-      address: v.nullable(v.omit(addressSchema, ['id'])),
-   }),
-]);
+type RawPayment = NonNullable<RawOrder['payment']>;
 
-const recipientSchema = v.union([
-   v.object({
-      ...v.omit(recipientFullSchema, ['id', 'addressId']).entries,
-      address: v.omit(addressSchema, ['id']),
-   }),
-   v.object({
-      ...v.omit(recipientWithFullNameSchema, ['id', 'addressId']).entries,
-      address: v.omit(addressSchema, ['id']),
-   }),
-   v.object({
-      ...v.omit(recipientWithCompanyNameSchema, ['id', 'addressId']).entries,
-      address: v.omit(addressSchema, ['id']),
-   }),
-]);
+/** What the web app shows for an offer Allegro no longer returns. */
+const NO_IMAGE = 'https://placehold.co/128x128';
 
-export const deliveryWithAddressSchema = v.object({
-   ...v.omit(deliverySchema, ['id', 'addressId']).entries,
-   address: v.omit(addressSchema, ['id']),
-});
+const FULFILLMENT_STATUSES = {
+   NEW: 'PENDING',
+   PROCESSING: 'PREPARING',
+   SUSPENDED: 'SUSPENDED',
+   READY_FOR_SHIPMENT: 'READY',
+   READY_FOR_PICKUP: 'READY',
+   SENT: 'SHIPPED',
+   PICKED_UP: 'DELIVERED',
+   RETURNED: 'RETURNED',
+   CANCELLED: 'CANCELLED',
+} satisfies Record<
+   RawOrder['fulfillment']['status'],
+   ChannelOrder['fulfillmentStatus']
+>;
 
-export const orderValidationSchema = v.object({
-   ...v.omit(orderSchema, ['id', 'customerId', 'recepientId', 'deliveryId'])
-      .entries,
-   status: v.picklist([
-      'READY_FOR_PROCESSING',
-      'PROCESSING',
-      'CANCELLED',
-   ] satisfies Array<v.InferOutput<typeof orderSchema>['status']>),
-   customer: customerSchema,
-   recipient: recipientSchema,
-   delivery: deliveryWithAddressSchema,
-   positions: v.array(
-      v.object({
-         ...v.omit(positionSchema, [
-            'clientTag',
-            'receiptId',
-            'invoiceId',
-            'offerId',
-            'orderId',
-         ]).entries,
-         offer: v.pick(offerSchema, ['externalId', 'src']),
-      }),
-   ),
-});
+/** By the buyer or Allegro, or by us as the seller. */
+export const isCancelled = (order: RawOrder): boolean =>
+   order.status === 'CANCELLED' || order.fulfillment.status === 'CANCELLED';
 
-export type Order = v.InferOutput<typeof orderValidationSchema>;
+const toGrosze = (price: { amount: string }) => currency(price.amount).intValue;
 
-function mapOrderStatus(
-   rawOrderFulfillmentStatus: RawOrder['fulfillment']['status'],
-): Order['status'] {
-   switch (rawOrderFulfillmentStatus) {
-      case 'NEW':
-         return 'READY_FOR_PROCESSING';
-      case 'PROCESSING':
-         return 'READY_FOR_PROCESSING';
-      case 'READY_FOR_SHIPMENT':
-         return 'PROCESSING';
-      case 'SENT':
-         return 'PROCESSING';
-      case 'READY_FOR_PICKUP':
-         return 'PROCESSING';
-      case 'RETURNED':
-         return 'PROCESSING';
-      case 'PICKED_UP':
-         return 'PROCESSING';
-      case 'SUSPENDED':
-         return 'PROCESSING';
-      case 'CANCELLED':
-         return 'CANCELLED';
-      default:
-         return 'PROCESSING';
-   }
+const toDate = (date: string | null) => (date === null ? null : new Date(date));
+
+/** null when a part is missing: an incomplete address is of no use. */
+function mapAddress(address: {
+   street: string | null;
+   city: string | null;
+   postalCode: string | null;
+   countryCode: string | null;
+}): ChannelOrder['buyer']['address'] {
+   const { street, city, postalCode, countryCode } = address;
+
+   return street && city && postalCode && countryCode
+      ? { street, city, postalCode, countryCode }
+      : null;
 }
 
-function createPointName(
-   pointId?: string | null,
-   pointName?: string | null,
-   deliveryMethod?: string | null,
-) {
-   return `${deliveryMethod ?? 'Delivery'} ${pointId ? '- ' + pointId : ''}`;
-}
+const mapBuyer = ({ buyer }: RawOrder): ChannelOrder['buyer'] => ({
+   externalId: buyer.guest ? null : buyer.login,
+   firstName: buyer.firstName,
+   lastName: buyer.lastName,
+   companyName: buyer.companyName,
+   email: buyer.email,
+   phoneNumber: buyer.phoneNumber,
+   address:
+      buyer.address &&
+      mapAddress({ ...buyer.address, postalCode: buyer.address.postCode }),
+});
 
-/** A note without any text is the same as no note. */
-const mapNote = (note: string | null | undefined) => note?.trim() || null;
-
-export function mapOrder(order: RawOrder, offers: Array<Offer>): Order {
-   const involvedOffersByExternalId: Record<string, Offer> = {};
-
-   for (const incomeOffer of order.lineItems.map((i) => i.offer)) {
-      const offer = offers.find((offer) => offer.externalId === incomeOffer.id);
-
-      if (!offer) {
-         throw new Error(
-            `Failed to match offer with name "${incomeOffer.name}"`,
-         );
-      }
-
-      involvedOffersByExternalId[offer.externalId] = offer;
+function mapRecipient({ delivery }: RawOrder) {
+   if (!delivery?.address) {
+      return null;
    }
 
-   const customerAddress = {
-      city: order.buyer.address?.city || null,
-      street: order.buyer.address?.street || null,
-      postalCode: order.buyer.address?.postCode || null,
-      countryCode: order.buyer.address?.countryCode || null,
-      clientTag: order.id,
-   };
+   const { zipCode, street, city, countryCode, ...contact } = delivery.address;
 
-   const validatedCustomerAddress = v.safeParse(
-      v.omit(addressSchema, ['id']),
-      customerAddress,
-   );
-
-   if (
-      !order.buyer.companyName &&
-      !order.buyer.firstName &&
-      !order.buyer.lastName
-   ) {
-      throw new Error("CompanyName and Customer's names cannot be null");
-   }
-
-   // Checked by customerSchema below.
-   const customer = {
-      firstName: order.buyer.firstName,
-      lastName: order.buyer.lastName,
-      companyName: order.buyer.companyName,
-      email: order.buyer.email,
-      phoneNumber: order.buyer.phoneNumber,
-      externalId: order.buyer.login,
-      address: validatedCustomerAddress.success
-         ? validatedCustomerAddress.output
-         : null,
-      clientTag: order.id,
-   };
-
-   const validatedCustomer = v.parse(customerSchema, customer);
-
-   if (!order.delivery) {
-      throw new Error('Delivery field cannot be empty.');
-   }
-
-   if (!order.delivery.address) {
-      throw new Error('Delivery address cannot be empty. Allegro is kidding.');
-   }
-
-   const recipientAddress: Order['recipient']['address'] = {
-      city: order.delivery.address.city,
-      countryCode: order.delivery.address.countryCode,
-      postalCode: order.delivery.address.zipCode,
-      street: order.delivery.address.street,
-      clientTag: order.id,
-   };
-
-   const validatedRecipientAddress = v.parse(
-      v.omit(addressSchema, ['id']),
-      recipientAddress,
-   );
-
-   const recipient: Order['recipient'] = {
-      address: validatedRecipientAddress,
-      companyName: order.delivery.address.companyName,
-      firstName: order.delivery.address.firstName,
-      lastName: order.delivery.address.lastName,
+   return {
+      ...contact,
       email: null,
-      phoneNumber: order.delivery.address.phoneNumber,
-      clientTag: order.id,
+      address: { street, city, countryCode, postalCode: zipCode },
+   };
+}
+
+function mapPickupPoint(
+   point: NonNullable<RawOrder['delivery']>['pickupPoint'],
+): ChannelOrder['delivery']['pickupPoint'] {
+   const address =
+      point?.address &&
+      mapAddress({ ...point.address, postalCode: point.address.zipCode });
+
+   return point && address
+      ? {
+           externalId: point.id,
+           name: point.name,
+           description: point.description,
+           address,
+        }
+      : null;
+}
+
+const mapDelivery = ({ delivery }: RawOrder) =>
+   delivery && {
+      method: delivery.method && {
+         externalId: delivery.method.id,
+         name: delivery.method.name ?? delivery.method.id,
+      },
+      cost: delivery.cost ? toGrosze(delivery.cost) : 0,
+      packages: delivery.calculatedNumberOfPackages || 1,
+      pickupPoint: mapPickupPoint(delivery.pickupPoint),
    };
 
-   const validatedRecipient = v.parse(recipientSchema, recipient);
+/** What the buyer paid. null = nothing, or cash on delivery: we don't track that. */
+const paidAmount = ({ type, paidAmount: paid }: RawPayment) =>
+   (type !== 'CASH_ON_DELIVERY' && paid && toGrosze(paid)) || null;
 
-   const pickupPointAddress = {
-      city: order.delivery.pickupPoint?.address?.city,
-      street: order.delivery.pickupPoint?.address?.street,
-      countryCode: order.delivery.pickupPoint?.address?.countryCode,
-      postalCode: order.delivery.pickupPoint?.address?.zipCode,
-      clientTag: order.id,
+function mapPayment(
+   payment: RawPayment,
+   expectedAmount: number,
+   unpaidStatus: 'PENDING' | 'CANCELLED',
+): ChannelOrder['payments'][number] {
+   const paid = paidAmount(payment);
+
+   return {
+      externalId: payment.id,
+      status: paid ? 'PAID' : unpaidStatus,
+      amount: paid ?? expectedAmount,
+      // Allegro doesn't send refunds with an order.
+      refundedAmount: 0,
+      paidAt: paid ? toDate(payment.finishedAt) : null,
    };
+}
 
-   const validatedPickupPointAddress = v.safeParse(
-      v.omit(addressSchema, ['id']),
-      pickupPointAddress,
+function mapPayments(order: RawOrder): ChannelOrder['payments'] {
+   const unpaidStatus = isCancelled(order) ? 'CANCELLED' : 'PENDING';
+   const total = toGrosze(order.summary.totalToPay);
+
+   return [
+      ...(order.payment ? [mapPayment(order.payment, total, unpaidStatus)] : []),
+      ...order.surcharges.map((extra) => mapPayment(extra, 0, unpaidStatus)),
+   ];
+}
+
+/** The buyer pays after getting the goods, or by an agreed date. */
+const isPostpaid = (order: RawOrder) =>
+   order.payment?.type === 'CASH_ON_DELIVERY' ||
+   order.payment?.type === 'EXTENDED_TERM';
+
+/** When the first item was bought. */
+function mapPlacedAt({ lineItems }: RawOrder): Date | null {
+   const times = lineItems.flatMap(({ boughtAt }) =>
+      boughtAt === null ? [] : [new Date(boughtAt).getTime()],
    );
 
-   const delivery: Order['delivery'] = validatedPickupPointAddress.success
-      ? {
-           pointId: order.delivery.pickupPoint?.id || null,
-           pointName: createPointName(
-              order.delivery.pickupPoint?.id,
-              order.delivery.pickupPoint?.name,
-              order.delivery.method?.name,
-           ),
-           pointDescription: order.delivery.pickupPoint?.description || null,
-           address: validatedPickupPointAddress.output,
-           clientTag: order.id,
-        }
-      : {
-           pointId: null,
-           pointName: order.delivery?.method?.name || null,
-           pointDescription: null,
-           address: validatedRecipientAddress,
-           clientTag: order.id,
-        };
+   return times.length ? new Date(Math.min(...times)) : null;
+}
 
-   const validatedDelivery = v.parse(deliveryWithAddressSchema, delivery);
+/**
+ * Translates an Allegro order into a ChannelOrder. What Allegro left out is
+ * null, also where ChannelOrder needs a value: parseChannelOrders() then
+ * reports it as a failed order.
+ */
+export function mapOrder(
+   order: RawOrder,
+   offers: ReadonlyMap<string, ChannelOffer>,
+) {
+   const updatedAt = new Date(order.updatedAt);
 
-   const status: Order['status'] = mapOrderStatus(order.fulfillment.status);
-
-   const mappedOrder: Order = {
+   return {
       externalId: order.id,
-      status,
-      totalPaid: currency(order.payment.paidAmount?.amount || 0).intValue,
-      totalToPay: currency(order.summary.totalToPay.amount).intValue,
-      customer: validatedCustomer,
-      recipient: validatedRecipient,
-      delivery: validatedDelivery,
-      packages: order.delivery.calculatedNumberOfPackages || 1,
-      positions: [
-         ...order.lineItems.map((i) => ({
-            quantity: i.quantity,
-            price: currency(i.price.amount).intValue,
-            offer: {
-               src: 'allegro',
-               externalId: i.offer.id,
-            },
-            title: involvedOffersByExternalId[i.offer.id].title,
-            imgSrc: involvedOffersByExternalId[i.offer.id].imgSrc,
-         })),
-         ...[
-            currency(order.delivery.cost.amount).intValue !== 0
-               ? {
-                    quantity: 1,
-                    price: currency(order.delivery.cost.amount).intValue,
-                    offer: { src: 'allegro', externalId: 'delivery' },
-                    title: 'Delivery',
-                    imgSrc: 'https://placehold.co/128x128',
-                 }
-               : null,
-         ].filter((v): v is NonNullable<typeof v> => v !== null),
-      ],
-      src: 'allegro',
-      paymentMethod: order.payment.type === 'ONLINE' ? 'PREPAID' : 'POSTPAID',
+      placedAt: mapPlacedAt(order),
+      sourceUpdatedAt: updatedAt,
+      // Allegro doesn't say when. The core only uses the first one it sees.
+      cancelledAt: isCancelled(order) ? updatedAt : null,
+      paymentType: isPostpaid(order) ? 'POSTPAID' : 'PREPAID',
+      buyer: mapBuyer(order),
+      recipient: mapRecipient(order),
+      delivery: mapDelivery(order),
+      positions: order.lineItems.map(({ id, offer, quantity, price }) => ({
+         externalId: id,
+         offerExternalId: offer.id,
+         title: offers.get(offer.id)?.title ?? offer.name,
+         imgSrc: offers.get(offer.id)?.imgSrc ?? NO_IMAGE,
+         quantity,
+         unitPrice: toGrosze(price),
+      })),
+      payments: mapPayments(order),
+      fulfillmentStatus: FULFILLMENT_STATUSES[order.fulfillment.status],
       requiredDocumentType: order.invoice?.required ? 'INVOICE' : 'RECEIPT',
-      buyerNote: mapNote(order.messageToSeller),
-      sellerNote: mapNote(order.note?.text),
-      fulfilledAt: null,
-      preparedAt: new Date(order.updatedAt),
-      createdAt: new Date(),
-      clientTag: order.id,
+      total: toGrosze(order.summary.totalToPay),
+      buyerNote: order.messageToSeller,
+      sellerNote: order.note?.text ?? null,
    };
-
-   const validatedOrder = v.parse(orderValidationSchema, mappedOrder);
-
-   return validatedOrder;
 }

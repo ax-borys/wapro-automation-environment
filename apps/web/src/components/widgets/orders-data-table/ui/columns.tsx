@@ -26,7 +26,7 @@ import {
    PenIcon,
 } from '@phosphor-icons/react';
 import { createColumnHelper } from '@tanstack/react-table';
-import type { Order } from '@wae/types';
+import type { Order } from '@wae/contract';
 import currency from 'currency.js';
 import { EllipsisVerticalIcon } from 'lucide-react';
 import Link from 'next/link';

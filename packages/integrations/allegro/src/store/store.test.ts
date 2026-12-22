@@ -107,47 +107,9 @@ describe('store: per-user setters change only the targeted user', () => {
          refreshToken: 'rb',
       });
    });
-
-   it('setCursor', () => {
-      seedAliceAndBob();
-      state().setCursor('alice', 'processingOrders', {
-         lastSyncUpdatedAt: '2026-12-01T00:00:00.000Z',
-      });
-
-      expect(
-         state().getUserByName('alice')?.cursors.processingOrders
-            .lastSyncUpdatedAt,
-      ).toBe('2026-12-01T00:00:00.000Z');
-      expect(
-         state().getUserByName('alice')?.cursors.readyForProcessingOrders
-            .lastSyncUpdatedAt,
-      ).toBe(TEST_CONFIG.initialCursorUpdatedAtIsoDate);
-      expect(
-         state().getUserByName('bob')?.cursors.processingOrders
-            .lastSyncUpdatedAt,
-      ).toBe(TEST_CONFIG.initialCursorUpdatedAtIsoDate);
-   });
-
-   // Once a user is authenticated the device code is no longer needed, so it can be null.
-   // The cursor must still be saved, otherwise orders get pulled again on every sync.
-   it('setCursor saves the cursor for a user without a device code', () => {
-      state().setUser(
-         makeUser('alice', { deviceCode: null, refreshToken: 'r' }),
-      );
-      state().setCursor('alice', 'processingOrders', {
-         lastSyncUpdatedAt: '2026-12-01T00:00:00.000Z',
-      });
-
-      expect(
-         state().getUserByName('alice')?.cursors.processingOrders
-            .lastSyncUpdatedAt,
-      ).toBe('2026-12-01T00:00:00.000Z');
-   });
 });
 
 describe('store: unknown user', () => {
-   const cursor = { lastSyncUpdatedAt: '2026-12-01T00:00:00.000Z' };
-
    it.each([
       ['setAccessToken', () => state().setAccessToken('ghost', 't')],
       ['setRefreshToken', () => state().setRefreshToken('ghost', 't')],
@@ -157,10 +119,6 @@ describe('store: unknown user', () => {
       ],
       ['markDeviceCodeAsUsed', () => state().markDeviceCodeAsUsed('ghost')],
       ['clearTokens', () => state().clearTokens('ghost')],
-      [
-         'setCursor',
-         () => state().setCursor('ghost', 'processingOrders', cursor),
-      ],
    ])('%s is a no-op and does not create the user', (_, action) => {
       state().setUser(makeUser('alice'));
 

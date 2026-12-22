@@ -1,9 +1,10 @@
-import type { FullOrder, Tx } from '@wae/types';
-import { fullOrderSchema, orderSchema } from '@wae/types';
+import type { FullOrder } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { fullOrderSchema, orderSchema } from '@wae/contract';
 import * as v from 'valibot';
 import { fullOrderRelations } from '../utils/full-order';
 
-export const fetchOrdersFilterSchema = v.object({
+export const fetchOrdersInputSchema = v.object({
    createdAtGte: v.optional(
       v.pipe(
          v.union([v.date(), v.string(), v.number()]),
@@ -25,10 +26,10 @@ export const fetchOrdersFilterSchema = v.object({
    status: v.optional(orderSchema.entries.status),
 });
 
-export type FetchOrdersFilterInput = v.InferInput<
-   typeof fetchOrdersFilterSchema
+export type FetchOrdersInput = v.InferInput<
+   typeof fetchOrdersInputSchema
 >;
-type FetchOrdersFilter = v.InferOutput<typeof fetchOrdersFilterSchema>;
+type FetchOrdersFilter = v.InferOutput<typeof fetchOrdersInputSchema>;
 
 export async function fetchOrders(
    tx: Tx,

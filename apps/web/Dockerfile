@@ -9,7 +9,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/package.json
 COPY apps/api/package.json apps/api/package.json
 
-COPY packages/types/package.json packages/types/package.json
+COPY packages/contract/package.json packages/contract/package.json
 COPY packages/error/package.json packages/error/package.json
 COPY packages/address/package.json packages/address/package.json
 COPY packages/customer/package.json packages/customer/package.json
@@ -20,7 +20,7 @@ COPY packages/receipt/package.json packages/receipt/package.json
 COPY packages/invoice/package.json packages/invoice/package.json
 COPY packages/api-types/package.json packages/api-types/package.json
 
-COPY packages/core/package.json packages/core/package.json
+COPY packages/lib/package.json packages/lib/package.json
 COPY packages/kernel/package.json packages/kernel/package.json
 COPY packages/db/package.json packages/db/package.json
 COPY packages/test/package.json packages/test/package.json

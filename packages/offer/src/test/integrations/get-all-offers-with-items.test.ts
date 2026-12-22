@@ -1,15 +1,23 @@
 import { db, itemsTable, productsTable } from '@wae/db';
+import { newId } from '@wae/lib';
 import { getAllOffersWithItems } from '../../services/get-all-offers-with-items';
-import { seedOffer } from '@wae/test';
+import { seedChannel, seedOffer } from '@wae/test';
+
+const wapro = (externalId: string) => ({
+   id: newId(),
+   externalId,
+   src: 'wapro',
+   tax: 23 as const,
+});
 
 describe('getAllOffersWithItems()', () => {
    it("gives each product its own item's quantity", async () => {
-      const offer = await seedOffer();
+      const offer = await seedOffer((await seedChannel()).id);
       const [cable, charger] = await db
          .insert(productsTable)
          .values([
-            { externalId: 'cable', src: 'wapro', name: 'Cable', tax: 23 },
-            { externalId: 'charger', src: 'wapro', name: 'Charger', tax: 23 },
+            { ...wapro('cable'), name: 'Cable' },
+            { ...wapro('charger'), name: 'Charger' },
          ])
          .returning();
 
@@ -18,7 +26,7 @@ describe('getAllOffersWithItems()', () => {
          { offerId: offer.id, productId: charger.id, quantity: 5 },
       ]);
 
-      const [result] = await getAllOffersWithItems();
+      const [result] = await db.transaction((tx) => getAllOffersWithItems(tx));
       const quantities = Object.fromEntries(
          result.items.map((i) => [i.externalId, i.quantity]),
       );
@@ -34,8 +42,10 @@ describe('getAllOffersWithItems()', () => {
    });
 
    it('gives an offer without linked products no items', async () => {
-      const offer = await seedOffer();
+      const offer = await seedOffer((await seedChannel()).id);
 
-      expect(await getAllOffersWithItems()).toEqual([{ ...offer, items: [] }]);
+      expect(
+         await db.transaction((tx) => getAllOffersWithItems(tx)),
+      ).toEqual([{ ...offer, items: [] }]);
    });
 });

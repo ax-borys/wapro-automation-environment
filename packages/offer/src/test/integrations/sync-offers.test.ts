@@ -1,51 +1,91 @@
-import { db, offersTable } from '@wae/db';
-import { syncOffers } from '../../services/sync-offers';
-import { offerInput, seedOffer } from '@wae/test';
+import { db, itemsTable, offersTable, productsTable } from '@wae/db';
+import { newId } from '@wae/lib';
+import { seedChannel, seedOffer } from '@wae/test';
 import { eq } from 'drizzle-orm';
+import { syncOffers } from '../../services/sync-offers';
 
-describe('sync-offer.ts: syncOffers()', () => {
-   it('should create new offer if it does not exist with provided externalId and src pair', async () => {
-      const offerFixture = offerInput();
-      const [offer] = await db.transaction((tx) =>
-         syncOffers(tx, [offerFixture]),
-      );
+const mug = { externalId: 'mug', title: 'Mug', imgSrc: 'mug.jpg' };
 
-      expect(offer).not.toBeNull();
+const sync = (channelId: string, offers: Array<typeof mug>) =>
+   db.transaction((tx) => syncOffers(tx, { channelId, offers }));
 
-      const [storedOffer] = await db
-         .select()
-         .from(offersTable)
-         .where(eq(offersTable.id, offer.id));
+/** A stored offer made of one product. */
+async function seedLinkedOffer(channelId: string) {
+   const offer = await seedOffer(channelId, mug);
+   const [product] = await db
+      .insert(productsTable)
+      .values({
+         id: newId(),
+         externalId: 'p-1',
+         src: 'wapro',
+         name: 'Mug',
+         tax: 23,
+      })
+      .returning();
+   await db
+      .insert(itemsTable)
+      .values({ offerId: offer.id, productId: product.id, quantity: 1 });
 
-      expect(storedOffer).not.toBeNull();
-      expect(storedOffer).toMatchObject(offerFixture);
+   return offer;
+}
+
+describe('syncOffers()', () => {
+   it('creates an unknown offer', async () => {
+      const { id: channelId } = await seedChannel();
+
+      const [offer] = await sync(channelId, [mug]);
+
+      expect(await db.select().from(offersTable)).toEqual([offer]);
+      expect(offer).toMatchObject({ ...mug, channelId });
    });
-   it("should renew offer's imgSrc and title", async () => {
-      const offerFixture = offerInput();
-      const offer = await seedOffer(offerFixture);
 
-      const title = 'New title provided.';
-      const imgSrc = 'https://placeholder.com/198x198';
+   it('changes nothing when repeated', async () => {
+      const { id: channelId } = await seedChannel();
+      await sync(channelId, [mug]);
 
-      const [renewedOffer] = await db.transaction((tx) =>
-         syncOffers(tx, [{ ...offer, title, imgSrc }]),
-      );
-
-      expect(renewedOffer).toMatchObject({ title, imgSrc });
+      expect(await sync(channelId, [mug])).toEqual([]);
+      expect(await db.select().from(offersTable)).toHaveLength(1);
    });
-   it('should do nothing if nothing is different', async () => {
-      const offerFixture = offerInput();
-      const offer = await seedOffer(offerFixture);
 
-      const result = await db.transaction((tx) => syncOffers(tx, [offer]));
+   it('takes the last of two copies of an offer', async () => {
+      const { id: channelId } = await seedChannel();
+      await sync(channelId, [mug, { ...mug, title: 'Big mug' }]);
 
-      expect(result.length).toBe(0);
+      expect(await db.select().from(offersTable)).toMatchObject([
+         { title: 'Big mug' },
+      ]);
+   });
 
-      const [storedOffer] = await db
-         .select()
-         .from(offersTable)
-         .where(eq(offersTable.id, offer.id));
+   it('updates a changed offer and unlinks its products', async () => {
+      const { id: channelId } = await seedChannel();
+      const { id } = await seedLinkedOffer(channelId);
 
-      expect(storedOffer).toMatchObject(offer);
+      const changed = await sync(channelId, [{ ...mug, title: 'Big mug' }]);
+
+      expect(changed).toMatchObject([{ id, title: 'Big mug' }]);
+      expect(await db.select().from(itemsTable)).toHaveLength(0);
+   });
+
+   it('leaves an unchanged offer and its products alone', async () => {
+      const { id: channelId } = await seedChannel();
+      await seedLinkedOffer(channelId);
+
+      expect(await sync(channelId, [mug])).toEqual([]);
+      expect(await db.select().from(itemsTable)).toHaveLength(1);
+   });
+
+   it("does not touch another channel's offer with the same external id", async () => {
+      const { id: channelId } = await seedChannel();
+      const other = await seedChannel({ externalId: 'account-2' });
+      const otherOffer = await seedOffer(other.id, mug);
+
+      await sync(channelId, [{ ...mug, title: 'Big mug' }]);
+
+      expect(
+         await db
+            .select()
+            .from(offersTable)
+            .where(eq(offersTable.channelId, other.id)),
+      ).toEqual([otherOffer]);
    });
 });

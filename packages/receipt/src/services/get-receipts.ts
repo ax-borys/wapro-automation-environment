@@ -1,6 +1,6 @@
-import type { DateRangeFilter } from '@wae/types';
+import type { DateRangeFilter } from '@wae/lib';
 import { db } from '@wae/db';
-import { customerSchema, orderSchema, receiptSchema } from '@wae/types';
+import { customerSchema, orderSchema, receiptSchema } from '@wae/contract';
 import * as v from 'valibot';
 
 export const getReceiptsInputSchema = v.object({

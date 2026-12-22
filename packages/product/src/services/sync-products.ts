@@ -1,7 +1,9 @@
 import { productsTable } from '@wae/db';
 import { diffProducts, mapBySrcExternalId } from '@wae/kernel';
-import type { Product, Tx } from '@wae/types';
-import { productInputSchema, productSchema } from '@wae/types';
+import { newId } from '@wae/lib';
+import type { Product } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { productInputSchema, productSchema } from '@wae/contract';
 import { eq, inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 import { removeProductsById } from './remove-products';
@@ -112,7 +114,7 @@ export async function syncProducts(
    const createdProducts = toInsert.length
       ? await tx
            .insert(productsTable)
-           .values([...toInsert])
+           .values(toInsert.map((product) => ({ ...product, id: newId() })))
            .returning()
       : [];
 

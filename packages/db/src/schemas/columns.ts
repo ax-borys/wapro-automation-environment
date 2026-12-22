@@ -1,14 +1,10 @@
-import { randomUUIDv7 } from 'node:crypto';
 import { int, text } from 'drizzle-orm/sqlite-core';
 
 /**
- * A new row id. UUIDv7, so ids sort by creation time. Call it before inserting
- * when other rows have to point to the new one.
+ * Primary key. No default on purpose: every insert brings its own id, made
+ * with newId() from @wae/lib by whoever creates the row.
  */
-export const newId = (): string => randomUUIDv7();
-
-/** Primary key made by the app, never by the database. */
-export const id = () => text().primaryKey().$defaultFn(newId);
+export const id = () => text().primaryKey().notNull();
 
 export const time = (name: string) => int(name, { mode: 'timestamp_ms' });
 

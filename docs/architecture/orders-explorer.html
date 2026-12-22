@@ -1,0 +1,2520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WAE orders: tables, flow and architecture</title>
+<style>
+   :root {
+      --bg: #f4f5f8;
+      --panel: #ffffff;
+      --ink: #1c2230;
+      --muted: #5b6475;
+      --line: #d6dae2;
+      --accent: #3157d5;
+   }
+   * { box-sizing: border-box; }
+   html, body { height: 100%; }
+   body {
+      margin: 0;
+      font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+   }
+   header {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+   }
+   header h1 { margin: 0; font-size: 15px; font-weight: 600; }
+   .tabs { display: flex; gap: 4px; }
+   .tabs button, .btn {
+      font: inherit;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+   }
+   .tabs button[aria-selected='true'] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+   }
+   .btn:hover, .tabs button:hover { border-color: var(--accent); }
+   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+   .hint { color: var(--muted); font-size: 13px; margin-left: auto; }
+   main { flex: 1; min-height: 0; display: flex; }
+   .view { flex: 1; min-height: 0; display: none; }
+   .view.active { display: flex; }
+   canvas { display: block; }
+
+   /* Tables view */
+   #erWrap { position: relative; flex: 1; overflow: hidden; cursor: grab; }
+   #erWrap.dragging { cursor: grabbing; }
+   .legend {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      max-width: calc(100% - 24px);
+      pointer-events: none;
+   }
+   .legend .swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 6px;
+      vertical-align: -1px;
+   }
+   .er-tools { position: absolute; right: 12px; top: 12px; display: flex; gap: 6px; }
+
+   /* Flow view */
+   #flow aside {
+      width: 360px;
+      flex: none;
+      overflow-y: auto;
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+      padding: 14px 16px 24px;
+   }
+   aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 8px; }
+   aside h2:first-child { margin-top: 0; }
+   .field { display: grid; grid-template-columns: 1fr 190px; gap: 8px; align-items: center; margin-bottom: 6px; }
+   .field label { font-size: 13px; }
+   .field select { font: inherit; font-size: 13px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: #fff; width: 100%; }
+   .field input[type='checkbox'] { justify-self: start; width: 16px; height: 16px; }
+   #eventSelect { width: 100%; font: inherit; padding: 5px; border: 1px solid var(--line); border-radius: 6px; }
+   #soFar ul { margin: 0; padding-left: 18px; font-size: 13px; }
+   #soFar .title { font-size: 12.5px; color: var(--muted); margin: 10px 0 4px; }
+   .actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+   #history { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+   #flowMain { background: #f9fafc; flex: 1; min-width: 0; overflow: auto scroll; }
+
+   /* Architecture view */
+   #arch aside {
+      width: 380px;
+      flex: none;
+      overflow-y: auto;
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+      padding: 14px 16px 24px;
+   }
+   #scenarioSelect { width: 100%; font: inherit; padding: 5px; border: 1px solid var(--line); border-radius: 6px; }
+   #steps { margin: 8px 0 0; padding-left: 22px; font-size: 13px; }
+   #steps li { padding: 3px 4px; border-radius: 5px; cursor: pointer; color: var(--muted); }
+   #steps li:hover { color: var(--ink); }
+   #steps li.current { background: #eef2ff; color: var(--ink); font-weight: 600; }
+   .step-detail { margin-top: 10px; font-size: 13px; background: #f7f8fb; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+   .step-detail code, .pkg-detail code { font-size: 12px; background: #eef0f5; padding: 1px 4px; border-radius: 4px; }
+   .pkg-detail { font-size: 13px; }
+   .pkg-detail h3 { margin: 0 0 2px; font-size: 15px; }
+   .pkg-detail .role { color: var(--muted); margin-bottom: 8px; }
+   .pkg-detail ul { margin: 4px 0 8px; padding-left: 18px; }
+   .pkg-detail li { margin: 2px 0; }
+   .pkg-detail .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 8px; }
+   .pkg-detail .status { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 10px; background: #eef0f5; color: var(--muted); }
+   #archMain { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+   #archStage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+   #archStage svg { position: absolute; left: 0; top: 0; overflow: visible; }
+   .pkg {
+      position: absolute;
+      width: 210px;
+      height: 90px;
+      border: 2px solid var(--c);
+      border-radius: 10px;
+      background: var(--panel);
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: opacity .15s, box-shadow .15s;
+   }
+   .pkg .name { font-weight: 700; font-size: 14px; }
+   .pkg .what { font-size: 12px; color: var(--muted); line-height: 1.3; margin-top: 2px; }
+   .pkg .tag { display: block; font-size: 10.5px; font-weight: 600; color: var(--c); text-transform: uppercase; letter-spacing: .04em; line-height: 1.2; }
+   .pkg.ext { border-style: dashed; background: #f7f8fb; }
+   .pkg.selected { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 25%, transparent); }
+   .pkg.active { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent); }
+   #archStage.focus .pkg:not(.active) { opacity: .35; }
+   .arch-legend { position: absolute; left: 12px; bottom: 12px; }
+</style>
+</head>
+<body>
+<header>
+   <h1>WAE orders</h1>
+   <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-view="tables">Tables</button>
+      <button role="tab" aria-selected="false" data-view="flow">Order flow</button>
+      <button role="tab" aria-selected="false" data-view="arch">Architecture</button>
+   </div>
+   <span class="hint" id="hint">Drag the background to pan, a table to move it, scroll to zoom. Ctrl+Z undoes a move, Ctrl+Shift+Z redoes it.</span>
+</header>
+<main>
+   <section class="view active" id="tables">
+      <div id="erWrap">
+         <canvas id="er"></canvas>
+         <div class="er-tools">
+            <button class="btn" id="fit">Fit</button>
+            <button class="btn" id="resetLayout">Reset layout</button>
+         </div>
+         <div class="legend" id="legend"></div>
+      </div>
+   </section>
+   <section class="view" id="flow">
+      <aside>
+         <h2>Event</h2>
+         <select id="eventSelect"></select>
+         <div id="params"></div>
+         <h2>Before the event</h2>
+         <div id="stateForm"></div>
+         <div id="soFar"></div>
+         <div class="actions">
+            <button class="btn primary" id="applyResult">Continue from the result</button>
+            <button class="btn" id="resetState">Start over</button>
+         </div>
+         <h2>History</h2>
+         <ol id="history"></ol>
+      </aside>
+      <div id="flowMain"><canvas id="flowCanvas"></canvas></div>
+   </section>
+   <section class="view" id="arch">
+      <aside>
+         <h2>Scenario</h2>
+         <select id="scenarioSelect"></select>
+         <ol id="steps"></ol>
+         <div class="actions">
+            <button class="btn" id="prevStep">← Previous</button>
+            <button class="btn primary" id="nextStep">Next →</button>
+            <button class="btn" id="clearStep">Show all</button>
+         </div>
+         <div class="step-detail" id="stepDetail"></div>
+         <h2>Package</h2>
+         <div class="pkg-detail" id="pkgDetail"></div>
+      </aside>
+      <div id="archMain">
+         <div id="archStage"><svg id="archSvg"></svg></div>
+         <div class="legend arch-legend" id="archLegend"></div>
+      </div>
+   </section>
+</main>
+<script>
+'use strict';
+
+/* ---------- Shared canvas helpers ---------- */
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const font = (size, weight = 400) => `${weight} ${size}px ${FONT}`;
+
+function setupCanvas(canvas, width, height) {
+   const ratio = window.devicePixelRatio || 1;
+   canvas.width = Math.round(width * ratio);
+   canvas.height = Math.round(height * ratio);
+   canvas.style.width = `${width}px`;
+   canvas.style.height = `${height}px`;
+   const ctx = canvas.getContext('2d');
+   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+   return ctx;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+   ctx.beginPath();
+   ctx.moveTo(x + r, y);
+   ctx.arcTo(x + w, y, x + w, y + h, r);
+   ctx.arcTo(x + w, y + h, x, y + h, r);
+   ctx.arcTo(x, y + h, x, y, r);
+   ctx.arcTo(x, y, x + w, y, r);
+   ctx.closePath();
+}
+
+function wrap(ctx, text, maxWidth) {
+   const lines = [];
+   for (const paragraph of String(text).split('\n')) {
+      let line = '';
+      for (const word of paragraph.split(' ')) {
+         const next = line ? `${line} ${word}` : word;
+         if (ctx.measureText(next).width > maxWidth && line) {
+            lines.push(line);
+            line = word;
+         } else {
+            line = next;
+         }
+      }
+      lines.push(line);
+   }
+   return lines;
+}
+
+function arrowHead(ctx, x, y, angle, size = 8) {
+   ctx.beginPath();
+   ctx.moveTo(x, y);
+   ctx.lineTo(x - size * Math.cos(angle - 0.4), y - size * Math.sin(angle - 0.4));
+   ctx.lineTo(x - size * Math.cos(angle + 0.4), y - size * Math.sin(angle + 0.4));
+   ctx.closePath();
+   ctx.fill();
+}
+
+function alpha(hex, a) {
+   const n = parseInt(hex.slice(1), 16);
+   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+/* ---------- Tables ---------- */
+
+const GROUPS = {
+   channel: { name: 'Channels and sync', color: '#3157d5' },
+   order: { name: 'Orders and documents', color: '#7b3fd0' },
+   shipping: { name: 'Shipping', color: '#0b8a6f' },
+   money: { name: 'Money', color: '#b26a00' },
+   contact: { name: 'Contacts', color: '#c2185b' },
+   catalog: { name: 'Catalog', color: '#5f6b7a' },
+};
+
+// 'name type [PK] [FK table] [?]': ? = may be empty.
+const TABLES = [
+   ['channels', 'channel', 0, 0, [
+      'id text PK', 'type enum(ALLEGRO|SHOP)', 'externalId text', 'name text',
+      'syncCursor text ?', 'lastSyncedAt time ?', 'disabledAt time ?',
+      'cancellationWindow seconds', 'retryWindow seconds', 'shippingWindow seconds',
+      'createdAt time', 'updatedAt time',
+   ], 'type + externalId'],
+   ['tracked_orders', 'channel', 0, 1, [
+      'id text PK', 'channelId text FK channels', 'externalId text',
+      'orderId text FK orders ?', 'sourceUpdatedAt time', 'until time ?',
+      'createdAt time', 'updatedAt time',
+   ], 'channelId + externalId'],
+   ['import_failures', 'channel', 0, 2, [
+      'id text PK', 'channelId text FK channels', 'externalId text', 'reason text',
+      'dismissedAt time ?', 'createdAt time', 'updatedAt time',
+   ], 'channelId + externalId'],
+   ['delivery_methods', 'channel', 0, 3, [
+      'id text PK', 'channelId text FK channels', 'externalId text', 'name text',
+      'productId text FK products ?', 'createdAt time', 'updatedAt time',
+   ], 'channelId + externalId'],
+   ['orders', 'order', 1, 0, [
+      'id text PK', 'channelId text FK channels', 'externalId text',
+      'status enum(PENDING|RECORDED|CANCELLED|PARTIALLY_REFUNDED|REFUNDED)',
+      'requiredDocumentType enum(RECEIPT|INVOICE)', 'documentTypeSetByStaff bool',
+      'paymentType enum(PREPAID|POSTPAID)', 'buyerId text FK contacts',
+      'buyerExternalId text ?', 'total int', 'buyerNote text ?', 'sellerNote text ?',
+      'placedAt time', 'sourceUpdatedAt time', 'recordedAt time ?', 'cancelledAt time ?',
+      'cancelledBy enum(STAFF|CHANNEL) ?', 'sourceCancelledAt time ?',
+      'createdAt time', 'updatedAt time',
+   ], 'channelId + externalId'],
+   ['receipts', 'order', 1, 1, [
+      'id text PK', 'orderId text FK orders', 'number text', 'fiscalNumber text', 'createdAt time',
+   ], 'orderId; number; fiscalNumber'],
+   ['invoices', 'order', 1, 2, [
+      'id text PK', 'orderId text FK orders', 'number text', 'createdAt time',
+   ], 'orderId; number'],
+   ['positions', 'order', 2, 0, [
+      'id text PK', 'orderId text FK orders', 'kind enum(PRODUCT|DELIVERY)',
+      'offerId text FK offers ?', 'deliveryMethodId text FK delivery_methods ?',
+      'externalId text ?', 'title text', 'imgSrc text ?', 'quantity int', 'unitPrice int',
+      'removedQuantity int', 'restoredQuantity int', 'sourceQuantity int ?', 'refundedQuantity int', 'createdAt time', 'updatedAt time',
+   ], 'orderId + externalId'],
+   ['payments', 'money', 2, 1, [
+      'id text PK', 'orderId text FK orders', 'externalId text ?',
+      'status enum(PENDING|PAID|CANCELLED)', 'amount int',
+      'paidAt time ?', 'cancelledAt time ?',
+      'createdAt time', 'updatedAt time',
+   ], 'orderId + externalId'],
+   ['refunds', 'money', 2, 2, [
+      'id text PK', 'orderId text FK orders', 'positionId text FK positions ?',
+      'amount int', 'createdAt time', 'updatedAt time',
+   ], null],
+   ['returns', 'money', 2, 3, [
+      'id text PK', 'positionId text FK positions', 'quantity int',
+      'refundId text FK refunds ?', 'createdAt time', 'updatedAt time',
+   ], null],
+   ['fulfillments', 'shipping', 3, 0, [
+      'id text PK', 'orderId text FK orders',
+      'status enum(PENDING|PREPARING|READY|SUSPENDED|SHIPPED|PARTIALLY_RETURNED|RETURNED|DELIVERED|CANCELLED)',
+      'channelStatus enum(PENDING|PREPARING|READY|SUSPENDED) ?', 'recipientId text FK contacts',
+      'deliveryMethodId text FK delivery_methods', 'pickupPointId text FK pickup_points ?',
+      'packages int', 'shippedAt time ?', 'deliveredAt time ?', 'returnedAt time ?',
+      'cancelledAt time ?', 'createdAt time', 'updatedAt time',
+   ], 'orderId'],
+   ['shipments', 'shipping', 3, 1, [
+      'id text PK', 'orderId text FK orders', 'externalId text ?', 'createdAt time', 'updatedAt time',
+   ], 'orderId + externalId'],
+   ['shipment_positions', 'shipping', 3, 2, [
+      'id text PK', 'shipmentId text FK shipments', 'positionId text FK positions',
+   ], 'shipmentId + positionId'],
+   ['tracking_numbers', 'shipping', 3, 3, [
+      'id text PK', 'shipmentId text FK shipments', 'number text', 'carrier text',
+      'source enum(CHANNEL|STAFF)', 'onChannel bool', 'markedAt time ?',
+      'markedBy enum(CHANNEL|STAFF) ?', 'createdAt time', 'updatedAt time',
+   ], 'shipmentId + number'],
+   ['contacts', 'contact', 4, 0, [
+      'id text PK', 'firstName text ?', 'lastName text ?', 'companyName text ?',
+      'email text ?', 'phoneNumber text ?', 'addressId text FK addresses ?',
+      'createdAt time', 'updatedAt time',
+   ], null],
+   ['pickup_points', 'contact', 4, 1, [
+      'id text PK', 'externalId text ?', 'name text ?', 'description text ?',
+      'addressId text FK addresses', 'createdAt time', 'updatedAt time',
+   ], null],
+   ['addresses', 'contact', 4, 2, [
+      'id text PK', 'street text', 'postalCode text', 'city text', 'countryCode text',
+   ], null],
+   ['offers', 'catalog', 1, 3, [
+      'id text PK', 'channelId text FK channels', 'externalId text', 'title text',
+      'imgSrc text', 'approved bool',
+   ], 'channelId + externalId'],
+   ['items', 'catalog', 1, 4, [
+      'offerId text PK FK offers', 'productId text PK FK products', 'quantity int',
+   ], 'offerId + productId'],
+   ['products', 'catalog', 0, 4, [
+      'id text PK', 'externalId text', 'src text', 'name text', 'imgSrc text ?',
+      'tax int(0|8|23)', 'stock real',
+   ], 'src + externalId'],
+].map(([name, group, col, row, cols, unique]) => ({
+   name, group, col, row, unique,
+   cols: cols.map((spec) => {
+      const parts = spec.split(' ');
+      const fk = parts.indexOf('FK');
+      return {
+         name: parts[0],
+         type: parts[1].replace(/\|/g, ', '),
+         pk: parts.includes('PK'),
+         fk: fk === -1 ? null : parts[fk + 1],
+         nullable: parts.includes('?'),
+      };
+   }),
+}));
+
+const ROW_H = 20;
+const HEAD_H = 32;
+const FOOT_H = 20;
+const TABLE_W = 300;
+const COL_X = [0, 360, 720, 1080, 1440];
+
+const byName = new Map(TABLES.map((t) => [t.name, t]));
+
+function tableHeight(t) {
+   return HEAD_H + t.cols.length * ROW_H + (t.unique ? FOOT_H : 0) + 6;
+}
+
+function defaultLayout() {
+   const nextY = COL_X.map(() => 0);
+   for (const t of [...TABLES].sort((a, b) => a.col - b.col || a.row - b.row)) {
+      t.x = COL_X[t.col];
+      t.y = nextY[t.col];
+      nextY[t.col] += tableHeight(t) + 36;
+   }
+}
+defaultLayout();
+
+const RELATIONS = TABLES.flatMap((t) =>
+   t.cols.filter((c) => c.fk).map((c, i) => ({ from: t, col: c, to: byName.get(c.fk) })),
+);
+
+/* Undo and redo for table moves. */
+const layoutHistory = { undo: [], redo: [] };
+const snapshotLayout = () => new Map(TABLES.map((t) => [t, { x: t.x, y: t.y }]));
+const sameLayout = (a, b) => [...a].every(([t, p]) => b.get(t).x === p.x && b.get(t).y === p.y);
+
+/** Call before a change. Pass the snapshot to commitLayout() after it. */
+function commitLayout(before) {
+   if (sameLayout(before, snapshotLayout())) return;
+   layoutHistory.undo.push(before);
+   layoutHistory.redo = [];
+}
+
+function stepLayout(from, to) {
+   const layout = from.pop();
+   if (!layout) return;
+   to.push(snapshotLayout());
+   for (const [t, p] of layout) {
+      t.x = p.x;
+      t.y = p.y;
+   }
+   drawEr();
+}
+
+const er = {
+   canvas: document.getElementById('er'),
+   wrap: document.getElementById('erWrap'),
+   scale: 1, ox: 0, oy: 0,
+   hover: null, hoverCol: null, drag: null, pointer: null,
+};
+
+document.getElementById('legend').innerHTML =
+   Object.values(GROUPS)
+      .map((g) => `<div><span class="swatch" style="background:${g.color}"></span>${g.name}</div>`)
+      .join('') +
+   '<div>PK primary key · FK points to another table · ? may be empty · time = date in ms</div>';
+
+function colY(t, c) {
+   return t.y + HEAD_H + t.cols.indexOf(c) * ROW_H + ROW_H / 2;
+}
+
+function drawRelation(ctx, rel, highlighted, dimmed) {
+   const { from, col, to } = rel;
+   const y1 = colY(from, col);
+   const pk = to.cols.find((c) => c.pk) ?? to.cols[0];
+   const y2 = colY(to, pk);
+   let x1;
+   let x2;
+   let d1;
+   let d2;
+   if (to.x > from.x + TABLE_W) {
+      x1 = from.x + TABLE_W; x2 = to.x; d1 = 1; d2 = -1;
+   } else if (to.x + TABLE_W < from.x) {
+      x1 = from.x; x2 = to.x + TABLE_W; d1 = -1; d2 = 1;
+   } else {
+      x1 = from.x + TABLE_W; x2 = to.x + TABLE_W; d1 = 1; d2 = 1;
+   }
+   const bend = Math.max(50, Math.abs(x2 - x1) * 0.4);
+   ctx.strokeStyle = highlighted ? GROUPS[from.group].color : dimmed ? 'rgba(120,130,150,.15)' : 'rgba(120,130,150,.55)';
+   ctx.fillStyle = ctx.strokeStyle;
+   ctx.lineWidth = highlighted ? 2.2 : 1.2;
+   ctx.beginPath();
+   ctx.moveTo(x1, y1);
+   ctx.bezierCurveTo(x1 + d1 * bend, y1, x2 + d2 * bend, y2, x2, y2);
+   ctx.stroke();
+   ctx.beginPath();
+   ctx.arc(x1, y1, 3, 0, Math.PI * 2);
+   ctx.fill();
+   arrowHead(ctx, x2, y2, d2 === -1 ? 0 : Math.PI, 8);
+}
+
+function drawTable(ctx, t, state) {
+   const g = GROUPS[t.group];
+   const h = tableHeight(t);
+   ctx.globalAlpha = state === 'dim' ? 0.35 : 1;
+   ctx.shadowColor = 'rgba(20,30,50,.10)';
+   ctx.shadowBlur = state === 'hover' ? 16 : 6;
+   ctx.shadowOffsetY = 2;
+   roundRect(ctx, t.x, t.y, TABLE_W, h, 8);
+   ctx.fillStyle = '#fff';
+   ctx.fill();
+   ctx.shadowColor = 'transparent';
+   ctx.lineWidth = state === 'hover' || state === 'linked' ? 2 : 1;
+   ctx.strokeStyle = state === 'hover' || state === 'linked' ? g.color : '#d6dae2';
+   ctx.stroke();
+
+   ctx.save();
+   roundRect(ctx, t.x, t.y, TABLE_W, HEAD_H, 8);
+   ctx.clip();
+   ctx.fillStyle = alpha(g.color, 0.12);
+   ctx.fillRect(t.x, t.y, TABLE_W, HEAD_H);
+   ctx.fillStyle = g.color;
+   ctx.fillRect(t.x, t.y, 5, HEAD_H);
+   ctx.restore();
+
+   ctx.fillStyle = '#1c2230';
+   ctx.font = font(14, 600);
+   ctx.textBaseline = 'middle';
+   ctx.fillText(t.name, t.x + 14, t.y + HEAD_H / 2);
+
+   t.cols.forEach((c, i) => {
+      const y = t.y + HEAD_H + i * ROW_H;
+      if (er.hover === t && er.hoverCol === c) {
+         ctx.fillStyle = alpha(g.color, 0.08);
+         ctx.fillRect(t.x + 1, y, TABLE_W - 2, ROW_H);
+      }
+      let x = t.x + 12;
+      ctx.font = font(10, 700);
+      for (const [on, label, color] of [[c.pk, 'PK', '#b26a00'], [c.fk, 'FK', '#3157d5']]) {
+         if (on) {
+            ctx.fillStyle = color;
+            ctx.fillText(label, x, y + ROW_H / 2);
+            x += 20;
+         }
+      }
+      ctx.font = font(12.5, c.pk ? 600 : 400);
+      ctx.fillStyle = '#1c2230';
+      const nameX = t.x + 54;
+      ctx.fillText(c.name, nameX, y + ROW_H / 2);
+      const room = TABLE_W - 12 - (nameX - t.x) - ctx.measureText(c.name).width - 14;
+      ctx.font = font(11.5);
+      ctx.fillStyle = '#5b6475';
+      const full = c.type + (c.nullable ? ' ?' : '');
+      let type = full;
+      while (type.length > 1 && ctx.measureText(type === full ? type : `${type}…`).width > room) {
+         type = type.slice(0, -1);
+      }
+      ctx.textAlign = 'right';
+      ctx.fillText(type === full ? type : `${type}…`, t.x + TABLE_W - 12, y + ROW_H / 2);
+      ctx.textAlign = 'left';
+   });
+
+   if (t.unique) {
+      const y = t.y + HEAD_H + t.cols.length * ROW_H + 2;
+      ctx.strokeStyle = '#eceef2';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(t.x + 8, y);
+      ctx.lineTo(t.x + TABLE_W - 8, y);
+      ctx.stroke();
+      ctx.font = font(11.5);
+      ctx.fillStyle = '#5b6475';
+      ctx.fillText(`Unique: ${t.unique}`, t.x + 12, y + FOOT_H / 2 + 1);
+   }
+   ctx.globalAlpha = 1;
+}
+
+function drawEr() {
+   const rect = er.wrap.getBoundingClientRect();
+   const ctx = setupCanvas(er.canvas, rect.width, rect.height);
+   ctx.fillStyle = '#f4f5f8';
+   ctx.fillRect(0, 0, rect.width, rect.height);
+   ctx.save();
+   ctx.translate(er.ox, er.oy);
+   ctx.scale(er.scale, er.scale);
+
+   const focus = er.hover;
+   const linked = new Set();
+   if (focus) {
+      for (const r of RELATIONS) {
+         if (r.from === focus) linked.add(r.to);
+         if (r.to === focus) linked.add(r.from);
+      }
+   }
+   const isOn = (r) =>
+      focus && (er.hoverCol ? r.from === focus && r.col === er.hoverCol : r.from === focus || r.to === focus);
+
+   for (const r of RELATIONS) if (!isOn(r)) drawRelation(ctx, r, false, Boolean(focus));
+   for (const t of TABLES) {
+      drawTable(ctx, t, !focus ? 'normal' : t === focus ? 'hover' : linked.has(t) ? 'linked' : 'dim');
+   }
+   for (const r of RELATIONS) if (isOn(r)) drawRelation(ctx, r, true, false);
+   ctx.restore();
+
+   if (focus && er.hoverCol && er.pointer) {
+      const c = er.hoverCol;
+      const text = c.fk
+         ? `${focus.name}.${c.name} → ${c.fk}`
+         : `${focus.name}.${c.name}: ${c.type}${c.nullable ? ', may be empty' : ''}`;
+      ctx.font = font(12.5);
+      const w = ctx.measureText(text).width + 16;
+      const x = Math.min(er.pointer.x + 14, rect.width - w - 8);
+      const y = er.pointer.y + 18;
+      roundRect(ctx, x, y, w, 24, 5);
+      ctx.fillStyle = '#1c2230';
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x + 8, y + 12);
+   }
+}
+
+function fitEr() {
+   const rect = er.wrap.getBoundingClientRect();
+   const minX = Math.min(...TABLES.map((t) => t.x));
+   const minY = Math.min(...TABLES.map((t) => t.y));
+   const maxX = Math.max(...TABLES.map((t) => t.x + TABLE_W));
+   const maxY = Math.max(...TABLES.map((t) => t.y + tableHeight(t)));
+   const pad = 40;
+   const legendRoom = 50;
+   er.scale = Math.min((rect.width - pad * 2) / (maxX - minX), (rect.height - pad * 2 - legendRoom) / (maxY - minY), 1.2);
+   er.ox = (rect.width - (maxX - minX) * er.scale) / 2 - minX * er.scale;
+   er.oy = pad - minY * er.scale;
+   drawEr();
+}
+
+function toWorld(e) {
+   const rect = er.canvas.getBoundingClientRect();
+   const sx = e.clientX - rect.left;
+   const sy = e.clientY - rect.top;
+   return { sx, sy, x: (sx - er.ox) / er.scale, y: (sy - er.oy) / er.scale };
+}
+
+function hit(p) {
+   for (let i = TABLES.length - 1; i >= 0; i--) {
+      const t = TABLES[i];
+      if (p.x >= t.x && p.x <= t.x + TABLE_W && p.y >= t.y && p.y <= t.y + tableHeight(t)) {
+         const row = Math.floor((p.y - t.y - HEAD_H) / ROW_H);
+         return { table: t, col: row >= 0 && row < t.cols.length ? t.cols[row] : null };
+      }
+   }
+   return null;
+}
+
+er.canvas.addEventListener('pointerdown', (e) => {
+   const p = toWorld(e);
+   const h = hit(p);
+   er.canvas.setPointerCapture(e.pointerId);
+   er.wrap.classList.add('dragging');
+   if (h) {
+      // Draw the dragged table on top.
+      TABLES.splice(TABLES.indexOf(h.table), 1);
+      TABLES.push(h.table);
+      er.drag = { kind: 'table', table: h.table, dx: p.x - h.table.x, dy: p.y - h.table.y, before: snapshotLayout() };
+   } else {
+      er.drag = { kind: 'pan', sx: p.sx, sy: p.sy, ox: er.ox, oy: er.oy };
+   }
+});
+
+er.canvas.addEventListener('pointermove', (e) => {
+   const p = toWorld(e);
+   er.pointer = { x: p.sx, y: p.sy };
+   if (er.drag?.kind === 'table') {
+      er.drag.table.x = p.x - er.drag.dx;
+      er.drag.table.y = p.y - er.drag.dy;
+   } else if (er.drag?.kind === 'pan') {
+      er.ox = er.drag.ox + p.sx - er.drag.sx;
+      er.oy = er.drag.oy + p.sy - er.drag.sy;
+   } else {
+      const h = hit(p);
+      er.hover = h?.table ?? null;
+      er.hoverCol = h?.col ?? null;
+   }
+   drawEr();
+});
+
+const endDrag = () => {
+   if (er.drag?.kind === 'table') commitLayout(er.drag.before);
+   er.drag = null;
+   er.wrap.classList.remove('dragging');
+};
+er.canvas.addEventListener('pointerup', endDrag);
+er.canvas.addEventListener('pointercancel', endDrag);
+er.canvas.addEventListener('pointerleave', () => {
+   if (!er.drag) {
+      er.hover = null;
+      er.hoverCol = null;
+      er.pointer = null;
+      drawEr();
+   }
+});
+
+er.canvas.addEventListener('wheel', (e) => {
+   e.preventDefault();
+   const p = toWorld(e);
+   const next = Math.min(2.5, Math.max(0.2, er.scale * Math.exp(-e.deltaY * 0.0015)));
+   er.ox = p.sx - p.x * next;
+   er.oy = p.sy - p.y * next;
+   er.scale = next;
+   drawEr();
+}, { passive: false });
+
+document.getElementById('fit').addEventListener('click', fitEr);
+document.getElementById('resetLayout').addEventListener('click', () => {
+   const before = snapshotLayout();
+   defaultLayout();
+   commitLayout(before);
+   fitEr();
+});
+
+window.addEventListener('keydown', (e) => {
+   if (!document.getElementById('tables').classList.contains('active')) return;
+   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+   const key = e.key.toLowerCase();
+   if (key === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      stepLayout(layoutHistory.undo, layoutHistory.redo);
+   } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      stepLayout(layoutHistory.redo, layoutHistory.undo);
+   }
+});
+
+/* ---------- Order flow: the rules from orders.md ---------- */
+
+const PRE = ['PENDING', 'PREPARING', 'READY', 'SUSPENDED'];
+const RECORDED = ['RECORDED', 'PARTIALLY_REFUNDED', 'REFUNDED'];
+
+const isValid = (s) => s.shipments === 'one' || s.shipments === 'several';
+const handedOver = (s) => isValid(s) || s.delivered;
+
+const isRecorded = (s) => RECORDED.includes(s.status);
+const canRefund = (s) => s.status === 'RECORDED' || s.status === 'PARTIALLY_REFUNDED';
+
+/** A shipment, valid or not, or delivered: WAE never refunds by itself. */
+const staffConfirmRefund = (s) => s.shipments !== 'none' || s.delivered;
+
+/** "Refund needed", as isRefundNeeded() in @wae/kernel. */
+const isUnrefunded = (s) => s.unrefunded !== 'none' && !s.refundConfirmed;
+const refundNeeded = (s) => canRefund(s) && staffConfirmRefund(s) && isUnrefunded(s);
+
+/** Every item is refunded. The order is REFUNDED once the delivery is too. */
+const itemsRefunded = (s) => (s.unrefunded === 'all' && s.refundConfirmed) || s.removed === 'all';
+
+/** The order status after a refund of items or the delivery. */
+const statusAfterRefund = (s) => (itemsRefunded(s) && s.deliveryRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED');
+
+/** Staff confirm the refund of what the channel removed. */
+function confirmNeededRefund(s, n, t, notes, withDelivery) {
+   const all = s.unrefunded === 'all';
+   notes.push('It\'s the normal refund (refundOrder), with the usual caps: a refunds row for each position the channel removed.');
+   n.refundConfirmed = true;
+   takeBackItems(s, n, t, notes, all);
+   if (t.ask('Did the channel remove all items, with the delivery not refunded yet?', all && !s.deliveryRefunded, 'The form also offers the delivery, ticked', 'Only the items are refunded')) {
+      if (t.ask('Did staff leave the delivery ticked?', withDelivery, 'The delivery is refunded too', 'Items only: the buyer pays for the delivery')) {
+         n.deliveryRefunded = true;
+         notes.push('Another refunds row for the delivery, in the same transaction.');
+      } else {
+         notes.push('Items only: the delivery isn\'t refunded. Staff can still refund it later.');
+      }
+   }
+   n.status = statusAfterRefund(n);
+   if (n.status === 'REFUNDED') notes.push('Everything is refunded, so the order is no longer tracked. REFUNDED is final.');
+   notes.push(`Order status: ${n.status}. Shipping: ${shippingOf(n)}.`);
+}
+
+/** What a refund of items does to them. */
+function takeBackItems(s, n, t, notes, all) {
+   if (t.ask('Are the items handed over now (a valid shipment, or delivered)?', handedOver(s), 'Also recorded as returned (staff can undo it)', 'Removed instead (removedQuantity), like a cancellation')) {
+      n.returns = all || s.returns === 'all' ? 'all' : 'some';
+      notes.push('The items are also recorded as returned. If they never come back, staff undo the return and the refund stays.');
+   } else {
+      n.removed = all || s.removed === 'all' ? 'all' : 'some';
+      notes.push('Nothing is on its way, so the items are removed (removedQuantity), without a return.');
+   }
+}
+
+/** The shipping status, calculated as in "Shipping: where are the items?". */
+function shippingOf(s) {
+   const handed = handedOver(s);
+   if (!handed && (s.status === 'CANCELLED' || s.removed === 'all')) return 'CANCELLED';
+   if (!handed) return s.pre;
+   if (s.returns === 'all') return 'RETURNED';
+   if (s.returns === 'some') return 'PARTIALLY_RETURNED';
+   if (s.delivered) return 'DELIVERED';
+   return 'SHIPPED';
+}
+
+/** The order's row in tracked_orders. */
+function trackingOf(s) {
+   if (s.untracked) return 'not tracked';
+   if (s.failure && !s.dismissed) return 'until now + retry window';
+   if (s.status === 'REFUNDED') return 'not tracked';
+   if (s.status === 'CANCELLED') {
+      return s.cancelledBy === 'CHANNEL' ? 'until cancelledAt + cancellation window' : 'not tracked';
+   }
+   const shipping = shippingOf(s);
+   if (shipping === 'RETURNED' || shipping === 'DELIVERED') return 'not tracked';
+   if (isValid(s)) return 'until shippedAt + shipping window';
+   return 'no end';
+}
+
+const DEFAULT_STATE = {
+   status: 'PENDING',
+   cancelledBy: null,
+   shipments: 'none',
+   delivered: false,
+   returns: 'none',
+   removed: 'none',
+   restored: 'none',
+   unrefunded: 'none',
+   refundConfirmed: false,
+   deliveryRefunded: false,
+   pre: 'READY',
+   lastSeen: 'READY',
+   failure: false,
+   dismissed: false,
+   mapped: true,
+   channelCancelled: false,
+   sourceCancelled: false,
+   untracked: false,
+};
+
+const CANCELLED_BY = { 'CANCELLED:STAFF': 'STAFF', 'CANCELLED:CHANNEL': 'CHANNEL' };
+
+/**
+ * What refunds left behind follows from the order status and from what was
+ * sent, so a starting point can't contradict itself.
+ */
+function startingPoint(s) {
+   const cancelled = s.status === 'CANCELLED';
+   if (cancelled && handedOver(s)) Object.assign(s, { shipments: 'none', delivered: false });
+   const byChannel = cancelled && s.cancelledBy === 'CHANNEL';
+   const refunded = { PARTIALLY_REFUNDED: 'some', REFUNDED: 'all' }[s.status] ?? 'none';
+   return Object.assign(s, {
+      cancelledBy: cancelled ? s.cancelledBy : null,
+      channelCancelled: byChannel,
+      sourceCancelled: byChannel,
+      returns: handedOver(s) ? refunded : 'none',
+      removed: handedOver(s) ? 'none' : refunded,
+      deliveryRefunded: s.status === 'REFUNDED',
+      restored: 'none',
+      unrefunded: 'none',
+      refundConfirmed: false,
+      untracked: false,
+      ...(isRecorded(s) && { failure: false, dismissed: false }),
+   });
+}
+
+/** The facts an event can depend on. Everything else is a result of events. */
+const FIELDS = {
+   status: {
+      label: 'Order',
+      options: () => ['PENDING', 'RECORDED', 'PARTIALLY_REFUNDED', 'REFUNDED', ['CANCELLED:STAFF', 'Cancelled by staff'], ['CANCELLED:CHANNEL', 'Cancelled by channel']],
+      get: (s) => (s.status === 'CANCELLED' ? `CANCELLED:${s.cancelledBy}` : s.status),
+      set: (s, v) => startingPoint({ ...s, status: v.split(':')[0], cancelledBy: CANCELLED_BY[v] ?? null }),
+   },
+   sent: {
+      label: 'Sent?',
+      options: (s) => [
+         ['none', 'Not sent'],
+         ...(s.status === 'CANCELLED' ? [] : [['one', 'Shipped, one parcel'], ['several', 'Shipped, two parcels']]),
+         ['marked', 'Parcel marked invalid'],
+         ...(s.status === 'CANCELLED' ? [] : [['delivered', 'Delivered without a parcel']]),
+      ],
+      get: (s) => (s.delivered ? 'delivered' : s.shipments),
+      set: (s, v) => startingPoint({ ...s, delivered: v === 'delivered', shipments: v === 'delivered' ? 'none' : v }),
+   },
+   pre: {
+      label: 'Shipping status',
+      options: () => PRE,
+      get: (s) => s.pre,
+      set: (s, v) => ({ ...s, pre: v }),
+   },
+   lastSeen: {
+      label: 'Status last seen on the channel',
+      options: () => PRE,
+      get: (s) => s.lastSeen,
+      set: (s, v) => ({ ...s, lastSeen: v }),
+   },
+   lastImport: {
+      label: 'Last import',
+      options: () => [['passed', 'Passed'], ['failed', 'Failed'], ['dismissed', 'Failed, dismissed by staff']],
+      get: (s) => (s.failure ? (s.dismissed ? 'dismissed' : 'failed') : 'passed'),
+      set: (s, v) => ({ ...s, failure: v !== 'passed', dismissed: v === 'dismissed', untracked: v === 'dismissed' }),
+   },
+   mapped: {
+      label: 'Offers and paid delivery mapped to products',
+      options: () => 'bool',
+      get: (s) => s.mapped,
+      set: (s, v) => ({ ...s, mapped: v }),
+   },
+   restored: {
+      label: 'Staff restored it after the channel cancelled it',
+      options: () => 'bool',
+      get: (s) => s.sourceCancelled,
+      set: (s, v) => ({ ...s, sourceCancelled: v, channelCancelled: v }),
+   },
+   waitingCancellation: {
+      label: 'The channel cancelled it after it was sent',
+      options: () => 'bool',
+      get: (s) => s.channelCancelled && !s.sourceCancelled,
+      set: (s, v) => ({ ...s, channelCancelled: v, sourceCancelled: false }),
+   },
+};
+
+const isPending = (s) => s.status === 'PENDING';
+const isFinal = (s) => s.status === 'CANCELLED' || s.status === 'REFUNDED';
+/** Whether this event would leave nothing handed over. */
+const takesLastAway = (s) => isPending(s) && s.shipments === 'one' && !s.delivered;
+
+/** The fields each event's outcome depends on. Only these are shown. */
+const EVENT_FIELDS = {
+   channelCancels: (s) => (isPending(s) ? ['status', 'sent', ...(handedOver(s) ? [] : ['restored'])] : ['status']),
+   channelTakesBack: () => ['status'],
+   channelStatus: (s, p) => (PRE.includes(p.to) ? ['lastSeen', 'status', ...(isFinal(s) ? [] : ['sent'])] : []),
+   channelAddsNumber: () => ['status', 'sent'],
+   channelRemovesNumber: (s) => ['status', 'sent', ...(takesLastAway(s) ? ['waitingCancellation'] : [])],
+   channelRemovesPosition: (s) => (s.status === 'REFUNDED' ? ['status'] : ['status', 'sent']),
+   channelPutsBack: () => [],
+   channelData: (s, p) => (isRecorded(s) || p.what !== 'contact' ? ['status'] : ['status', 'sent']),
+   importFails: () => ['status'],
+   importPasses: () => ['lastImport'],
+   windowExpires: (s) => ['status', ...(isFinal(s) ? [] : ['sent']), ...(isRecorded(s) ? [] : ['lastImport'])],
+   record: (s) => (isPending(s) ? ['status', 'lastImport', ...(handedOver(s) ? [] : ['pre']), 'mapped'] : ['status']),
+   cancel: (s) => (isPending(s) ? ['status', 'sent'] : ['status']),
+   restore: () => ['status'],
+   setStatus: (s) => (isFinal(s) ? ['status'] : ['status', 'sent']),
+   mark: (s) => ['status', 'sent', ...(takesLastAway(s) ? ['waitingCancellation'] : [])],
+   unmark: () => ['status', 'sent'],
+   delivered: () => ['status', 'sent'],
+   clearDelivered: (s) => ['status', 'sent', ...(isPending(s) && s.delivered && !isValid(s) ? ['waitingCancellation'] : [])],
+   confirmRefund: () => [],
+   restoreItems: () => [],
+   refund: (s) => (canRefund(s) ? ['status', 'sent'] : ['status']),
+   recordReturn: () => ['sent'],
+   undoReturn: () => [],
+   dismiss: () => ['lastImport'],
+   untrack: () => [],
+   track: () => [],
+};
+
+/** Events that need an earlier one: why they can't be picked yet. */
+const EVENT_NEEDS = {
+   channelPutsBack: (s) => (refundNeeded(s) || s.restored !== 'none' || (!isRecorded(s) && s.removed !== 'none') ? null : 'nothing removed'),
+   restoreItems: (s) => (s.removed === 'none' ? 'nothing removed' : null),
+   confirmRefund: (s) => (refundNeeded(s) ? null : 'no refund needed'),
+   undoReturn: (s) => (s.returns === 'none' ? 'nothing returned' : null),
+};
+
+/** What earlier events left behind, in words. Never set by hand. */
+function soFarOf(s) {
+   const some = { some: 'Some', all: 'All' };
+   const lines = [];
+   if (refundNeeded(s)) lines.push(`<b>Refund needed:</b> the channel removed ${s.unrefunded} items`);
+   else if (canRefund(s) && isUnrefunded(s)) lines.push(`The channel removed ${s.unrefunded} items: the next pull refunds them`);
+   if (s.returns !== 'none') lines.push(`${some[s.returns]} items returned`);
+   if (s.removed !== 'none') lines.push(`${some[s.removed]} items removed`);
+   if (s.restored !== 'none') lines.push(`${some[s.restored]} items removed by the channel, but restored by staff`);
+   if (s.deliveryRefunded) lines.push('Delivery refunded');
+   if (s.failure) lines.push(s.dismissed ? 'Failed import, dismissed' : 'Failed import');
+   if (s.channelCancelled && s.status !== 'CANCELLED') lines.push('The channel shows it cancelled');
+   if (s.untracked) lines.push('Not in tracked_orders');
+   return lines;
+}
+
+function tracer() {
+   const steps = [];
+   return {
+      steps,
+      /** Records a decision. The branch not taken is shown with its text. */
+      ask(question, condition, ifYes, ifNo) {
+         const yes = Boolean(condition);
+         steps.push({ question, yes, other: yes ? ifNo : ifYes });
+         return yes;
+      },
+   };
+}
+
+const end = (kind, title, notes = [], pushes = []) => ({ kind, title, notes, pushes });
+const GO_ON = 'Continue';
+
+/** Shared by everything that can take the last handed-over shipment away. */
+function afterHandOverChange(n, t, notes) {
+   if (t.ask('Is anything still handed over?', handedOver(n), 'Shipping stays SHIPPED, or returned', 'Continue')) {
+      notes.push('Another valid shipment remains, so shipping is still shipped or returned.');
+      return;
+   }
+   n.untracked = false;
+   // The stored status came from the shipment, so there's nothing to go back to.
+   n.pre = 'PENDING';
+   notes.push(`Nothing is handed over now: shipping falls back to ${shippingOf(n)}, and the order is tracked again with no end.`);
+   if (t.ask(
+      'Does the channel show the order cancelled, with that cancellation not counted yet?',
+      n.status === 'PENDING' && n.channelCancelled && !n.sourceCancelled,
+      'The waiting cancellation applies now',
+      'Nothing else',
+   )) {
+      n.status = 'CANCELLED';
+      n.cancelledBy = 'CHANNEL';
+      n.sourceCancelled = true;
+      notes.push('The channel\'s waiting cancellation applies: the order is cancelled by the channel.');
+   }
+}
+
+const EVENTS = [
+   /* ----- Channel ----- */
+   {
+      id: 'channelCancels', group: 'Channel', label: 'The channel cancels the order',
+      run(s, p, t, n) {
+         n.channelCancelled = true;
+         if (t.ask('Is the order recorded or refunded?', RECORDED.includes(s.status), 'Ignored: after recording only staff cancel', GO_ON)) {
+            return end('ignored', 'Ignored: after recording only staff cancel', ['The order card shows the channel\'s cancellation.']);
+         }
+         if (t.ask('Is it already cancelled?', s.status === 'CANCELLED', 'Nothing changes', GO_ON)) {
+            n.sourceCancelled = true;
+            return end('ignored', 'Nothing changes');
+         }
+         if (t.ask('Has anything been handed over (a valid shipment, or delivered)?', handedOver(s), 'Ignored and not counted, until staff mark the shipment or clear the delivery', GO_ON)) {
+            return end('ignored', 'Ignored for now, and not counted', ['It applies once nothing is handed over any more, if the channel still shows it cancelled.', 'The order card shows the channel\'s cancellation.']);
+         }
+         if (t.ask('Did this cancellation count before (staff restored the order since)?', s.sourceCancelled, 'Ignored: a channel cancellation counts once', GO_ON)) {
+            return end('ignored', 'Ignored: it counts once, and staff restored the order');
+         }
+         n.status = 'CANCELLED';
+         n.cancelledBy = 'CHANNEL';
+         n.sourceCancelled = true;
+         return end('applied', 'Cancelled by the channel', [
+            'cancelledAt, cancelledBy = CHANNEL and sourceCancelledAt are set.',
+            'Shipping becomes CANCELLED.',
+            'Tracked until now + the cancellation window (default 1d), so the channel can take it back. With 0d the row is deleted at once.',
+         ]);
+      },
+   },
+   {
+      id: 'channelTakesBack', group: 'Channel', label: 'The channel takes its cancellation back',
+      params: [['window', 'Cancellation window', [['in', 'Still running'], ['over', 'Ran out']], (s) => s.cancelledBy === 'CHANNEL']],
+      run(s, p, t, n) {
+         n.channelCancelled = false;
+         if (!t.ask('Is the order cancelled?', s.status === 'CANCELLED', GO_ON, 'Only remembered: a new cancellation will count again')) {
+            n.sourceCancelled = false;
+            return end('applied', 'Only remembered', ['sourceCancelledAt is cleared, so a new cancellation by the channel counts again.']);
+         }
+         if (!t.ask('Did the channel cancel it?', s.cancelledBy === 'CHANNEL', GO_ON, 'Stays cancelled: staff cancelled it')) {
+            return end('ignored', 'Stays cancelled: staff cancelled it');
+         }
+         if (!t.ask('Is the cancellation window still running?', p.window === 'in', GO_ON, 'Never seen: no longer tracked, so it stays cancelled')) {
+            return end('ignored', 'Never seen: stays cancelled', ['The window ran out, so the order is no longer in tracked_orders and WAE doesn\'t fetch it.']);
+         }
+         n.status = 'PENDING';
+         n.cancelledBy = null;
+         n.sourceCancelled = false;
+         n.untracked = false;
+         n.pre = 'PENDING';
+         return end('applied', 'Restored by the channel', [
+            'cancelledAt, cancelledBy and sourceCancelledAt are cleared.',
+            `Shipping is calculated again: ${shippingOf(n)}.`,
+            'Tracked again, with no end.',
+         ]);
+      },
+   },
+   {
+      id: 'channelStatus', group: 'Channel', label: 'The channel changes its shipping status',
+      params: [['to', 'New status on the channel', [...PRE, ['SENT', 'SENT (Allegro)'], ['PICKED_UP', 'PICKED_UP (Allegro)'], ['RETURNED', 'RETURNED (Allegro)']]]],
+      run(s, p, t, n) {
+         if (!t.ask('Is it a status WAE follows (PENDING to SUSPENDED)?', PRE.includes(p.to), GO_ON, 'Ignored: WAE decides shipped, delivered and returned itself')) {
+            return end('ignored', 'Ignored: WAE doesn\'t follow this status', ['Shipped comes from tracking numbers; returned from returns and refunds.']);
+         }
+         if (!t.ask(`Is ${p.to} different from the status last seen (${s.lastSeen})?`, p.to !== s.lastSeen, GO_ON, 'Nothing: the channel didn\'t change it, so WAE\'s status stays')) {
+            return end('ignored', 'Nothing changes: the channel didn\'t change it', ['WAE\'s status stays, also when staff changed it in the meantime.']);
+         }
+         n.lastSeen = p.to;
+         if (t.ask('Is the order cancelled or fully refunded?', s.status === 'CANCELLED' || s.status === 'REFUNDED', 'Only last seen is updated', GO_ON)) {
+            return end('ignored', 'Only last seen is updated');
+         }
+         if (t.ask('Has anything been handed over?', handedOver(s), 'Only last seen is updated', GO_ON)) {
+            return end('ignored', 'Only last seen is updated', ['Once something is handed over, the status comes from shipments and returns.']);
+         }
+         n.pre = p.to;
+         return end('applied', `Shipping becomes ${p.to}`, ['The channel changed it after WAE last looked, so it\'s the newest change.', `Last seen becomes ${p.to}.`]);
+      },
+   },
+   {
+      id: 'channelAddsNumber', group: 'Channel', label: 'The channel adds a tracking number',
+      params: [['kind', 'Which number', [['new', 'A new number'], ['channelMarked', 'The invalid one, marked by the channel'], ['staffMarked', 'The invalid one, marked by staff']], (s) => s.shipments === 'marked']],
+      run(s, p, t, n) {
+         if (t.ask('Is the order cancelled?', s.status === 'CANCELLED', 'Saved already marked by the channel', GO_ON)) {
+            return end('applied', 'Saved, already marked by the channel', ['The order stays cancelled: the number doesn\'t count.', 'The order card shows it. After restoring the order, staff can unmark it.']);
+         }
+         if (p.kind === 'staffMarked') {
+            t.ask('Did the channel mark it?', false, 'The mark is undone', 'Stays marked: staff decided');
+            return end('ignored', 'Stays marked: staff decided', ['onChannel becomes true. Only staff can unmark it.']);
+         }
+         if (p.kind === 'channelMarked') {
+            t.ask('Did the channel mark it?', true, 'The mark is undone', 'Stays marked: staff decided');
+            if (t.ask('Have its items come back?', s.returns === 'all', 'Ignored: marks are locked once the items came back', GO_ON)) {
+               return end('ignored', 'Ignored: locked after the return');
+            }
+         } else {
+            t.ask('Is it a number WAE has never seen?', true, GO_ON, GO_ON);
+         }
+         const first = !isValid(s);
+         n.shipments = first ? 'one' : 'several';
+         if (t.ask('Was the order delivered without a shipment?', s.delivered, 'Saved, and the order stays DELIVERED', GO_ON)) {
+            return end('applied', 'Saved; the order stays DELIVERED', ['Staff saw the handover, which is newer than a tracking number.']);
+         }
+         return end('applied', p.kind !== 'channelMarked' ? 'A new valid shipment' : 'The shipment is valid again', [
+            p.kind !== 'channelMarked' ? 'Allegro: one shipment per number, holding the items Allegro lists.' : 'The channel\'s mark is undone.',
+            `Shipping becomes ${shippingOf(n)}.`,
+            first ? 'shippedAt is set. Tracked until shippedAt + the shipping window (default 3d).' : 'Tracking doesn\'t change.',
+         ]);
+      },
+   },
+   {
+      id: 'channelRemovesNumber', group: 'Channel', label: 'A channel tracking number disappears',
+      run(s, p, t, n) {
+         if (!t.ask('Does the order have a valid channel number?', isValid(s), GO_ON, 'Nothing to mark')) {
+            return end('ignored', 'Nothing to mark');
+         }
+         t.ask('Is it the channel\'s own number?', true, GO_ON, 'Ignored: the channel marks only its own numbers');
+         if (t.ask('Have the shipment\'s items come back?', s.returns === 'all', 'Ignored: marks are locked once the items came back', GO_ON)) {
+            return end('ignored', 'Ignored: locked after the return');
+         }
+         n.shipments = s.shipments === 'one' ? 'marked' : 'one';
+         const notes = ['The number is marked invalid by the channel (markedBy = CHANNEL), onChannel = false.'];
+         afterHandOverChange(n, t, notes);
+         return end('applied', 'Marked invalid by the channel', notes);
+      },
+   },
+   {
+      id: 'channelRemovesPosition', group: 'Channel', label: 'The channel removes items',
+      params: [
+         ['amount', 'How many', [['some', 'Some items'], ['all', 'All items']], (s) => s.status !== 'REFUNDED' && s.restored !== 'all'],
+         ['confirmed', 'Staff confirmed the refund', 'bool', (s) => canRefund(s) && staffConfirmRefund(s) && !itemsRefunded(s) && s.restored !== 'all'],
+         ['delivery', 'Delivery refunded too', 'bool', (s, p) => Boolean(p.confirmed) && p.amount === 'all' && s.restored === 'none' && !s.deliveryRefunded, true],
+      ],
+      run(s, p, t, n) {
+         if (s.restored === 'all') {
+            t.ask('Did staff restore every item the channel removed?', true, GO_ON, GO_ON);
+            return end('ignored', 'Nothing changes: staff restored the items', ['The channel has none left to remove, and staff\'s choice stays (restoredQuantity).']);
+         }
+         // Items staff restored stay, so not everything can be removed.
+         const all = p.amount === 'all' && s.restored === 'none';
+         if (t.ask('Is the order recorded?', RECORDED.includes(s.status), 'It needs a refund', GO_ON)) {
+            if (t.ask('Is it already fully refunded?', s.status === 'REFUNDED', 'Nothing changes', GO_ON)) {
+               return end('ignored', 'Nothing changes');
+            }
+            if (t.ask('Are all items already removed and refunded?', itemsRefunded(s), 'Nothing changes: nothing is left to remove', GO_ON)) {
+               return end('ignored', 'Nothing changes', ['Each removal is refunded once.']);
+            }
+            if (t.ask('Does the order have a shipment (valid or not), or was it delivered?', staffConfirmRefund(s), 'Refund needed: staff confirm it', 'Refunded by WAE itself')) {
+               n.refundConfirmed = false;
+               n.unrefunded = all || s.unrefunded === 'all' ? 'all' : 'some';
+               if (t.ask('Did staff confirm the refund?', p.confirmed, 'Refunded', 'The order waits, showing "Refund needed"')) {
+                  const notes = [];
+                  confirmNeededRefund({ ...n }, n, t, notes, p.delivery);
+                  return end('applied', 'Refund confirmed by staff', notes);
+               }
+               return end('applied', 'Refund needed', ['Only sourceQuantity is stored: no refund yet, and the order and its shipping don\'t change.', 'The order shows "Refund needed" until staff confirm the refund, or the channel puts the items back.']);
+            }
+            n.unrefunded = 'none';
+            n.removed = all || s.removed === 'all' ? 'all' : 'some';
+            if (all) n.deliveryRefunded = true;
+            n.status = statusAfterRefund(n);
+            const notes = ['A refunds row is created for the removed items.', 'Nothing was handed over, so they are removed (removedQuantity).'];
+            if (all) notes.push('No items are left and nothing was sent, so WAE refunds the delivery too. The order is no longer tracked.');
+            notes.push(`Order status: ${n.status}. Shipping: ${shippingOf(n)}.`);
+            return end('applied', 'A refund for the removed items', notes);
+         }
+         n.removed = all ? 'all' : s.removed === 'all' ? 'all' : 'some';
+         if (t.ask('Are the items handed over (in a valid shipment, or delivered)?', handedOver(s), 'Stored, but doesn\'t count yet: staff decide', 'Removed: not shipped, not on the receipt')) {
+            return end('applied', 'Stored, but it doesn\'t count yet', ['removedQuantity is stored on the position.', 'Staff decide: mark the shipment, wait for the return, or something else.', 'The order card shows the removal. Once nothing is handed over, it applies by itself.']);
+         }
+         return end('applied', all ? 'All items removed' : 'Items removed', [
+            'removedQuantity is stored on the position. Staff can restore the items until the order is recorded.',
+            ...(s.restored === 'some' ? ['The items staff restored earlier stay.'] : []),
+            all ? 'Nothing is left to ship: shipping becomes CANCELLED. Staff can cancel the order.' : 'The rest is shipped as usual.',
+         ]);
+      },
+   },
+   {
+      id: 'channelPutsBack', group: 'Channel', label: 'The channel puts removed items back',
+      run(s, p, t, n) {
+         if (t.ask('Is the order recorded?', RECORDED.includes(s.status), 'Only what isn\'t refunded yet matters', GO_ON)) {
+            if (!t.ask('Is a refund still needed for them?', refundNeeded(s), 'No refund needed any more', 'Nothing changes: refunds stay')) {
+               return end('ignored', 'Nothing changes', ['A refund that was made stays.']);
+            }
+            n.unrefunded = 'none';
+            return end('applied', 'No refund needed any more', ['sourceQuantity goes back up, so "Refund needed" disappears by itself.']);
+         }
+         if (!t.ask('Are items removed that staff didn\'t restore?', s.removed !== 'none', GO_ON, 'Nothing changes: staff restored them already')) {
+            n.restored = 'none';
+            return end('ignored', 'Nothing changes: staff restored them already', ['restoredQuantity goes back to 0: the channel has the items again.']);
+         }
+         if (shippingOf(s) === 'CANCELLED') n.pre = 'PENDING';
+         n.removed = 'none';
+         n.restored = 'none';
+         return end('applied', 'The items are back', ['removedQuantity goes back to 0.', `Shipping: ${shippingOf(n)}.`]);
+      },
+   },
+   {
+      id: 'channelData', group: 'Channel', label: 'The channel changes order data',
+      params: [['what', 'Which data', [['contact', 'Buyer, recipient, address'], ['notes', 'Notes, invoice request'], ['prices', 'Prices, quantities, total'], ['payments', 'Payments']], (s) => !isRecorded(s)]],
+      run(s, p, t, n) {
+         if (t.ask('Is the order recorded?', RECORDED.includes(s.status), 'Ignored: the data is frozen at recording', GO_ON)) {
+            return end('ignored', 'Ignored: frozen at recording', p.what === 'prices' ? ['A position the channel removes becomes a refund, or "Refund needed", instead.'] : []);
+         }
+         if (p.what === 'contact') {
+            if (t.ask('Has anything been handed over?', handedOver(s), 'Ignored: staff edit it by hand', 'Copied')) {
+               return end('ignored', 'Ignored: frozen once handed over', ['Staff can still edit it by hand.']);
+            }
+            return end('applied', 'Copied');
+         }
+         if (p.what === 'notes') {
+            return end('applied', 'Copied', ['The invoice request only if staff didn\'t choose the document type (documentTypeSetByStaff).']);
+         }
+         if (p.what === 'prices') {
+            return end('applied', 'Copied', ['Total = positions × prices + delivery positions. If that doesn\'t add up, see the event "An import fails a check".']);
+         }
+         return end('applied', 'Copied', ['Money coming in only: PENDING, PAID or CANCELLED. Cash on delivery stays PENDING.', 'Refunds are never read from payments: refunds is the only place for them.']);
+      },
+   },
+   /* ----- System ----- */
+   {
+      id: 'importFails', group: 'Import', label: 'An import fails a check',
+      run(s, p, t, n) {
+         if (t.ask('Is the order recorded?', RECORDED.includes(s.status), 'Ignored: its data is frozen', GO_ON)) {
+            return end('ignored', 'Ignored: the order is recorded', ['Its data is frozen, so the full check doesn\'t matter.', 'trackOrders checks only positions, shipments and the shipping status of recorded orders.']);
+         }
+         n.failure = true;
+         n.dismissed = false;
+         n.untracked = false;
+         const notes = ['import_failures gets the reason. The rest of the pull is saved.', 'WAE\'s copy is outdated, so the order can\'t be recorded.', 'Tracked until now + the retry window (default 3d).'];
+         return end('applied', 'Saved as a failure', notes);
+      },
+   },
+   {
+      id: 'importPasses', group: 'Import', label: 'A failed order is seen again and passes',
+      run(s, p, t, n) {
+         if (!t.ask('Is there a failure?', s.failure, GO_ON, 'Saved as usual')) return end('applied', 'Saved as usual');
+         n.failure = false;
+         n.dismissed = false;
+         n.untracked = false;
+         return end('applied', 'Saved, failure deleted', ['Dismissed or not, a failure seen again goes through the same flow.', `Tracking follows the rules again: ${trackingOf(n)}.`]);
+      },
+   },
+   {
+      id: 'windowExpires', group: 'Import', label: 'The tracking window runs out',
+      run(s, p, t, n) {
+         if (!t.ask('Does the tracked_orders row have an end date?', trackingOf(s).startsWith('until'), GO_ON, 'Nothing: the row has no end')) {
+            return end('ignored', 'Nothing: the row has no end');
+         }
+         n.untracked = true;
+         return end('applied', 'The row is deleted before the next run', ['The order is fetched again only if the import pull meets it, because the channel\'s date moved.']);
+      },
+   },
+   /* ----- Staff ----- */
+   {
+      id: 'record', group: 'Staff', label: 'Record (issue the receipt or invoice)',
+      run(s, p, t, n) {
+         if (t.ask('Is it recorded already?', isRecorded(s), 'Nothing changes: a repeated move succeeds', GO_ON)) return end('ignored', 'Nothing changes: already recorded', ['Repeating a move is safe: it returns the order.']);
+         if (!t.ask('Is the order PENDING?', s.status === 'PENDING', GO_ON, 'Refused: restore it first')) return end('refused', 'Refused: only a pending order can be recorded');
+         if (t.ask('Is there a failure that isn\'t dismissed?', s.failure && !s.dismissed, 'Refused: WAE\'s copy is outdated', GO_ON)) return end('refused', 'Refused: the last import failed', ['WAE\'s copy is outdated. Staff can dismiss the failure to accept it.']);
+         if (t.ask('Is shipping SUSPENDED?', shippingOf(s) === 'SUSPENDED', 'Refused: the order is on hold', GO_ON)) return end('refused', 'Refused: the order is on hold');
+         if (!t.ask('Are all offers and paid delivery mapped to products?', s.mapped, GO_ON, 'Refused: map them first')) return end('refused', 'Refused: map the offers and delivery first');
+         n.status = 'RECORDED';
+         return end('applied', 'Recorded', ['The receipt or invoice is saved, recordedAt is set.', 'Order data is frozen from now on.', 'Shipping isn\'t touched: it\'s still tracked.']);
+      },
+   },
+   {
+      id: 'cancel', group: 'Staff', label: 'Cancel the order',
+      run(s, p, t, n) {
+         if (t.ask('Is it cancelled already?', s.status === 'CANCELLED', 'Nothing changes: a repeated move succeeds', GO_ON)) {
+            return end('ignored', 'Nothing changes: already cancelled', ['Repeating a move is safe: it returns the order.']);
+         }
+         if (!t.ask('Is the order PENDING?', s.status === 'PENDING', GO_ON, 'Refused: a recorded order is refunded, not cancelled')) {
+            return end('refused', 'Refused: refund a recorded order instead');
+         }
+         if (t.ask('Has anything been handed over?', handedOver(s), 'Refused: mark the shipments or clear the delivery first', GO_ON)) {
+            return end('refused', 'Refused: something is handed over', ['Mark the shipments, or clear the delivery, first.']);
+         }
+         n.status = 'CANCELLED';
+         n.cancelledBy = 'STAFF';
+         n.untracked = false;
+         return end('applied', 'Cancelled by staff', ['Shipping becomes CANCELLED.', 'Deleted from tracked_orders.'], ['CANCELLED is sent to the channel with pushFulfillment (Allegro: mock, nothing changes there).']);
+      },
+   },
+   {
+      id: 'restore', group: 'Staff', label: 'Restore a cancelled order',
+      run(s, p, t, n) {
+         if (t.ask('Is it PENDING already?', isPending(s), 'Nothing changes: a repeated move succeeds', GO_ON)) return end('ignored', 'Nothing changes: already pending', ['Repeating a move is safe: it returns the order.']);
+         if (!t.ask('Is the order cancelled?', s.status === 'CANCELLED', GO_ON, 'Refused')) return end('refused', 'Refused: the order isn\'t cancelled');
+         n.status = 'PENDING';
+         n.cancelledBy = null;
+         n.untracked = false;
+         n.pre = 'PENDING';
+         return end('applied', 'Restored', [
+            'cancelledAt and cancelledBy are cleared. sourceCancelledAt stays, so the channel\'s cancellation doesn\'t cancel it again.',
+            `Shipping is calculated again: ${shippingOf(n)}.`,
+            'Tracked again, with no end.',
+         ], ['The shipping status is sent to the channel (mock).']);
+      },
+   },
+   {
+      id: 'setStatus', group: 'Staff', label: 'Change the shipping status before shipping',
+      params: [['to', 'New status', PRE]],
+      run(s, p, t, n) {
+         if (t.ask('Is the order cancelled or fully refunded?', s.status === 'CANCELLED' || s.status === 'REFUNDED', 'Refused', GO_ON)) return end('refused', 'Refused: nothing is shipped any more');
+         if (t.ask('Has anything been handed over?', handedOver(s), 'Refused: the status comes from shipments and returns', GO_ON)) {
+            return end('refused', 'Refused: the status comes from shipments and returns');
+         }
+         n.pre = p.to;
+         return end('applied', `Shipping becomes ${p.to}`, ['The mock returns the channel\'s old status, so last seen stays and staff\'s change stays.'], [`${p.to} is sent to the channel (pushFulfillment).`]);
+      },
+   },
+   {
+      id: 'mark', group: 'Staff', label: 'Mark a shipment invalid',
+      run(s, p, t, n) {
+         if (!t.ask('Is there a valid shipment?', isValid(s), GO_ON, 'Nothing to mark')) return end('refused', 'Nothing to mark');
+         if (t.ask('Have its items come back?', s.returns === 'all', 'Refused: marks are locked once the items came back', GO_ON)) return end('refused', 'Refused: locked after the return');
+         n.shipments = s.shipments === 'one' ? 'marked' : 'one';
+         const notes = ['All its numbers are marked invalid by staff. The channel can\'t undo that.'];
+         afterHandOverChange(n, t, notes);
+         return end('applied', 'Shipment marked invalid', notes, ['Its channel numbers are sent to the channel as invalid (mock).']);
+      },
+   },
+   {
+      id: 'unmark', group: 'Staff', label: 'Unmark a shipment',
+      run(s, p, t, n) {
+         if (!t.ask('Is there a shipment that\'s marked?', s.shipments !== 'none', GO_ON, 'Nothing to unmark')) return end('refused', 'Nothing to unmark');
+         if (t.ask('Is the order cancelled?', s.status === 'CANCELLED', 'Refused: restore the order first', GO_ON)) return end('refused', 'Refused: restore the order first');
+         const first = !isValid(s);
+         n.shipments = first ? 'one' : 'several';
+         if (t.ask('Was the order delivered without a shipment?', s.delivered, 'Valid again, and the order stays DELIVERED', GO_ON)) {
+            return end('applied', 'Valid again; the order stays DELIVERED', ['Staff saw the handover, which is newer than a tracking number.'], ['Its channel numbers are sent to the channel again (mock).']);
+         }
+         return end('applied', 'The shipment is valid again', [
+            `Shipping becomes ${shippingOf(n)}.`,
+            first ? 'Tracked until shippedAt + the shipping window.' : 'Tracking doesn\'t change.',
+         ], ['Its channel numbers are sent to the channel again (mock).']);
+      },
+   },
+   {
+      id: 'delivered', group: 'Staff', label: 'Set delivered without a shipment',
+      run(s, p, t, n) {
+         if (t.ask('Is there a valid shipment?', isValid(s), 'Refused: only for orders without a parcel', GO_ON)) return end('refused', 'Refused: the order has a valid shipment');
+         if (t.ask('Is the order cancelled?', s.status === 'CANCELLED', 'Refused', GO_ON)) return end('refused', 'Refused: the order is cancelled');
+         n.delivered = true;
+         return end('applied', 'Delivered', ['deliveredAt is set, e.g. picked up in person.', `Shipping: ${shippingOf(n)}.`, 'No longer tracked.']);
+      },
+   },
+   {
+      id: 'clearDelivered', group: 'Staff', label: 'Clear the delivery (a mistake)',
+      run(s, p, t, n) {
+         if (!t.ask('Was it delivered without a shipment?', s.delivered, GO_ON, 'Nothing to clear')) return end('refused', 'Nothing to clear');
+         n.delivered = false;
+         const notes = ['deliveredAt is cleared.'];
+         if (refundNeeded(s) && !refundNeeded(n)) notes.push('No shipment either, so the next pull refunds the items the channel removed by itself.');
+         afterHandOverChange(n, t, notes);
+         return end('applied', 'Delivery cleared', notes);
+      },
+   },
+   {
+      id: 'confirmRefund', group: 'Staff', label: 'Confirm a needed refund',
+      params: [['delivery', 'Delivery refunded too', 'bool', (s) => s.unrefunded === 'all' && !s.deliveryRefunded, true]],
+      run(s, p, t, n) {
+         if (!t.ask('Is the order RECORDED or PARTIALLY_REFUNDED?', canRefund(s), GO_ON, 'Refused: only a recorded order can be refunded')) {
+            return end('refused', 'Refused: only a recorded order can be refunded');
+         }
+         if (!t.ask('Did the channel remove items that aren\'t refunded yet?', isUnrefunded(s), GO_ON, 'Nothing to confirm')) {
+            return end('refused', 'Nothing to confirm', ['Staff can still make a refund of their own: the event "Refund".']);
+         }
+         if (!t.ask('Does the order have a shipment (valid or not), or was it delivered?', staffConfirmRefund(s), GO_ON, 'Nothing to confirm: WAE refunds it by itself')) {
+            return end('refused', 'Nothing to confirm: WAE refunds it by itself', ['The next pull creates the refund.']);
+         }
+         const notes = [];
+         confirmNeededRefund(s, n, t, notes, p.delivery);
+         notes.push('"Refund needed" disappears by itself, and stays away if staff undo the return.');
+         return end('applied', 'Refund confirmed by staff', notes);
+      },
+   },
+   {
+      id: 'refund', group: 'Staff', label: 'Refund',
+      params: [
+         ['what', 'What', [['item', 'Some items'], ['delivery', 'Delivery'], ['compensation', 'Compensation'], ['everything', 'Everything']], canRefund],
+         ['amount', 'Amount', (s, p) => [
+            ['fits', 'Within the caps'],
+            ...(p.what === 'compensation' ? [['over', 'Over what was paid']] : [['overPosition', 'Over its position\'s amount']]),
+            ...(p.what === 'item' ? [['over', 'Over the order\'s total']] : []),
+         ], (s, p) => canRefund(s) && p.what !== 'everything'],
+      ],
+      run(s, p, t, n) {
+         if (!t.ask('Is the order RECORDED or PARTIALLY_REFUNDED?', s.status === 'RECORDED' || s.status === 'PARTIALLY_REFUNDED', GO_ON, s.status === 'PENDING' ? 'Refused: cancel a pending order instead' : 'Refused')) {
+            return end('refused', s.status === 'PENDING' ? 'Refused: cancel a pending order, or record it first' : 'Refused', ['Only a recorded order can be refunded.']);
+         }
+         if (t.ask('Is it compensation (no position)?', p.what === 'compensation', 'Capped by what was paid', 'Capped by the position and the order\'s total')) {
+            if (t.ask('Would it exceed what was paid, minus the item and delivery refunds already made?', p.amount === 'over', 'Refused: all refunds together can\'t exceed what the buyer paid', 'Saved')) {
+               return end('refused', 'Refused: over the compensation cap', ['Cap = paid payments − item and delivery refunds already made.', 'Cash on delivery that isn\'t paid yet leaves no room for compensation.']);
+            }
+            return end('applied', 'Compensation saved', ['A refunds row without positionId.', 'Cap = paid payments − item and delivery refunds already made.', 'The order status doesn\'t change. Payments don\'t change either.']);
+         }
+         if (t.ask('Would the refunds of this position exceed its amount?', p.amount === 'overPosition', 'Refused: over the position\'s cap', GO_ON)) {
+            return end('refused', 'Refused: over the position\'s cap', ['Cap = quantity × unitPrice of the position, for all its refunds together.']);
+         }
+         if (t.ask('Would item and delivery refunds together exceed the order\'s total?', p.amount === 'over', 'Refused: over the cap', GO_ON)) {
+            return end('refused', 'Refused: over the item and delivery cap', ['Cap = orders.total, for all such refunds together. It leaves out items removed before recording.']);
+         }
+         if (p.what === 'delivery') {
+            if (t.ask('Is the delivery refunded already?', s.deliveryRefunded, 'Refused: over its cap', GO_ON)) return end('refused', 'Refused: the delivery is refunded already');
+            n.deliveryRefunded = true;
+            n.status = statusAfterRefund(n);
+            return end('applied', 'Delivery refunded', ['A refunds row for the delivery position.', 'Delivery isn\'t an item, so shipping doesn\'t change.', `Order status: ${n.status}.`]);
+         }
+         const all = p.what === 'everything';
+         n.status = all ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+         if (all) n.deliveryRefunded = true;
+         const notes = ['refunds rows. Payments don\'t change: they only record money coming in.'];
+         takeBackItems(s, n, t, notes, all);
+         // Refunded items cover the ones the channel removed.
+         if (isUnrefunded(s)) {
+            if (!all && s.unrefunded === 'all') n.unrefunded = 'some';
+            else n.refundConfirmed = true;
+         }
+         if (refundNeeded(s) && !refundNeeded(n)) notes.push('It covers the items the channel removed, so "Refund needed" disappears.');
+         notes.push(`Order status: ${n.status}. Shipping: ${shippingOf(n)}.`);
+         if (all) notes.push('Fully refunded, so no longer tracked. REFUNDED is final.');
+         return end('applied', all ? 'Fully refunded' : 'Partly refunded', notes);
+      },
+   },
+   {
+      id: 'restoreItems', group: 'Staff', label: 'Restore removed items',
+      params: [['amount', 'How many', [['all', 'All removed items'], ['some', 'Some of them']], isPending]],
+      run(s, p, t, n) {
+         if (!t.ask('Is the order PENDING?', isPending(s), GO_ON, isRecorded(s) ? 'Refused: removed items aren\'t on the receipt, or are refunded' : 'Refused: restore the order first')) {
+            return end('refused', isRecorded(s) ? 'Refused: the order is recorded' : 'Refused: restore the order first', isRecorded(s) ? ['Its removed items aren\'t on the receipt, or are refunded already.'] : []);
+         }
+         const wasCancelled = shippingOf(s) === 'CANCELLED';
+         const rest = p.amount === 'some';
+         n.removed = rest ? 'some' : 'none';
+         n.restored = s.removed === 'all' && s.restored === 'none' && !rest ? 'all' : 'some';
+         const notes = [
+            'They move from removedQuantity to restoredQuantity: shipped as usual, and on the receipt.',
+            'The order\'s total goes up by their price. The channel\'s own total leaves them out.',
+            'Later pulls don\'t remove them again, and after recording they aren\'t refunded as removed.',
+            'Staff can undo it (quantity 0) until the order is recorded.',
+         ];
+         if (t.ask('Was nothing left to ship?', wasCancelled, 'Shipping starts again at PENDING', 'Shipping doesn\'t change')) {
+            n.pre = 'PENDING';
+            notes.push('Shipping: PENDING instead of CANCELLED.');
+         }
+         return end('applied', rest ? 'Some items restored' : 'Items restored', notes, wasCancelled ? ['The shipping status is sent to the channel (mock).'] : []);
+      },
+   },
+   {
+      id: 'recordReturn', group: 'Staff', label: 'Record items that came back',
+      params: [['amount', 'How many', [['some', 'Some'], ['all', 'All handed over']], handedOver]],
+      run(s, p, t, n) {
+         if (!t.ask('Has anything been handed over?', handedOver(s), GO_ON, 'Refused: nothing could come back')) return end('refused', 'Refused: nothing was handed over');
+         n.returns = p.amount === 'all' || s.returns === 'all' ? 'all' : 'some';
+         return end('applied', 'Return recorded', ['returns rows by position and quantity, based on what actually arrived.', `Shipping: ${shippingOf(n)}.`, shippingOf(n) === 'RETURNED' ? 'No longer tracked.' : 'Tracking doesn\'t change.', 'A later refund keeps this return.']);
+      },
+   },
+   {
+      id: 'undoReturn', group: 'Staff', label: 'Undo a return',
+      run(s, p, t, n) {
+         if (!t.ask('Is a return recorded?', s.returns !== 'none', GO_ON, 'Nothing to undo')) return end('refused', 'Nothing to undo');
+         n.returns = 'none';
+         return end('applied', 'Return undone', [`Shipping: ${shippingOf(n)}.`, 'A refund stays, and isn\'t asked for again.']);
+      },
+   },
+   {
+      id: 'dismiss', group: 'Staff', label: 'Dismiss a failure',
+      run(s, p, t, n) {
+         if (!t.ask('Is there a failure?', s.failure, GO_ON, 'Nothing to dismiss')) return end('refused', 'Nothing to dismiss');
+         n.dismissed = true;
+         n.untracked = true;
+         return end('applied', 'Dismissed', ['dismissedAt is set; deleted from tracked_orders.', 'A saved order can be recorded again: staff accept WAE\'s copy.', 'If a pull meets the order again, the same flow runs again.']);
+      },
+   },
+   {
+      id: 'untrack', group: 'Staff', label: 'Remove from tracked_orders',
+      run(s, p, t, n) {
+         n.untracked = true;
+         return end('applied', 'No longer tracked', ['The rules add it again if something calls for it, e.g. a pull meets it again.']);
+      },
+   },
+   {
+      id: 'track', group: 'Staff', label: 'Add to tracked_orders (force a fetch)',
+      run(s, p, t, n) {
+         n.untracked = false;
+         return end('applied', 'Tracked', ['The next trackOrders run fetches it.']);
+      },
+   },
+];
+
+/* ---------- Order flow: UI ---------- */
+
+const flow = {
+   state: { ...DEFAULT_STATE },
+   eventId: 'channelRemovesPosition',
+   params: {},
+   result: null,
+   history: [],
+};
+
+const eventSelect = document.getElementById('eventSelect');
+eventSelect.addEventListener('change', () => {
+   flow.eventId = eventSelect.value;
+   flow.params = {};
+   refreshFlow();
+});
+
+const eventById = (id) => EVENTS.find((e) => e.id === id);
+const options = (list) => list.map((o) => (Array.isArray(o) ? o : [o, o]));
+
+/** The event's options that matter now, with the values picked so far. */
+function visibleParams(event, state, picked) {
+   const values = {};
+   const visible = [];
+   for (const [key, label, list, when, byDefault = false] of event.params ?? []) {
+      if (when && !when(state, values)) continue;
+      const kind = typeof list === 'function' ? list(state, values) : list;
+      if (kind === 'bool') {
+         values[key] = picked[key] ?? byDefault;
+      } else {
+         const opts = options(kind);
+         values[key] = opts.some(([v]) => v === picked[key]) ? picked[key] : opts[0][0];
+      }
+      visible.push({ key, label, kind });
+   }
+   return { visible, values };
+}
+
+function renderEvents() {
+   eventSelect.innerHTML = '';
+   for (const group of ['Channel', 'Import', 'Staff']) {
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = group;
+      for (const e of EVENTS.filter((x) => x.group === group)) {
+         const missing = EVENT_NEEDS[e.id]?.(flow.state);
+         const option = new Option(missing ? `${e.label} (${missing})` : e.label, e.id);
+         option.disabled = Boolean(missing);
+         optgroup.append(option);
+      }
+      eventSelect.append(optgroup);
+   }
+   eventSelect.value = flow.eventId;
+}
+
+function fieldRow(id, label, kind, value, onChange) {
+   const row = document.createElement('div');
+   row.className = 'field';
+   row.innerHTML = `<label for="${id}">${label}</label>`;
+   const input = document.createElement(kind === 'bool' ? 'input' : 'select');
+   input.id = id;
+   if (kind === 'bool') {
+      input.type = 'checkbox';
+      input.checked = value;
+   } else {
+      for (const [v, text] of options(kind)) input.append(new Option(text, v));
+      input.value = value;
+   }
+   input.addEventListener('change', () => {
+      onChange(kind === 'bool' ? input.checked : input.value);
+      refreshFlow();
+      document.getElementById(id)?.focus();
+   });
+   row.append(input);
+   return row;
+}
+
+function renderParams() {
+   const { visible, values } = visibleParams(eventById(flow.eventId), flow.state, flow.params);
+   const box = document.getElementById('params');
+   box.style.marginTop = visible.length ? '8px' : '0';
+   box.replaceChildren(...visible.map(({ key, label, kind }) =>
+      fieldRow(`param-${key}`, label, kind, values[key], (value) => {
+         flow.params = { ...values, [key]: value };
+      }),
+   ));
+}
+
+function renderHistory() {
+   document.getElementById('history').innerHTML = flow.history.map((h) => `<li>${h}</li>`).join('') || '<li style="list-style:none;margin-left:-18px">Nothing yet</li>';
+}
+
+function renderStateForm() {
+   const { values } = visibleParams(eventById(flow.eventId), flow.state, flow.params);
+   const keys = EVENT_FIELDS[flow.eventId](flow.state, values);
+   const rows = keys.map((key) => {
+      const field = FIELDS[key];
+      return fieldRow(`state-${key}`, field.label, field.options(flow.state), field.get(flow.state), (value) => {
+         // Another starting point, so the events so far no longer lead to it.
+         flow.state = field.set(flow.state, value);
+         flow.history = [];
+      });
+   });
+   document.getElementById('stateForm').replaceChildren(...rows);
+   const lines = soFarOf(flow.state);
+   document.getElementById('soFar').innerHTML = lines.length
+      ? `<div class="title">Already happened</div><ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`
+      : keys.length ? '' : '<div class="title">Nothing to set: the outcome is always the same.</div>';
+}
+
+function refreshFlow() {
+   renderEvents();
+   renderParams();
+   renderStateForm();
+   renderHistory();
+   runFlow();
+}
+
+function runFlow() {
+   const event = eventById(flow.eventId);
+   const before = { ...flow.state };
+   const { visible, values } = visibleParams(event, before, flow.params);
+   const next = { ...before };
+   const t = tracer();
+   const outcome = event.run(before, values, t, next);
+   if (next.status !== 'CANCELLED') next.cancelledBy = null;
+   flow.result = { event, visible, values, before, after: outcome.kind === 'refused' ? before : next, steps: t.steps, outcome };
+   drawFlow();
+}
+
+document.getElementById('applyResult').addEventListener('click', () => {
+   const { event, visible, values, outcome, after } = flow.result;
+   const picked = visible.map(({ key, label, kind }) =>
+      kind === 'bool' ? `${label.toLowerCase()}: ${values[key] ? 'yes' : 'no'}` : options(kind).find(([v]) => v === values[key])[1].toLowerCase(),
+   );
+   flow.history.push(`${event.label}${picked.length ? ` (${picked.join(', ')})` : ''} → ${outcome.title}`);
+   flow.state = after;
+   flow.params = {};
+   refreshFlow();
+});
+
+document.getElementById('resetState').addEventListener('click', () => {
+   flow.state = { ...DEFAULT_STATE };
+   flow.params = {};
+   flow.history = [];
+   if (EVENT_NEEDS[flow.eventId]?.(flow.state)) flow.eventId = 'channelRemovesPosition';
+   refreshFlow();
+});
+
+/* ---------- Order flow: drawing ---------- */
+
+const KIND_STYLE = {
+   applied: { fill: '#e7f5ec', stroke: '#2e7d4f', label: 'Applied' },
+   ignored: { fill: '#eef0f4', stroke: '#6b7486', label: 'Ignored' },
+   refused: { fill: '#fdeceb', stroke: '#c0392b', label: 'Refused' },
+};
+
+const ORDER_NODES = {
+   PENDING: [0, 0], RECORDED: [1, 0], PARTIALLY_REFUNDED: [2, 0], REFUNDED: [3, 0], CANCELLED: [0, 1],
+};
+const NODE_W = 140;
+const NODE_H = 30;
+const STEP_X = 170;
+const STEP_Y = 64;
+const ORDER_H = 150;
+const SHIP_H = 190;
+const ORDER_EDGES = [
+   ['PENDING', 'RECORDED', 'record'], ['RECORDED', 'PARTIALLY_REFUNDED', 'refund'],
+   ['PARTIALLY_REFUNDED', 'REFUNDED', 'refund'], ['RECORDED', 'REFUNDED', 'refund'],
+   ['PENDING', 'CANCELLED', 'cancel'], ['CANCELLED', 'PENDING', 'restore'],
+];
+const SHIP_NODES = {
+   PENDING: [0, 0], PREPARING: [1, 0], READY: [0, 1], SUSPENDED: [1, 1],
+   SHIPPED: [2.3, 0], PARTIALLY_RETURNED: [3.3, 0], RETURNED: [4.3, 0],
+   DELIVERED: [2.3, 1], CANCELLED: [3.3, 1],
+};
+
+function drawNode(ctx, x, y, w, h, label, role) {
+   roundRect(ctx, x, y, w, h, 7);
+   if (role === 'after') {
+      ctx.fillStyle = '#3157d5';
+      ctx.fill();
+   } else {
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+   }
+   ctx.lineWidth = role ? 2 : 1;
+   ctx.strokeStyle = role ? '#3157d5' : '#c9ced8';
+   ctx.setLineDash(role === 'before' ? [5, 4] : []);
+   ctx.stroke();
+   ctx.setLineDash([]);
+   ctx.fillStyle = role === 'after' ? '#fff' : '#1c2230';
+   // Long names in bold don't fit at the full size.
+   let size = 11.5;
+   do {
+      ctx.font = font(size, role ? 600 : 500);
+      size -= 0.5;
+   } while (ctx.measureText(label).width > w - 10 && size > 8);
+   ctx.textAlign = 'center';
+   ctx.textBaseline = 'middle';
+   ctx.fillText(label, x + w / 2, y + h / 2);
+   ctx.textAlign = 'left';
+}
+
+function edgePoint(box, toward) {
+   const cx = box.x + box.w / 2;
+   const cy = box.y + box.h / 2;
+   const dx = toward.x - cx;
+   const dy = toward.y - cy;
+   const sx = dx === 0 ? Infinity : box.w / 2 / Math.abs(dx);
+   const sy = dy === 0 ? Infinity : box.h / 2 / Math.abs(dy);
+   const s = Math.min(sx, sy);
+   return { x: cx + dx * s, y: cy + dy * s };
+}
+
+function drawArrow(ctx, a, b, color, width, label, bendSign = 0) {
+   const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+   const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+   const mid = { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2 };
+   const len = Math.hypot(cb.x - ca.x, cb.y - ca.y) || 1;
+   const ctrl = { x: mid.x - ((cb.y - ca.y) / len) * 26 * bendSign, y: mid.y + ((cb.x - ca.x) / len) * 26 * bendSign };
+   const p1 = edgePoint(a, ctrl);
+   const p2 = edgePoint(b, ctrl);
+   ctx.strokeStyle = color;
+   ctx.fillStyle = color;
+   ctx.lineWidth = width;
+   ctx.beginPath();
+   ctx.moveTo(p1.x, p1.y);
+   ctx.quadraticCurveTo(ctrl.x, ctrl.y, p2.x, p2.y);
+   ctx.stroke();
+   arrowHead(ctx, p2.x, p2.y, Math.atan2(p2.y - ctrl.y, p2.x - ctrl.x), 8);
+   if (label) {
+      ctx.font = font(11);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(label).width + 8;
+      ctx.fillStyle = '#f9fafc';
+      ctx.fillRect(ctrl.x - w / 2, (ctrl.y + mid.y) / 2 - 8, w, 16);
+      ctx.fillStyle = color;
+      ctx.fillText(label, ctrl.x, (ctrl.y + mid.y) / 2);
+      ctx.textAlign = 'left';
+   }
+}
+
+function sectionTitle(ctx, text, x, y) {
+   ctx.fillStyle = '#5b6475';
+   ctx.font = font(12, 700);
+   ctx.textBaseline = 'alphabetic';
+   ctx.fillText(text.toUpperCase(), x, y);
+}
+
+function layoutTree(ctx, steps, outcome, mainW, sideW) {
+   const pad = 12;
+   ctx.font = font(13.5, 500);
+   const questions = steps.map((s) => {
+      const lines = wrap(ctx, s.question, mainW - pad * 2);
+      return { lines, h: lines.length * 19 + pad * 2 };
+   });
+   ctx.font = font(12.5);
+   const sides = steps.map((s) => {
+      const lines = wrap(ctx, s.other, sideW - pad * 2);
+      return { lines, h: lines.length * 17 + pad * 2 };
+   });
+   ctx.font = font(12.5);
+   const noteLines = [...outcome.notes, ...outcome.pushes.map((p) => `Sent: ${p}`)].map((n) => wrap(ctx, n, mainW - pad * 2 - 14));
+   ctx.font = font(15, 700);
+   const titleLines = wrap(ctx, outcome.title, mainW - pad * 2);
+   const endH = 22 + titleLines.length * 21 + noteLines.reduce((sum, l) => sum + l.length * 17 + 4, 0) + pad * 2;
+   const rows = steps.map((s, i) => Math.max(questions[i].h, sides[i].h));
+   const total = rows.reduce((a, b) => a + b + 44, 0) + endH;
+   return { questions, sides, noteLines, titleLines, endH, rows, total };
+}
+
+function drawFlow() {
+   const main = document.getElementById('flowMain');
+   const canvas = document.getElementById('flowCanvas');
+   const { before, after, steps, outcome, event } = flow.result;
+   const width = Math.max(main.clientWidth, 940);
+   const measure = setupCanvas(canvas, width, 10);
+   const mainW = 440;
+   const sideW = 300;
+   const tree = layoutTree(measure, steps, outcome, mainW, sideW);
+   const height = 30 + ORDER_H + SHIP_H + 60 + 40 + tree.total + 40;
+   const ctx = setupCanvas(canvas, width, height);
+   ctx.fillStyle = '#f9fafc';
+   ctx.fillRect(0, 0, width, height);
+
+   /* Order status */
+   const x0 = 24;
+   let y = 30;
+   sectionTitle(ctx, 'Order status', x0, y);
+   const orderBoxes = {};
+   for (const [name, [cx, cy]] of Object.entries(ORDER_NODES)) {
+      // Wider than the shipping graph, so edge labels fit between the nodes.
+      orderBoxes[name] = { x: x0 + cx * (STEP_X + 40), y: y + 14 + cy * STEP_Y, w: NODE_W, h: NODE_H };
+   }
+   for (const [from, to, label] of ORDER_EDGES) {
+      const used = before.status === from && after.status === to;
+      const bend = from === 'RECORDED' && to === 'REFUNDED' ? -1.8 : from === 'CANCELLED' || to === 'CANCELLED' ? 1 : 0;
+      drawArrow(ctx, orderBoxes[from], orderBoxes[to], used ? '#3157d5' : '#b8bfcc', used ? 2.4 : 1.2, label, bend);
+   }
+   for (const [name, box] of Object.entries(orderBoxes)) {
+      const role = after.status === name ? 'after' : before.status === name ? 'before' : null;
+      drawNode(ctx, box.x, box.y, box.w, box.h, name.replaceAll('_', ' '), role);
+   }
+
+   if (refundNeeded(before) || refundNeeded(after) || after.refundConfirmed) {
+      // Not a status: a label below them, dashed once it's cleared.
+      const stays = refundNeeded(after);
+      const box = orderBoxes.PARTIALLY_REFUNDED;
+      const label = stays ? 'REFUND NEEDED: staff confirm' : after.refundConfirmed ? `Refund confirmed: ${after.deliveryRefunded ? 'items and delivery' : 'items only'}` : 'Refund no longer needed';
+      ctx.font = font(11.5, 700);
+      const w = ctx.measureText(label).width + 24;
+      const by = y + 14 + STEP_Y;
+      roundRect(ctx, box.x, by, w, NODE_H, 15);
+      ctx.fillStyle = stays ? '#fff4e0' : '#fff';
+      ctx.fill();
+      ctx.strokeStyle = '#b26a00';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(stays ? [] : [5, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#8a5200';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, box.x + 12, by + NODE_H / 2);
+   }
+
+   /* Shipping status */
+   y += ORDER_H;
+   sectionTitle(ctx, 'Shipping status (calculated)', x0, y);
+   const shipBefore = shippingOf(before);
+   const shipAfter = shippingOf(after);
+   const shipBoxes = {};
+   for (const [name, [cx, cy]] of Object.entries(SHIP_NODES)) {
+      shipBoxes[name] = { x: x0 + 8 + cx * STEP_X, y: y + 22 + cy * STEP_Y, w: NODE_W, h: NODE_H };
+   }
+   ctx.setLineDash([3, 3]);
+   ctx.strokeStyle = '#c9ced8';
+   ctx.lineWidth = 1;
+   roundRect(ctx, x0, y + 12, STEP_X + NODE_W + 16, STEP_Y + NODE_H + 20, 9);
+   ctx.stroke();
+   ctx.setLineDash([]);
+   const routeY = y + 22 + STEP_Y + NODE_H + 28;
+   if (shipBefore !== shipAfter) {
+      // Between the rows, or below them when both are in the lower one, so the
+      // arrow never crosses another status.
+      const a = shipBoxes[shipBefore];
+      const b = shipBoxes[shipAfter];
+      const ax = a.x + a.w / 2 - 12;
+      const bx = b.x + b.w / 2 + 12;
+      const topY = y + 22;
+      const isLower = (box) => box.y > topY;
+      const laneY = isLower(a) && isLower(b) ? routeY : topY + (NODE_H + STEP_Y) / 2;
+      const fromTop = laneY < a.y;
+      const intoTop = laneY < b.y;
+      ctx.strokeStyle = '#3157d5';
+      ctx.fillStyle = '#3157d5';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(ax, fromTop ? a.y : a.y + a.h);
+      ctx.lineTo(ax, laneY);
+      ctx.lineTo(bx, laneY);
+      ctx.lineTo(bx, intoTop ? b.y - 9 : b.y + b.h + 9);
+      ctx.stroke();
+      arrowHead(ctx, bx, intoTop ? b.y - 1 : b.y + b.h + 1, intoTop ? Math.PI / 2 : -Math.PI / 2, 9);
+   }
+   for (const [name, box] of Object.entries(shipBoxes)) {
+      const role = shipAfter === name ? 'after' : shipBefore === name ? 'before' : null;
+      drawNode(ctx, box.x, box.y, box.w, box.h, name.replaceAll('_', ' '), role);
+   }
+   ctx.font = font(11);
+   ctx.fillStyle = '#5b6475';
+   ctx.textBaseline = 'alphabetic';
+   ctx.fillText('Before shipping: set by staff or the channel', x0 + 8, routeY + 20);
+   ctx.fillText('From shipments, returns and removals', x0 + 8 + 2.3 * STEP_X, routeY + 20);
+
+   /* Changes */
+   y += SHIP_H;
+   const changes = [
+      ['Order', before.status, after.status],
+      ['Cancelled by', before.cancelledBy ?? '-', after.cancelledBy ?? '-'],
+      ['Items returned', before.returns, after.returns],
+      ['Items removed', before.removed, after.removed],
+      ['Items restored', before.restored, after.restored],
+      ['Delivery refunded', before.deliveryRefunded ? 'yes' : 'no', after.deliveryRefunded ? 'yes' : 'no'],
+      ['Refund needed', refundNeeded(before) ? 'yes' : 'no', refundNeeded(after) ? 'yes' : 'no'],
+      ['Shipping', shipBefore, shipAfter],
+      ['tracked_orders', trackingOf(before), trackingOf(after)],
+      ['Last seen', before.lastSeen, after.lastSeen],
+   ].filter(([, from, to]) => from !== to);
+   ctx.font = font(12.5);
+   ctx.fillStyle = '#5b6475';
+   const summary = `Dashed: before. Filled: after. ${changes.length ? `Changes: ${changes.map(([k, from, to]) => `${k} ${from} → ${to}`).join(' · ')}` : 'Nothing changes.'}`;
+   const summaryLines = wrap(ctx, summary, width - x0 * 2);
+   summaryLines.forEach((line, i) => ctx.fillText(line, x0, y + i * 18));
+   y += (summaryLines.length - 1) * 18;
+
+   /* Decision tree */
+   y += 40;
+   sectionTitle(ctx, `Event: ${event.label}`, x0, y);
+   y += 16;
+   const sideX = x0 + mainW + 90;
+   steps.forEach((step, i) => {
+      const q = tree.questions[i];
+      const side = tree.sides[i];
+      const rowH = tree.rows[i];
+      const qy = y + (rowH - q.h) / 2;
+      roundRect(ctx, x0, qy, mainW, q.h, 8);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.strokeStyle = '#3157d5';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#1c2230';
+      ctx.font = font(13.5, 500);
+      ctx.textBaseline = 'top';
+      q.lines.forEach((line, j) => ctx.fillText(line, x0 + 12, qy + 12 + j * 19));
+
+      // The branch not taken.
+      const sy = y + (rowH - side.h) / 2;
+      ctx.strokeStyle = '#aab1bd';
+      ctx.fillStyle = '#aab1bd';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x0 + mainW, qy + q.h / 2);
+      ctx.lineTo(sideX - 2, sy + side.h / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      arrowHead(ctx, sideX, sy + side.h / 2, Math.atan2(sy + side.h / 2 - (qy + q.h / 2), sideX - x0 - mainW), 7);
+      ctx.font = font(11.5, 600);
+      ctx.fillStyle = '#8a92a0';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(step.yes ? 'No' : 'Yes', x0 + mainW + 30, Math.min(qy + q.h / 2, sy + side.h / 2) - 3);
+      roundRect(ctx, sideX, sy, sideW, side.h, 8);
+      ctx.fillStyle = '#f1f2f5';
+      ctx.fill();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = '#b8bfcc';
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#6b7486';
+      ctx.font = font(12.5);
+      ctx.textBaseline = 'top';
+      side.lines.forEach((line, j) => ctx.fillText(line, sideX + 12, sy + 12 + j * 17));
+
+      // The branch taken.
+      const ay = qy + q.h;
+      const by = y + rowH + 44;
+      ctx.strokeStyle = '#3157d5';
+      ctx.fillStyle = '#3157d5';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x0 + mainW / 2, ay);
+      ctx.lineTo(x0 + mainW / 2, by - 2);
+      ctx.stroke();
+      arrowHead(ctx, x0 + mainW / 2, by, Math.PI / 2, 8);
+      ctx.font = font(12, 700);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(step.yes ? 'Yes' : 'No', x0 + mainW / 2 + 10, (ay + by) / 2);
+      y += rowH + 44;
+   });
+
+   const style = KIND_STYLE[outcome.kind];
+   roundRect(ctx, x0, y, mainW, tree.endH, 10);
+   ctx.fillStyle = style.fill;
+   ctx.fill();
+   ctx.strokeStyle = style.stroke;
+   ctx.lineWidth = 2;
+   ctx.stroke();
+   ctx.textBaseline = 'top';
+   ctx.font = font(11, 700);
+   ctx.fillStyle = style.stroke;
+   ctx.fillText(style.label.toUpperCase(), x0 + 12, y + 12);
+   ctx.font = font(15, 700);
+   ctx.fillStyle = '#1c2230';
+   let ty = y + 30;
+   for (const line of tree.titleLines) {
+      ctx.fillText(line, x0 + 12, ty);
+      ty += 21;
+   }
+   ctx.font = font(12.5);
+   for (const lines of tree.noteLines) {
+      ty += 4;
+      ctx.fillStyle = style.stroke;
+      ctx.fillText('•', x0 + 14, ty);
+      ctx.fillStyle = '#1c2230';
+      for (const line of lines) {
+         ctx.fillText(line, x0 + 26, ty);
+         ty += 17;
+      }
+   }
+}
+
+/* ---------- Architecture: packages and how they work together ---------- */
+
+const KINDS = {
+   actor: { color: '#5b6475', label: 'person' },
+   app: { color: '#7a4fd0', label: 'app' },
+   core: { color: '#3157d5', label: 'core' },
+   adapter: { color: '#c9700a', label: 'adapter' },
+   docs: { color: '#2f8f5b', label: 'documents' },
+   rules: { color: '#0e8a8a', label: 'rules' },
+   base: { color: '#5b6475', label: 'base' },
+   ext: { color: '#8a94a6', label: 'outside WAE' },
+};
+
+const PKGS = [
+   {
+      id: 'staff', name: 'Staff', kind: 'actor', x: 40, y: 40, ext: true,
+      what: 'Use the dashboard in a browser',
+      role: 'Back-office staff. They review orders, record them, mark parcels, refund.',
+      holds: [],
+      status: '',
+   },
+   {
+      id: 'web', name: 'apps/web', kind: 'app', x: 300, y: 40,
+      what: 'Next.js dashboard',
+      role: 'Shows orders and sends staff actions to the API. Never writes the database itself.',
+      holds: [
+         'Pages: orders, failures, shipments, refunds and returns, channel settings',
+         'Uses <code>@wae/kernel</code> to show only the buttons that will work: <code>canMoveOrder</code>, <code>refundProblem</code>',
+         'Gets API types from <code>@wae/api-types</code>',
+      ],
+      imports: ['@wae/kernel', '@wae/api-types'],
+      never: ['@wae/order', '@wae/db', 'adapters'],
+      status: 'Reworked in step 6',
+   },
+   {
+      id: 'api', name: 'apps/api', kind: 'app', x: 620, y: 40,
+      what: 'Hono API and the sync job: connects everything',
+      role: 'The only place that knows both the core and the adapters. Validates every input with the schemas the packages export, opens transactions, and calls adapters outside them.',
+      holds: [
+         '<b>Sync job</b> per channel: <code>ordersToTrack</code> → <code>pullNewOrders</code> + <code>trackOrders</code> → <code>saveChannelOrders</code> twice, in one transaction, with the new cursor',
+         '<b>Staff routes</b>: record, cancel, restore, mark numbers, shipping status, delivered, refund, returns, failures, tracking',
+         'After a staff shipping change: <code>fulfillmentPushOf</code> → <code>adapter.pushFulfillment</code> → <code>savePushedFulfillment</code>',
+         'Picks the adapter by <code>channels.type</code>',
+      ],
+      imports: ['@wae/order', '@wae/allegro', '@wae/receipt', '@wae/db', '@wae/contract'],
+      never: [],
+      status: 'Reworked in step 6',
+   },
+   {
+      id: 'order', name: '@wae/order', kind: 'core', x: 140, y: 210,
+      what: 'WAE\'s core: the only code that writes orders',
+      role: 'Database services for orders. Each one makes its change and ends with settleOrder(), so calculated fields always follow the rules.',
+      holds: [
+         '<code>saveChannelOrders</code>: the one save path for both pulls',
+         '<code>settleOrder</code>: order status after refunds, shipping status and dates, the tracked_orders row',
+         'Moves: <code>recordOrders</code>, <code>cancelOrders</code>, <code>restoreOrders</code>',
+         'Staff: <code>changeShippingStatus</code>, <code>markTrackingNumbers</code>, <code>setDelivered</code>, <code>refundOrder</code>, <code>recordReturn</code>, <code>undoReturn</code>, <code>restoreItems</code>',
+         'Tracking: <code>ordersToTrack</code>, <code>trackOrder</code>, <code>untrackOrder</code>, <code>dismissFailure</code>',
+         'Push helpers: <code>fulfillmentPushOf</code>, <code>savePushedFulfillment</code>',
+         'Reading: <code>fetchOrders</code>, <code>getRecordedOrders</code>',
+         'An input schema for every service (<code>refundOrderInputSchema</code>, …). Every service is safe to repeat',
+      ],
+      imports: ['@wae/kernel', '@wae/contract', '@wae/db', '@wae/lib', '@wae/error'],
+      never: ['adapters (@wae/allegro, …)', 'network calls'],
+      status: 'Done in step 3',
+   },
+   {
+      id: 'receipt', name: '@wae/receipt', kind: 'docs', x: 540, y: 210,
+      what: 'With @wae/wapro: receipts and invoices in WAPRO Mag',
+      role: 'Creates the documents when staff record orders, inside the same transaction as recordOrders.',
+      holds: [
+         'One receipt or invoice per order, with delivery positions',
+         'All our writes happen before WAPRO commits, so an error rolls back both databases',
+         '<code>@wae/wapro</code>: direct MSSQL access to WAPRO Mag',
+      ],
+      imports: ['@wae/db', '@wae/contract', '@wae/wapro', '@wae/lib', '@wae/error'],
+      never: ['adapters'],
+      status: 'Reworked in step 5',
+   },
+   {
+      id: 'allegro', name: '@wae/allegro', kind: 'adapter', x: 940, y: 210,
+      what: 'One adapter per Allegro account',
+      role: 'Implements the SalesChannelAdapter contract with Allegro\'s REST API. Turns Allegro orders into ChannelOrder and checks them. Never reads WAE\'s database: everything comes in as arguments.',
+      holds: [
+         '<code>createAllegroAdapter(account)</code> → <code>{ pullNewOrders, trackOrders, pushFulfillment }</code>',
+         '<code>pullNewOrders</code>: ready orders since the cursor (Allegro\'s <code>updatedAt</code>), any shipping status',
+         '<code>trackOrders</code>: exactly the given orders, fetched by date ranges from <code>chunkRanges</code>; recorded ones get the lighter check',
+         '<code>pushFulfillment</code>: a mock for now, returns Allegro\'s old status',
+         'Mapping: <code>READY_FOR_SHIPMENT</code> → <code>READY</code>, <code>SENT</code> → not followed, one shipment per tracking number',
+         'Auth and tokens, offers',
+      ],
+      imports: ['@wae/kernel', '@wae/contract', '@wae/lib', '@wae/error'],
+      never: ['@wae/order', 'the database'],
+      status: 'Reworked in step 4',
+   },
+   {
+      id: 'allegroApi', name: 'Allegro REST API', kind: 'ext', x: 940, y: 40, ext: true,
+      what: 'Orders, shipments, offers',
+      role: 'Allegro\'s public API. Only the adapter talks to it.',
+      holds: [],
+      status: '',
+   },
+   {
+      id: 'kernel', name: '@wae/kernel', kind: 'rules', x: 460, y: 380,
+      what: 'The rules, as pure functions',
+      role: 'No database, no network: facts in, answer out. The core, the adapters and the web app all use the same rules.',
+      holds: [
+         '<code>parseChannelOrders(raw, recorded)</code>: full or lighter check, order by order',
+         '<code>shippingStatusOf</code>: PENDING … SHIPPED, RETURNED, DELIVERED, CANCELLED',
+         '<code>canMoveOrder</code>: record, cancel, restore',
+         '<code>refundProblem</code> (the three caps), <code>refundStatusOf</code>, <code>isRefundNeeded</code>',
+         '<code>trackingOf</code>: tracked with no end, until a date, or not',
+         '<code>returnableQuantity</code>, <code>isPositionHandedOver</code>, <code>canChannelRestore</code>',
+      ],
+      imports: ['@wae/contract', '@wae/lib'],
+      never: ['@wae/order', 'adapters', 'the database', 'network calls'],
+      status: 'Done in step 3',
+   },
+   {
+      id: 'wapro', name: 'WAPRO Mag (MSSQL)', kind: 'ext', x: 980, y: 380, ext: true,
+      what: 'The ERP: receipts, invoices, products',
+      role: 'The company\'s ERP. WAE writes receipts into it through stored procedures.',
+      holds: [],
+      status: '',
+   },
+   {
+      id: 'contract', name: '@wae/contract', kind: 'base', x: 460, y: 550,
+      what: 'Shapes and the adapter contract',
+      role: 'What every package agrees on. The contract between the core and the adapters lives here, so neither has to import the other.',
+      holds: [
+         'Domain types: <code>Order</code>, <code>FullOrder</code>, <code>Position</code>, <code>Shipment</code>, <code>Refund</code>, …',
+         '<code>channelOrderSchema</code> and <code>recordedChannelOrderSchema</code>: what an adapter must return',
+         '<code>SalesChannelAdapter</code>: <code>pullNewOrders</code>, <code>trackOrders</code>, <code>pushFulfillment</code>',
+         '<code>idSchema</code>, <code>moneySchema</code>, <code>countSchema</code>, the status lists',
+      ],
+      imports: ['@wae/db'],
+      never: ['@wae/order', 'adapters'],
+      status: 'Done in step 3',
+   },
+   {
+      id: 'db', name: '@wae/db', kind: 'base', x: 300, y: 720,
+      what: 'Tables (Drizzle + SQLite)',
+      role: 'The schema of WAE\'s own database, its relations and its constraints.',
+      holds: [
+         'orders, positions, payments, fulfillments, shipments, tracking_numbers, refunds, returns, tracked_orders, import_failures, channels, …',
+         'Check constraints for simple rules, e.g. a PRODUCT position has an offer',
+         'Ids without a default: every insert brings its own', '<code>Tx</code>', '<code>@wae/db/schemas</code>: the tables without the client, for the contract',
+      ],
+      imports: ['@wae/lib'],
+      never: [],
+      status: 'Done in step 3',
+   },
+   {
+      id: 'lib', name: '@wae/lib', kind: 'base', x: 620, y: 720,
+      what: 'Small shared utils',
+      role: 'Helpers with no domain knowledge.',
+      holds: ['<code>newId()</code>: UUIDv7, also in the browser', '<code>toSeconds(\'3d\')</code>, <code>chunk</code>, <code>chunkRanges</code>, <code>uniqueBy</code>, <code>requiredEnv</code>, …'],
+      imports: [],
+      never: [],
+      status: 'Done',
+   },
+   {
+      id: 'sqlite', name: 'SQLite', kind: 'ext', x: 40, y: 720, ext: true,
+      what: 'WAE\'s own database file',
+      role: 'One file, one writer at a time: network calls happen outside write transactions.',
+      holds: [],
+      status: '',
+   },
+];
+
+/** Arrows always drawn. import = depends on; call = talks to at runtime. */
+const LINKS = [
+   ['staff', 'web', 'call'],
+   ['web', 'api', 'call', 'HTTP'],
+   ['web', 'kernel', 'import'],
+   ['api', 'order', 'import'],
+   ['api', 'receipt', 'import'],
+   ['api', 'allegro', 'import'],
+   ['allegro', 'allegroApi', 'call', 'HTTPS'],
+   ['receipt', 'wapro', 'call', 'SQL'],
+   ['order', 'kernel', 'import'],
+   ['order', 'contract', 'import'],
+   ['order', 'db', 'import'],
+   ['order', 'sqlite', 'call', 'SQL'],
+   ['allegro', 'kernel', 'import'],
+   ['allegro', 'contract', 'import'],
+   ['allegro', 'lib', 'import'],
+   ['kernel', 'contract', 'import'],
+   ['kernel', 'lib', 'import'],
+   ['contract', 'db', 'import'],
+   ['db', 'lib', 'import'],
+   ['db', 'sqlite', 'call'],
+];
+
+const SCENARIOS = [
+   {
+      name: 'Sync job: getting orders from a channel',
+      steps: [
+         {
+            title: 'Read what to fetch',
+            actors: ['api', 'order', 'sqlite'],
+            calls: [['api', 'order', 'ordersToTrack()'], ['order', 'sqlite', '']],
+            text: 'The job reads the channel\'s cursor and calls <code>ordersToTrack(tx, channelId)</code>. It deletes rows of <code>tracked_orders</code> whose time ran out, and returns the rest, each with <code>recorded: true|false</code>.',
+         },
+         {
+            title: 'Pull new orders',
+            actors: ['api', 'allegro', 'allegroApi', 'kernel'],
+            calls: [['api', 'allegro', 'pullNewOrders({ cursor })'], ['allegro', 'allegroApi', 'updatedAt ≥ cursor'], ['allegro', 'kernel', 'parseChannelOrders']],
+            text: 'Outside any transaction. The adapter fetches ready orders changed since the cursor, maps them to <code>ChannelOrder</code> and checks them with <code>parseChannelOrders</code>. It returns orders, failures, offers and <code>nextCursor</code>. It doesn\'t know which orders WAE has, so everything gets the full check.',
+         },
+         {
+            title: 'Track known orders',
+            actors: ['api', 'allegro', 'allegroApi', 'kernel'],
+            calls: [['api', 'allegro', 'trackOrders(rows)'], ['allegro', 'lib', 'chunkRanges'], ['allegro', 'allegroApi', 'by date ranges']],
+            text: 'The adapter groups the rows\' dates with <code>chunkRanges</code>, fetches those ranges, keeps only the given orders, and checks recorded ones with the lighter <code>recordedChannelOrderSchema</code>. Shipping changes on Allegro don\'t move <code>updatedAt</code>, so this is how WAE sees new tracking numbers.',
+         },
+         {
+            title: 'Save both pulls in one transaction',
+            actors: ['api', 'order', 'kernel', 'sqlite'],
+            calls: [['api', 'order', 'saveChannelOrders ×2'], ['order', 'kernel', 'rules'], ['order', 'sqlite', 'one transaction']],
+            text: 'One short write transaction: <code>saveChannelOrders</code> with the pull, then with the tracking result (the later copy wins), then the offers and the new cursor. If anything throws, nothing is saved and the cursor doesn\'t move.',
+         },
+      ],
+   },
+   {
+      name: 'Inside saveChannelOrders: one order',
+      steps: [
+         {
+            title: 'Find it, skip old data',
+            actors: ['order', 'sqlite'],
+            calls: [['order', 'sqlite', 'by channel + externalId']],
+            text: 'Looks the order up by channel and external id. A copy older than the stored <code>sourceUpdatedAt</code> is skipped: it came from a slower pull.',
+         },
+         {
+            title: 'Create or copy order data',
+            actors: ['order', 'sqlite'],
+            calls: [['order', 'sqlite', 'write']],
+            text: 'New: order, buyer, positions (+ a DELIVERY position), payments, fulfillment. Existing and not recorded: copies prices, notes, payments; a lower quantity becomes <code>removedQuantity</code>, except items staff restored. Buyer, recipient and address only while nothing is handed over.',
+         },
+         {
+            title: 'Recorded? Only the light path',
+            actors: ['order', 'kernel'],
+            calls: [['order', 'kernel', 'refund caps']],
+            text: 'For a recorded order, order data is frozen. Items the channel removes are refunded if the order has no shipment and wasn\'t delivered; the delivery too when no items are left. Otherwise the order shows "Refund needed" and staff confirm it. Shipments and the channel status still update.',
+         },
+         {
+            title: 'Shipments and tracking numbers',
+            actors: ['order', 'sqlite'],
+            calls: [['order', 'sqlite', 'shipments']],
+            text: 'One shipment per channel parcel. A number that disappears is marked by the channel; if it comes back, the channel\'s mark is undone. Staff marks stay. A new number on a cancelled order is saved already marked.',
+         },
+         {
+            title: 'Settle, cancellation, last seen, settle',
+            actors: ['order', 'kernel', 'sqlite'],
+            calls: [['order', 'kernel', 'shippingStatusOf, trackingOf'], ['order', 'sqlite', '']],
+            text: '<code>settleOrder</code> recalculates shipping, so the next rules know if anything is handed over. Then the channel\'s cancellation (or take-back), then its shipping status if it changed since last seen, then <code>settleOrder</code> again, which also writes the <code>tracked_orders</code> row.',
+         },
+         {
+            title: 'Failures',
+            actors: ['order', 'sqlite'],
+            calls: [['order', 'sqlite', 'import_failures']],
+            text: 'An order that failed the checks goes to <code>import_failures</code> and is tracked for the retry window. A saved order with an open failure can\'t be recorded. Failures of recorded orders are ignored: their data is frozen.',
+         },
+      ],
+   },
+   {
+      name: 'Staff record orders',
+      steps: [
+         {
+            title: 'Staff click Record',
+            actors: ['staff', 'web', 'kernel'],
+            calls: [['staff', 'web', ''], ['web', 'kernel', 'canMoveOrder']],
+            text: 'The button shows only if <code>canMoveOrder(order, \'record\')</code> says yes: pending, no open failure, not suspended.',
+         },
+         {
+            title: 'API opens our transaction',
+            actors: ['web', 'api', 'order', 'sqlite'],
+            calls: [['web', 'api', 'POST /orders/record'], ['api', 'order', 'recordOrders(ids)'], ['order', 'sqlite', 'UPDATE … WHERE status = PENDING']],
+            text: 'The API validates the ids and opens our transaction. <code>recordOrders</code> checks and writes in one statement, so two people can\'t record the same order. If one order can\'t move, it throws and nothing changes.',
+         },
+         {
+            title: 'Receipts in WAPRO',
+            actors: ['api', 'receipt', 'wapro'],
+            calls: [['api', 'receipt', 'create documents'], ['receipt', 'wapro', 'WAPRO transaction']],
+            text: 'Inside our transaction: open the WAPRO transaction, create the receipts, save them in our database. WAPRO commits, then ours. An error before that rolls back both.',
+         },
+      ],
+   },
+   {
+      name: 'Staff mark a parcel invalid',
+      steps: [
+         {
+            title: 'Mark the numbers',
+            actors: ['staff', 'web', 'api', 'order', 'kernel'],
+            calls: [['web', 'api', 'POST mark'], ['api', 'order', 'markTrackingNumbers'], ['order', 'kernel', 'shippingStatusOf']],
+            text: 'Refused while the order is cancelled, or once its items came back. Then <code>settleOrder</code>: with no valid shipment left, shipping falls back to <code>PENDING</code>, and tracking goes back to no end.',
+         },
+         {
+            title: 'Tell the channel, after commit',
+            actors: ['api', 'order', 'allegro', 'allegroApi'],
+            calls: [['api', 'order', 'fulfillmentPushOf'], ['api', 'allegro', 'pushFulfillment(push)'], ['allegro', 'allegroApi', '(mock for now)']],
+            text: 'After our transaction commits, the API builds WAE\'s whole view with <code>fulfillmentPushOf</code> and sends it. WAE keeps its change whether or not the channel accepts it; sending twice is harmless.',
+         },
+         {
+            title: 'Remember the channel\'s answer',
+            actors: ['api', 'order', 'sqlite'],
+            calls: [['api', 'order', 'savePushedFulfillment'], ['order', 'sqlite', 'channelStatus']],
+            text: 'The status the channel returns becomes "last seen", so the next pull doesn\'t take the old status back.',
+         },
+      ],
+   },
+   {
+      name: 'Staff refund an item, or confirm a needed refund',
+      steps: [
+         {
+            title: 'See that a refund is needed',
+            actors: ['web', 'kernel'],
+            calls: [['web', 'kernel', 'isRefundNeeded']],
+            text: 'Only when the channel removed items of a recorded order that has a shipment (valid or not) or was delivered. WAE shows "Refund needed" and waits: staff confirm it with the same refund as any other. If the channel removed all items, the form also offers the delivery, ticked by default. Skip this step for a refund staff make on their own.',
+         },
+         {
+            title: 'Check the caps',
+            actors: ['web', 'api', 'order', 'kernel'],
+            calls: [['web', 'api', 'POST refund'], ['api', 'order', 'refundOrder'], ['order', 'kernel', 'refundProblem']],
+            text: 'Only recorded orders. <code>refundProblem</code> checks the position\'s cap, the order\'s <code>total</code>, and compensation against what was paid. The web app runs the same function to warn before sending.',
+         },
+         {
+            title: 'Return or removal',
+            actors: ['order', 'sqlite'],
+            calls: [['order', 'sqlite', 'refunds, returns']],
+            text: 'Handed-over items are recorded as returned (a return staff recorded earlier is linked instead). Items never handed over get <code>removedQuantity</code>.',
+         },
+         {
+            title: 'Settle',
+            actors: ['order', 'kernel'],
+            calls: [['order', 'kernel', 'refundStatusOf, shippingStatusOf']],
+            text: 'The order becomes <code>PARTIALLY_REFUNDED</code> or <code>REFUNDED</code>; shipping may become <code>PARTIALLY_RETURNED</code> or <code>RETURNED</code>. A fully refunded order is no longer tracked.',
+         },
+      ],
+   },
+];
+
+const arch = { scenario: 0, step: -1, selected: 'order', hover: null };
+const BOX_W = 210;
+const BOX_H = 90;
+const STAGE_W = 1220;
+const STAGE_H = 820;
+const pkgById = new Map(PKGS.map((p) => [p.id, p]));
+
+/** Where the line between the centres of a and b leaves a's box. */
+function pkgEdgePoint(a, b) {
+   const ax = a.x + BOX_W / 2;
+   const ay = a.y + BOX_H / 2;
+   const dx = b.x + BOX_W / 2 - ax;
+   const dy = b.y + BOX_H / 2 - ay;
+   const t = Math.min(
+      dx === 0 ? Infinity : (BOX_W / 2 + 4) / Math.abs(dx),
+      dy === 0 ? Infinity : (BOX_H / 2 + 4) / Math.abs(dy),
+   );
+   return { x: ax + dx * t, y: ay + dy * t };
+}
+
+function line(fromId, toId, { color, width, dash, label, marker }) {
+   const a = pkgById.get(fromId);
+   const b = pkgById.get(toId);
+   const p = pkgEdgePoint(a, b);
+   const q = pkgEdgePoint(b, a);
+   let svg = `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="${color}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}"` : ''} marker-end="url(#${marker})"/>`;
+   if (label) {
+      const mx = (p.x + q.x) / 2;
+      const my = (p.y + q.y) / 2;
+      const w = label.length * 6.6 + 12;
+      svg += `<rect x="${mx - w / 2}" y="${my - 10}" width="${w}" height="20" rx="5" fill="#fff" stroke="${color}"/>` +
+         `<text x="${mx}" y="${my + 4}" text-anchor="middle" font-size="11.5" font-family="${FONT}" fill="${color}">${label}</text>`;
+   }
+   return svg;
+}
+
+function drawArch() {
+   const stage = document.getElementById('archStage');
+   const main = document.getElementById('archMain');
+   const scale = Math.min(1, (main.clientWidth - 24) / STAGE_W, (main.clientHeight - 60) / STAGE_H);
+   stage.style.width = `${STAGE_W}px`;
+   stage.style.height = `${STAGE_H}px`;
+   stage.style.transform = `translate(${Math.max(12, (main.clientWidth - STAGE_W * scale) / 2)}px, 12px) scale(${scale})`;
+
+   const step = arch.step >= 0 ? SCENARIOS[arch.scenario].steps[arch.step] : null;
+   const active = new Set(step?.actors ?? []);
+   const focus = arch.hover ?? arch.selected;
+   stage.classList.toggle('focus', Boolean(step));
+
+   let svg = `<defs>
+      <marker id="mGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9aa3b2"/></marker>
+      <marker id="mDark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1c2230"/></marker>
+      <marker id="mAccent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#3157d5"/></marker>
+   </defs>`;
+
+   for (const [from, to, kind, label] of LINKS) {
+      const touches = !step && (from === focus || to === focus);
+      svg += line(from, to, {
+         color: step ? '#e1e4ea' : touches ? '#1c2230' : '#b9c0cc',
+         width: touches ? 2 : 1.3,
+         dash: kind === 'call' ? '5 4' : null,
+         label: !step && kind === 'call' ? label : null,
+         marker: touches ? 'mDark' : 'mGray',
+      });
+   }
+
+   if (step) {
+      for (const [from, to, label] of step.calls) {
+         svg += line(from, to, { color: '#3157d5', width: 2.5, label, marker: 'mAccent' });
+      }
+   }
+
+   document.getElementById('archSvg').innerHTML = svg;
+
+   for (const el of stage.querySelectorAll('.pkg')) {
+      el.classList.toggle('active', active.has(el.dataset.id));
+      el.classList.toggle('selected', el.dataset.id === arch.selected);
+   }
+}
+
+function renderPkgDetail() {
+   const p = pkgById.get(arch.selected);
+   const list = (items) => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
+   document.getElementById('pkgDetail').innerHTML =
+      `<h3 style="color:${KINDS[p.kind].color}">${p.name}</h3>` +
+      `<div class="role">${p.role}</div>` +
+      (p.status ? `<span class="status">${p.status}</span>` : '') +
+      (p.holds.length ? `<div class="label">What it holds</div>${list(p.holds)}` : '') +
+      (p.imports?.length ? `<div class="label">Imports</div>${list(p.imports.map((i) => `<code>${i}</code>`))}` : '') +
+      (p.never?.length ? `<div class="label">Never imports</div>${list(p.never)}` : '');
+}
+
+function renderSteps() {
+   const scenario = SCENARIOS[arch.scenario];
+   const steps = document.getElementById('steps');
+   steps.innerHTML = scenario.steps.map((s, i) => `<li data-i="${i}" class="${i === arch.step ? 'current' : ''}">${s.title}</li>`).join('');
+   const step = scenario.steps[arch.step];
+   document.getElementById('stepDetail').innerHTML = step
+      ? `<b>${arch.step + 1}. ${step.title}</b><br>${step.text}`
+      : 'Pick a step, or press Next, to follow the scenario through the packages. Click a package to read what it holds.';
+   document.getElementById('prevStep').disabled = arch.step <= 0;
+   document.getElementById('nextStep').disabled = arch.step >= scenario.steps.length - 1;
+}
+
+function goToStep(i) {
+   arch.step = i;
+   renderSteps();
+   drawArch();
+}
+
+function initArch() {
+   const stage = document.getElementById('archStage');
+   for (const p of PKGS) {
+      const el = document.createElement('div');
+      el.className = `pkg${p.ext ? ' ext' : ''}`;
+      el.dataset.id = p.id;
+      el.style.left = `${p.x}px`;
+      el.style.top = `${p.y}px`;
+      el.style.setProperty('--c', KINDS[p.kind].color);
+      el.innerHTML = `<span class="tag">${KINDS[p.kind].label}</span><div class="name">${p.name}</div><div class="what">${p.what}</div>`;
+      el.addEventListener('click', () => {
+         arch.selected = p.id;
+         renderPkgDetail();
+         drawArch();
+      });
+      el.addEventListener('mouseenter', () => { arch.hover = p.id; drawArch(); });
+      el.addEventListener('mouseleave', () => { arch.hover = null; drawArch(); });
+      stage.appendChild(el);
+   }
+
+   const select = document.getElementById('scenarioSelect');
+   select.innerHTML = SCENARIOS.map((s, i) => `<option value="${i}">${s.name}</option>`).join('');
+   select.addEventListener('change', () => {
+      arch.scenario = Number(select.value);
+      goToStep(0);
+   });
+   document.getElementById('steps').addEventListener('click', (e) => {
+      const li = e.target.closest('li');
+      if (li) goToStep(Number(li.dataset.i));
+   });
+   document.getElementById('prevStep').addEventListener('click', () => goToStep(Math.max(0, arch.step - 1)));
+   document.getElementById('nextStep').addEventListener('click', () => goToStep(Math.min(SCENARIOS[arch.scenario].steps.length - 1, arch.step + 1)));
+   document.getElementById('clearStep').addEventListener('click', () => goToStep(-1));
+
+   document.getElementById('archLegend').innerHTML =
+      Object.values(KINDS).map((k) => `<span><span class="swatch" style="background:${k.color}"></span>${k.label}</span>`).join('') +
+      '<span>── imports</span><span>- - - talks to at runtime</span><span style="color:#3157d5">━ the current step</span>';
+
+   renderSteps();
+   renderPkgDetail();
+}
+
+/* ---------- Tabs and start ---------- */
+
+const HINTS = {
+   tables: 'Drag the background to pan, a table to move it, scroll to zoom. Ctrl+Z undoes a move, Ctrl+Shift+Z redoes it.',
+   flow: 'Pick an event and answer only what matters for it. "Continue from the result" chains events.',
+   arch: 'Click a package to read what it holds; hover to see its arrows. Pick a scenario and step through it.',
+};
+
+for (const tab of document.querySelectorAll('[role="tab"]')) {
+   tab.addEventListener('click', () => {
+      for (const other of document.querySelectorAll('[role="tab"]')) other.setAttribute('aria-selected', String(other === tab));
+      for (const view of document.querySelectorAll('.view')) view.classList.toggle('active', view.id === tab.dataset.view);
+      document.getElementById('hint').textContent = HINTS[tab.dataset.view];
+      if (tab.dataset.view === 'tables') fitEr();
+      else if (tab.dataset.view === 'arch') drawArch();
+      else runFlow();
+   });
+}
+
+window.addEventListener('resize', () => {
+   if (document.getElementById('tables').classList.contains('active')) drawEr();
+   else if (document.getElementById('arch').classList.contains('active')) drawArch();
+   else drawFlow();
+});
+
+initArch();
+fitEr();
+refreshFlow();
+
+// Open a tab from the address, e.g. orders-explorer.html#flow.
+document.querySelector(`[data-view="${location.hash.slice(1)}"]`)?.click();
+</script>
+</body>
+</html>

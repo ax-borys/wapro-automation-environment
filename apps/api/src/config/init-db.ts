@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { runtimeError } from '@wae/core';
+import { runtimeError } from '@wae/lib';
 import { initDb } from '@wae/db';
 
 if (!process.env.DB_FILE_PATH) {

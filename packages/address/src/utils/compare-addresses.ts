@@ -1,5 +1,5 @@
-import { objectKeys } from '@wae/kernel';
-import { addressSchema } from '@wae/types';
+import { objectKeys } from '@wae/lib';
+import { addressSchema } from '@wae/contract';
 import * as v from 'valibot';
 
 const compareAddressInputSchema = v.omit(addressSchema, ['id', 'clientTag']);

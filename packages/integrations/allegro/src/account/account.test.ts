@@ -124,21 +124,6 @@ describe('connectAccount', () => {
       expect(expiresIn).toBeLessThanOrEqual(3_600_000);
    });
 
-   it('starts the new account at the initial sync date', async () => {
-      mockFetch(() => deviceCodeAnswer());
-
-      await connectAccount('main-shop');
-
-      expect(user('main-shop')?.cursors).toEqual({
-         readyForProcessingOrders: {
-            lastSyncUpdatedAt: TEST_CONFIG.initialCursorUpdatedAtIsoDate,
-         },
-         processingOrders: {
-            lastSyncUpdatedAt: TEST_CONFIG.initialCursorUpdatedAtIsoDate,
-         },
-      });
-   });
-
    it('rejects a name that is already used with CONFLICT, without asking Allegro', async () => {
       store.getState().setUser(makeUser('main-shop', { refreshToken: 'r' }));
       const { fetchMock } = mockFetch(() => deviceCodeAnswer());
@@ -162,21 +147,13 @@ describe('connectAccount', () => {
 });
 
 describe('reauthorizeAccount', () => {
-   it('gives an account a new code and keeps its tokens and sync position', async () => {
+   it('gives an account a new code and keeps its tokens', async () => {
       const refresh = freshToken('alice');
       store.getState().setUser(
          makeUser('alice', {
             refreshToken: refresh,
             allegroLogin: 'alice_login',
             authProblem: 'TOKENS_REVOKED',
-            cursors: {
-               readyForProcessingOrders: {
-                  lastSyncUpdatedAt: '2026-12-01T00:00:00.000Z',
-               },
-               processingOrders: {
-                  lastSyncUpdatedAt: '2026-12-02T00:00:00.000Z',
-               },
-            },
          }),
       );
       mockFetch(() => deviceCodeAnswer(7));
@@ -193,9 +170,6 @@ describe('reauthorizeAccount', () => {
          refreshToken: refresh,
          authProblem: null,
          deviceCode: { value: 'device-7', used: false },
-         cursors: {
-            processingOrders: { lastSyncUpdatedAt: '2026-12-02T00:00:00.000Z' },
-         },
       });
    });
 

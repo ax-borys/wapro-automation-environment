@@ -1,19 +1,14 @@
 import { Hono } from 'hono';
-import type {
-   CreateOfferOutput,
-   GetAllOffersWithItemsOutput,
-   Offer,
-   UpdateAndUnlinkItemsOutput,
-} from '@wae/offer';
+import type { GetAllOffersWithItemsOutput } from '@wae/offer';
 import {
    createOffer,
    createOfferInputSchema,
    getAllOffers,
    getAllOffersWithItems,
    updateAndUnlinkItems,
-   updateAndUnlinkItemsSchema,
+   updateAndUnlinkItemsInputSchema,
 } from '@wae/offer';
-import type { ApiResponse } from '@wae/types';
+import type { ApiResponse, Item, Offer } from '@wae/contract';
 import { valibotJsonMiddleware } from '../helpers/valibot-middleware';
 
 import * as allegro from '@wae/allegro';
@@ -28,13 +23,13 @@ export const offer = new Hono()
          async (tx) => await createOffer(tx, offer),
       );
 
-      return c.json<ApiResponse<CreateOfferOutput>>({
+      return c.json<ApiResponse<Offer>>({
          data: result,
          error: null,
       });
    })
    .get('/', async (c) => {
-      const offers = await getAllOffers();
+      const offers = await db.transaction((tx) => getAllOffers(tx));
 
       return c.json<ApiResponse<Array<Offer>>>({
          data: offers,
@@ -42,7 +37,7 @@ export const offer = new Hono()
       });
    })
    .get('/include/items', async (c) => {
-      const offers = await getAllOffersWithItems();
+      const offers = await db.transaction((tx) => getAllOffersWithItems(tx));
 
       return c.json<ApiResponse<GetAllOffersWithItemsOutput>>({
          data: offers,
@@ -51,7 +46,7 @@ export const offer = new Hono()
    })
    .post(
       '/update-and-unlink-items-v2',
-      valibotJsonMiddleware(updateAndUnlinkItemsSchema),
+      valibotJsonMiddleware(updateAndUnlinkItemsInputSchema),
       async (c) => {
          const itemsInput = c.req.valid('json');
 
@@ -59,7 +54,7 @@ export const offer = new Hono()
             async (tx) => await updateAndUnlinkItems(tx, itemsInput),
          );
 
-         return c.json<ApiResponse<UpdateAndUnlinkItemsOutput>>(
+         return c.json<ApiResponse<Array<Item>>>(
             {
                data: updatedItems,
                error: null,
@@ -79,7 +74,7 @@ export const offer = new Hono()
  * changes are written; returns those offers.
  */
 export async function convertImgSrcToS128b(): Promise<Array<Offer>> {
-   const offers = await getAllOffers();
+   const offers = await db.transaction((tx) => getAllOffers(tx));
 
    const changed = offers
       .map((offer) => ({

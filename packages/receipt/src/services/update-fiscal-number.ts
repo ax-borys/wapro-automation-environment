@@ -1,6 +1,6 @@
 import { receiptsTable } from '@wae/db';
-import type { Tx } from '@wae/types';
-import { receiptInputSchema, receiptSchema } from '@wae/types';
+import type { Tx } from '@wae/db';
+import { receiptInputSchema, receiptSchema } from '@wae/contract';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { errorOccured } from '../errors';

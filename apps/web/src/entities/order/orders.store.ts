@@ -13,7 +13,7 @@ import {
    getReceiptStatus,
 } from './utils/get-document-status';
 import { formatFiscalNumber } from './utils/format-fiscal-number';
-import { assignKey, objectKeys } from '@wae/kernel';
+import { assignKey, objectKeys } from '@wae/lib';
 
 export type OrdersStore = {
    orders: Record<OrderModel['id'], OrderModel>;

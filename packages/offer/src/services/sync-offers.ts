@@ -1,92 +1,78 @@
 import { offersTable } from '@wae/db';
-import {
-   buildSrcExternalIdQueryCondition,
-   compareOffer,
-   mapBySrcExternalId,
-} from '@wae/kernel';
-import type { Offer, Tx } from '@wae/types';
-import { offerSchema } from '@wae/types';
-import { and, eq } from 'drizzle-orm';
+import { compareOffer } from '@wae/kernel';
+import { newId, uniqueBy } from '@wae/lib';
+import type { Offer } from '@wae/contract';
+import { channelOfferSchema, idSchema } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { and, eq, inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 import { createOffer } from './create-offer';
 import { updateAndUnlinkItems } from './update-and-unlink-items';
 
-const syncableOfferInputSchema = v.pick(offerSchema, [
-   'imgSrc',
-   'title',
-   'externalId',
-   'src',
-]);
+export const syncOffersInputSchema = v.object({
+   channelId: idSchema,
+   offers: v.array(channelOfferSchema),
+});
 
-type SyncableOffer = v.InferOutput<typeof syncableOfferInputSchema>;
+export type SyncOffersInput = v.InferOutput<typeof syncOffersInputSchema>;
 
-const syncOffersInputSchema = v.pipe(v.array(syncableOfferInputSchema));
-
-type SyncOffersInput = v.InferOutput<typeof syncOffersInputSchema>;
-
-type SyncOffersReturn = Array<Offer>;
-
-async function updateOfferData(
-   tx: Tx,
-   offerData: SyncableOffer,
-): Promise<Offer> {
-   const [updatedOffer] = await tx
-      .update(offersTable)
-      .set(offerData)
-      .where(
-         and(
-            eq(offersTable.src, offerData.src),
-            eq(offersTable.externalId, offerData.externalId),
-         ),
-      )
-      .returning();
-
-   return updatedOffer;
-}
-
+/**
+ * Creates a channel's unknown offers and updates the changed ones. A new title
+ * or image may mean another product, so a changed offer loses its products.
+ * When an offer is given twice, the last one counts. Returns the offers it
+ * created or updated.
+ */
 export async function syncOffers(
    tx: Tx,
-   input: SyncOffersInput,
-): Promise<SyncOffersReturn> {
-   if (!input.length) {
+   { channelId, offers }: SyncOffersInput,
+): Promise<Array<Offer>> {
+   if (!offers.length) {
       return [];
    }
 
-   const condition = buildSrcExternalIdQueryCondition(input);
-
-   const storedOffers = await tx.query.offersTable.findMany({
-      where: condition,
-   });
-
-   const [storedOffersBySrcExternalId, mapKey] =
-      mapBySrcExternalId(storedOffers);
-
-   const upsertedOffers: Array<Offer> = [];
-
-   for (const offerInput of input) {
-      const storedOffer = storedOffersBySrcExternalId.get(
-         mapKey(offerInput.src, offerInput.externalId),
+   const storedOffers = await tx
+      .select()
+      .from(offersTable)
+      .where(
+         and(
+            eq(offersTable.channelId, channelId),
+            inArray(
+               offersTable.externalId,
+               offers.map((offer) => offer.externalId),
+            ),
+         ),
       );
+   const storedByExternalId = new Map(
+      storedOffers.map((offer) => [offer.externalId, offer]),
+   );
+   const changedOffers: Array<Offer> = [];
 
-      if (!storedOffer) {
-         const createdOffer = await createOffer(tx, offerInput);
+   const uniqueOffers = uniqueBy(offers, (offer) => offer.externalId);
 
-         upsertedOffers.push(createdOffer);
-      } else {
-         const isSimilar = compareOffer(offerInput, storedOffer);
+   for (const { externalId, title, imgSrc } of uniqueOffers) {
+      const stored = storedByExternalId.get(externalId);
 
-         if (!isSimilar) {
-            const updatedOffer = await updateOfferData(tx, offerInput);
+      if (!stored) {
+         changedOffers.push(
+            await createOffer(tx, {
+               id: newId(),
+               channelId,
+               externalId,
+               title,
+               imgSrc,
+            }),
+         );
+      } else if (!compareOffer({ title, imgSrc }, stored)) {
+         const [updated] = await tx
+            .update(offersTable)
+            .set({ title, imgSrc })
+            .where(eq(offersTable.id, stored.id))
+            .returning();
 
-            await updateAndUnlinkItems(tx, {
-               offerId: updatedOffer.id,
-               items: [],
-            });
-
-            upsertedOffers.push(updatedOffer);
-         }
+         await updateAndUnlinkItems(tx, { offerId: updated.id, items: [] });
+         changedOffers.push(updated);
       }
    }
 
-   return upsertedOffers;
+   return changedOffers;
 }

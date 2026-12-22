@@ -15,7 +15,7 @@
       "@types/mssql": "^12.3.0",
       "@wae/address": "workspace:*",
       "@wae/allegro": "workspace:*",
-      "@wae/core": "workspace:*",
+      "@wae/lib": "workspace:*",
       "@wae/customer": "workspace:*",
       "@wae/db": "workspace:*",
       "@wae/error": "workspace:*",
@@ -34,7 +34,7 @@
    },
    "devDependencies": {
       "@types/node": "^26.1.1",
-      "@wae/types": "workspace:*",
+      "@wae/contract": "workspace:*",
       "tsx": "^4.23.0",
       "typescript": "^7.0.2",
       "@wae/test": "workspace:*"

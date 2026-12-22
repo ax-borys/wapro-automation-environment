@@ -9,9 +9,10 @@
    },
    "packageManager": "pnpm@10.33.0",
    "dependencies": {
+      "@wae/contract": "workspace:*",
       "@wae/db": "workspace:*",
       "@wae/kernel": "workspace:*",
-      "@wae/types": "workspace:*",
+      "@wae/lib": "workspace:*",
       "drizzle-orm": "1.0.0-rc.4",
       "valibot": "^1.4.2"
    }

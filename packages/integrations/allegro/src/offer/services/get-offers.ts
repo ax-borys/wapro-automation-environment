@@ -30,7 +30,7 @@ export async function getOffersById(
          'offer.id': uniqueIds.slice(i, i + OFFER_IDS_PER_REQUEST),
       });
 
-      offers.push(...response.offers.map(mapOffer));
+      offers.push(...response.offers.flatMap((offer) => mapOffer(offer) ?? []));
    }
 
    return offers;

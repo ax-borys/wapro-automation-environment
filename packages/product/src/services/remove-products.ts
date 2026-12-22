@@ -1,16 +1,11 @@
 import { itemsTable, productsTable } from '@wae/db';
-import type { Item, Product, Tx } from '@wae/types';
-import { productSchema } from '@wae/types';
+import type { Item, Product } from '@wae/contract';
+import type { Tx } from '@wae/db';
 import { inArray } from 'drizzle-orm';
-import * as v from 'valibot';
-
-const removeProductsInputSchema = v.array(productSchema.entries.id);
-
-type RemoveProductsInput = v.InferOutput<typeof removeProductsInputSchema>;
 
 export async function removeProductsById(
    tx: Tx,
-   productIdsInput: RemoveProductsInput,
+   productIdsInput: Array<Product['id']>,
 ): Promise<{ items: Array<Item>; products: Array<Product> }> {
    if (!productIdsInput.length) {
       return { items: [], products: [] };

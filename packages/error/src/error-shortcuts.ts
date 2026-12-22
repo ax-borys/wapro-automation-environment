@@ -12,3 +12,10 @@ export const invalidReference = (
    cause?: BaseError,
    details?: AppError['details'],
 ) => new AppError('INVALID_REFERENCE', msg, cause, details);
+
+/** The same thing exists already, with different data. */
+export const conflict = (
+   msg: string,
+   cause?: BaseError,
+   details?: AppError['details'],
+) => new AppError('CONFLICT', msg, cause, details);

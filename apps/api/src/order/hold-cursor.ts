@@ -1,6 +1,6 @@
 import { createCursor } from '@wae/allegro';
 import type { SyncCursor } from '@wae/allegro';
-import type { FullOrder } from '@wae/types';
+import type { FullOrder } from '@wae/contract';
 
 /**
  * Moves the cursor back to the oldest of the given pending orders, so the next

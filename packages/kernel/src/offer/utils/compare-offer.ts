@@ -1,6 +1,6 @@
-import type { Offer } from '@wae/types';
-import type { CompareEntityKeys } from '../../factories/create-compare-entity';
-import { createShallowCompareEntity } from '../../factories/create-compare-entity';
+import type { Offer } from '@wae/contract';
+import type { CompareEntityKeys } from '@wae/lib';
+import { createShallowCompareEntity } from '@wae/lib';
 
 export const compareOffer = createShallowCompareEntity([
    'title',

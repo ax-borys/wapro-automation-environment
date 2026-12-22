@@ -7,6 +7,9 @@ export const createDb = (pathToDbFile: string) =>
 
 export type Db = ReturnType<typeof createDb>;
 
+/** A transaction: what every service writes through. */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
 /** The migrations folder; resolved from the built dist/ next to it. */
 export const migrationsFolder = resolve(import.meta.dirname, '../drizzle');
 
@@ -53,3 +56,4 @@ export const db = new Proxy({} as Db, {
 });
 
 export * from './schemas';
+export { createObtainEntities } from './create-obtain-entities';
