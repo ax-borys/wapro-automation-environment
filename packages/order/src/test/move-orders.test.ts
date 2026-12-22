@@ -88,7 +88,12 @@ describe('order moves', () => {
                allowed:
                   isMoveDone(status, move) ||
                   canMoveOrder(
-                     { status, fulfillment: null, importFailure: null },
+                     {
+                        status,
+                        fulfillment: null,
+                        shipments: [],
+                        importFailure: null,
+                     },
                      move,
                   ),
             });
@@ -130,7 +135,7 @@ describe('order moves', () => {
       const pending = await seedOrder(channelId);
       const orders = await run('record', [done.id, pending.id]);
 
-      expect(orders.map((order) => order.id).sort()).toEqual(
+      expect(orders.sort()).toEqual(
          [done.id, pending.id].sort(),
       );
       expect(await stored(done.id)).toEqual(done);
@@ -138,19 +143,16 @@ describe('order moves', () => {
 
    it('records an order once in two simultaneous calls', async () => {
       const { id } = await seedOrder(channelId);
-      const results = await Promise.allSettled([
-         run('record', [id]),
-         run('record', [id]),
+      const recordAndRead = async () => {
+         await run('record', [id]);
+         return (await stored(id)).recordedAt;
+      };
+      const [first, second] = await Promise.all([
+         recordAndRead(),
+         recordAndRead(),
       ]);
-      const dates = results.flatMap((result) =>
-         result.status === 'fulfilled'
-            ? result.value.map((order) => order.recordedAt?.getTime())
-            : [],
-      );
 
-      expect(dates.length).toBeGreaterThan(0);
-      expect(new Set(dates)).toEqual(
-         new Set([(await stored(id)).recordedAt?.getTime()]),
-      );
+      expect(first).toBeInstanceOf(Date);
+      expect(second).toEqual(first);
    });
 });

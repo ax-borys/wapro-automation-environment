@@ -1,12 +1,12 @@
 import { fulfillmentsTable, trackingNumbersTable } from '@wae/db';
 import { CHANNEL_FULFILLMENT_STATUSES } from '@wae/contract';
 import { businessRuleViolation, invalidReference } from '@wae/error';
-import { isValidShipment } from '@wae/kernel';
+import { isHandedOver, isValidShipment } from '@wae/kernel';
 import type { Tx } from '@wae/db';
 import { idSchema } from '@wae/contract';
 import { eq, inArray } from 'drizzle-orm';
 import * as v from 'valibot';
-import { isOrderHandedOver, loadOrderFacts } from '../services/order-facts';
+import { loadOrderFacts } from '../services/order-facts';
 import { settleOrder } from '../services/settle-order';
 
 export const changeShippingStatusInputSchema = v.object({
@@ -28,7 +28,7 @@ export async function changeShippingStatus(
       !order.fulfillment ||
       order.status === 'CANCELLED' ||
       order.status === 'REFUNDED' ||
-      isOrderHandedOver(order)
+      isHandedOver(order)
    ) {
       const status = order.fulfillment?.status ?? order.status;
 

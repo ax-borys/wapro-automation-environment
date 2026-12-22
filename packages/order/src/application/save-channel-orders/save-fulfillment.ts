@@ -9,10 +9,10 @@ import type {
    Fulfillment,
 } from '@wae/contract';
 import type { Tx } from '@wae/db';
+import { isHandedOver, refundStatusOf } from '@wae/kernel';
 import { newId } from '@wae/lib';
 import { eq } from 'drizzle-orm';
 import type { OrderFacts } from '../../services/order-facts';
-import { isOrderHandedOver } from '../../services/order-facts';
 import {
    createAddress,
    deleteAddress,
@@ -151,10 +151,12 @@ export async function saveChannelStatus(
       return;
    }
 
+   // This pull may have refunded the rest of the order.
+   const orderStatus = refundStatusOf(order);
    const applies =
-      order.status !== 'CANCELLED' &&
-      order.status !== 'REFUNDED' &&
-      !isOrderHandedOver(order);
+      orderStatus !== 'CANCELLED' &&
+      orderStatus !== 'REFUNDED' &&
+      !isHandedOver(order);
 
    await tx
       .update(fulfillmentsTable)

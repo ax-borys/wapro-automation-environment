@@ -110,18 +110,14 @@ export const order = new Hono()
    .post('/cancel', json(cancelOrdersInputSchema), async (c) =>
       c.json(
          ok(
-            await changeAndPush(async (tx) =>
-               (await cancelOrders(tx, c.req.valid('json'))).map((o) => o.id),
-            ),
+            await changeAndPush((tx) => cancelOrders(tx, c.req.valid('json'))),
          ),
       ),
    )
    .post('/restore', json(restoreOrdersInputSchema), async (c) =>
       c.json(
          ok(
-            await changeAndPush(async (tx) =>
-               (await restoreOrders(tx, c.req.valid('json'))).map((o) => o.id),
-            ),
+            await changeAndPush((tx) => restoreOrders(tx, c.req.valid('json'))),
          ),
       ),
    )

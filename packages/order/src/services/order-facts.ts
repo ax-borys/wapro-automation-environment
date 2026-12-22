@@ -1,6 +1,5 @@
 import { positionsTable } from '@wae/db';
 import { invalidReference } from '@wae/error';
-import { isHandedOver } from '@wae/kernel';
 import type { Tx } from '@wae/db';
 import { eq } from 'drizzle-orm';
 
@@ -43,8 +42,3 @@ export async function orderOfPosition(tx: Tx, positionId: string) {
 
    return loadOrderFacts(tx, position.orderId);
 }
-
-/** Whether the buyer got, or is getting, something of the order. */
-export const isOrderHandedOver = (order: OrderFacts) =>
-   order.fulfillment !== null &&
-   isHandedOver({ ...order, fulfillment: order.fulfillment });

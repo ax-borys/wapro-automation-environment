@@ -8,16 +8,11 @@ import {
 import type { PositionModel, ShipmentModel } from '../types';
 
 /** Staff set the shipping status until something is handed over. */
-export function canChangeShipping(order: FullOrder): boolean {
-   const { fulfillment, status } = order;
-
-   return (
-      fulfillment !== null &&
-      status !== 'CANCELLED' &&
-      status !== 'REFUNDED' &&
-      !isHandedOver({ ...order, fulfillment })
-   );
-}
+export const canChangeShipping = (order: FullOrder): boolean =>
+   order.fulfillment !== null &&
+   order.status !== 'CANCELLED' &&
+   order.status !== 'REFUNDED' &&
+   !isHandedOver(order);
 
 /** The buyer can get the items by hand only when no parcel is on its way. */
 export const canMarkDelivered = ({

@@ -1,4 +1,4 @@
-import { isRefundNeeded } from '@wae/kernel';
+import { isRefundNeeded, recordBlocker } from '@wae/kernel';
 import type { OrderModel } from '../types';
 import { isMissingProduct } from './position-products';
 
@@ -26,26 +26,21 @@ export type OrderStage =
 type StageOrder = Pick<OrderModel, 'original' | 'draft' | 'isRecording'>;
 
 function pendingStage({ original, draft, isRecording }: StageOrder): OrderStage {
-   const { importFailure, fulfillment, requiredDocumentType } = original;
-
    if (isRecording) {
       return 'recording';
    }
-   if (importFailure && importFailure.dismissedAt === null) {
-      return 'outdated';
-   }
-   if (fulfillment?.status === 'CANCELLED') {
-      return 'empty';
-   }
-   if (fulfillment?.status === 'SUSPENDED') {
-      return 'on-hold';
+
+   const blocker = recordBlocker(original);
+
+   if (blocker) {
+      return blocker;
    }
    if (original.positions.some(isMissingProduct)) {
       return 'unlinked';
    }
 
    const number =
-      requiredDocumentType === 'INVOICE'
+      original.requiredDocumentType === 'INVOICE'
          ? draft.invoiceNumber
          : draft.fiscalNumber;
 

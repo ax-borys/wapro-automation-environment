@@ -1,9 +1,8 @@
 import { ordersTable } from '@wae/db';
 import type { Tx } from '@wae/db';
-import { canChannelRestore } from '@wae/kernel';
+import { canChannelRestore, isHandedOver } from '@wae/kernel';
 import { eq } from 'drizzle-orm';
 import type { OrderFacts } from '../../services/order-facts';
-import { isOrderHandedOver } from '../../services/order-facts';
 import { markCancelled, markPending } from '../../services/move-orders';
 
 const setSourceCancelledAt = (tx: Tx, id: string, date: Date | null) =>
@@ -24,7 +23,7 @@ export async function applyChannelCancellation(
    if (cancelledAt) {
       // Counted once, so an order staff restored stays restored. While
       // something is handed over it isn't counted: it applies once nothing is.
-      if (order.sourceCancelledAt || isOrderHandedOver(order)) {
+      if (order.sourceCancelledAt || isHandedOver(order)) {
          return;
       }
 

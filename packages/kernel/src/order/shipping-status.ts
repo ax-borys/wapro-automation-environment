@@ -3,18 +3,16 @@ import type { Fulfillment, Order, Position, Return } from '@wae/contract';
 
 type FulfillmentStatus = Fulfillment['status'];
 
-/** Shipping statuses of an order with something handed over. */
-export const HANDED_OVER_STATUSES = [
-   'SHIPPED',
-   'PARTIALLY_RETURNED',
-   'RETURNED',
-   'DELIVERED',
-] as const satisfies ReadonlyArray<FulfillmentStatus>;
-
 const isBeforeShipping = (
    status: FulfillmentStatus,
 ): status is (typeof CHANNEL_FULFILLMENT_STATUSES)[number] =>
    CHANNEL_FULFILLMENT_STATUSES.some((s) => s === status);
+
+/** What says whether the buyer got something. A FullOrder fits. */
+export type HandoverFacts = {
+   fulfillment: Pick<Fulfillment, 'deliveredAt'> | null;
+   shipments: Array<{ trackingNumbers: Array<{ markedAt: Date | null }> }>;
+};
 
 /** Everything the shipping status follows from. A FullOrder fits. */
 export type ShippingFacts = Pick<Order, 'status'> & {
@@ -31,12 +29,13 @@ export type ShippingFacts = Pick<Order, 'status'> & {
 };
 
 /** A shipment is valid while one of its numbers isn't marked. */
-export const isValidShipment = (shipment: ShippingFacts['shipments'][number]) =>
-   shipment.trackingNumbers.some((number) => number.markedAt === null);
+export const isValidShipment = (
+   shipment: HandoverFacts['shipments'][number],
+) => shipment.trackingNumbers.some((number) => number.markedAt === null);
 
 /** Whether the buyer got, or is getting, something: a parcel or a handover. */
-export const isHandedOver = (facts: ShippingFacts) =>
-   facts.fulfillment.deliveredAt !== null ||
+export const isHandedOver = (facts: HandoverFacts) =>
+   Boolean(facts.fulfillment?.deliveredAt) ||
    facts.shipments.some(isValidShipment);
 
 /**

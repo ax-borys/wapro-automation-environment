@@ -1,12 +1,14 @@
 import type { Fulfillment, ImportFailure, Order } from '@wae/contract';
 import { RECORDED_STATUSES } from '@wae/contract';
-import { HANDED_OVER_STATUSES } from './shipping-status';
+import type { HandoverFacts } from './shipping-status';
+import { isHandedOver } from './shipping-status';
 
 export type OrderStatus = Order['status'];
 
 /** A FullOrder fits. */
 export type OrderState = Pick<Order, 'status'> & {
-   fulfillment: Pick<Fulfillment, 'status'> | null;
+   fulfillment: Pick<Fulfillment, 'status' | 'deliveredAt'> | null;
+   shipments: HandoverFacts['shipments'];
    importFailure: Pick<ImportFailure, 'dismissedAt'> | null;
 };
 
@@ -36,38 +38,59 @@ export const isRecorded = (status: OrderStatus) =>
 export const isMoveDone = (status: OrderStatus, move: OrderMove) =>
    move === 'record' ? isRecorded(status) : status === ORDER_MOVES[move].to;
 
-/**
- * Shipping statuses that keep a pending order from being recorded: it's on
- * hold, or the channel removed all its items, so there is nothing to record.
- */
-export const UNRECORDABLE_SHIPPING = [
-   'SUSPENDED',
-   'CANCELLED',
-] as const satisfies ReadonlyArray<Fulfillment['status']>;
+/** What keeps an order from making a move. */
+export type MoveBlocker =
+   /** The move doesn't start from its status. */
+   | 'status'
+   /** The channel's last change couldn't be saved: our copy is outdated. */
+   | 'outdated'
+   /** The channel removed every item, so there's nothing to record. */
+   | 'empty'
+   /** Shipping is suspended. */
+   | 'on-hold'
+   /** Staff mark the shipments, or clear the delivery, first. */
+   | 'handed-over';
 
-const isHandedOverStatus = (status: Fulfillment['status'] | undefined) =>
-   HANDED_OVER_STATUSES.some((s) => s === status);
-
-/** Pure, so the web app's buttons follow the same rules as the services. */
-export function canMoveOrder(order: OrderState, move: OrderMove): boolean {
-   if (order.status !== ORDER_MOVES[move].from) {
-      return false;
+/** What keeps a pending order from being recorded. */
+export function recordBlocker(
+   order: Pick<OrderState, 'importFailure' | 'fulfillment'>,
+): 'outdated' | 'empty' | 'on-hold' | null {
+   // Staff can accept an outdated copy by dismissing the failure.
+   if (order.importFailure && order.importFailure.dismissedAt === null) {
+      return 'outdated';
    }
 
-   const shipping = order.fulfillment?.status;
+   switch (order.fulfillment?.status) {
+      case 'CANCELLED':
+         return 'empty';
+      case 'SUSPENDED':
+         return 'on-hold';
+      default:
+         return null;
+   }
+}
+
+/**
+ * Why the order can't make the move; null = it can. Pure, so the web app and
+ * the services follow the same rules.
+ */
+export function moveBlocker(
+   order: OrderState,
+   move: OrderMove,
+): MoveBlocker | null {
+   if (order.status !== ORDER_MOVES[move].from) {
+      return 'status';
+   }
 
    switch (move) {
       case 'record':
-         // Not while our copy is outdated, unless staff accepted it.
-         return (
-            (order.importFailure === null ||
-               order.importFailure.dismissedAt !== null) &&
-            !UNRECORDABLE_SHIPPING.some((s) => s === shipping)
-         );
+         return recordBlocker(order);
       case 'cancel':
-         // Staff mark the shipments, or clear the delivery, first.
-         return !isHandedOverStatus(shipping);
+         return isHandedOver(order) ? 'handed-over' : null;
       case 'restore':
-         return true;
+         return null;
    }
 }
+
+export const canMoveOrder = (order: OrderState, move: OrderMove): boolean =>
+   moveBlocker(order, move) === null;

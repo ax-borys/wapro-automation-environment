@@ -1,5 +1,5 @@
 import type { OrderMove, OrderState, OrderStatus } from './order-moves';
-import { canMoveOrder, isMoveDone } from './order-moves';
+import { canMoveOrder, isMoveDone, moveBlocker } from './order-moves';
 
 const MOVES: Array<OrderMove> = ['record', 'cancel', 'restore'];
 
@@ -8,9 +8,19 @@ const state = (
    overrides: Partial<OrderState> = {},
 ): OrderState => ({
    status,
-   fulfillment: { status: 'READY' },
+   fulfillment: { status: 'READY', deliveredAt: null },
+   shipments: [],
    importFailure: null,
    ...overrides,
+});
+
+const shipping = (status: 'CANCELLED' | 'SUSPENDED') => ({
+   status,
+   deliveredAt: null,
+});
+
+const parcel = (markedAt: Date | null) => ({
+   trackingNumbers: [{ markedAt }],
 });
 
 const allowed = (order: OrderState) =>
@@ -27,25 +37,32 @@ describe('canMoveOrder()', () => {
       expect(allowed(state(status))).toEqual(moves);
    });
 
-   it.each(['SHIPPED', 'PARTIALLY_RETURNED', 'RETURNED', 'DELIVERED'] as const)(
-      'records but does not cancel a %s order',
-      (status) => {
-         const order = state('PENDING', { fulfillment: { status } });
+   it.each<[string, Partial<OrderState>]>([
+      ['with a valid parcel', { shipments: [parcel(null)] }],
+      [
+         'delivered by hand',
+         { fulfillment: { status: 'DELIVERED', deliveredAt: new Date() } },
+      ],
+   ])('records but does not cancel an order %s', (_, overrides) => {
+      expect(allowed(state('PENDING', overrides))).toEqual(['record']);
+   });
 
-         expect(allowed(order)).toEqual(['record']);
-      },
-   );
+   it('cancels an order whose parcels are all marked invalid', () => {
+      const order = state('PENDING', { shipments: [parcel(new Date())] });
+
+      expect(canMoveOrder(order, 'cancel')).toBe(true);
+   });
 
    it('cancels an order whose items were all removed', () => {
-      const order = state('PENDING', { fulfillment: { status: 'CANCELLED' } });
+      const order = state('PENDING', { fulfillment: shipping('CANCELLED') });
 
       expect(canMoveOrder(order, 'cancel')).toBe(true);
    });
 
    it.each<[string, Partial<OrderState>]>([
       ['failed to update', { importFailure: { dismissedAt: null } }],
-      ['is suspended', { fulfillment: { status: 'SUSPENDED' } }],
-      ['has no items left', { fulfillment: { status: 'CANCELLED' } }],
+      ['is suspended', { fulfillment: shipping('SUSPENDED') }],
+      ['has no items left', { fulfillment: shipping('CANCELLED') }],
    ])('only cancels an order that %s', (_, overrides) => {
       expect(allowed(state('PENDING', overrides))).toEqual(['cancel']);
    });
@@ -57,6 +74,18 @@ describe('canMoveOrder()', () => {
             'record',
          ),
       ).toBe(true);
+   });
+});
+
+describe('moveBlocker()', () => {
+   it.each<[string, OrderMove, Partial<OrderState>]>([
+      ['outdated', 'record', { importFailure: { dismissedAt: null } }],
+      ['empty', 'record', { fulfillment: shipping('CANCELLED') }],
+      ['on-hold', 'record', { fulfillment: shipping('SUSPENDED') }],
+      ['handed-over', 'cancel', { shipments: [parcel(null)] }],
+      ['status', 'restore', {}],
+   ])('says that %s keeps it from a %s', (blocker, move, overrides) => {
+      expect(moveBlocker(state('PENDING', overrides), move)).toBe(blocker);
    });
 });
 

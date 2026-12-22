@@ -11,7 +11,7 @@ import { idSchema, parsedOrdersSchema } from '@wae/contract';
 import * as v from 'valibot';
 import { newId } from '@wae/lib';
 import { and, eq } from 'drizzle-orm';
-import { HANDED_OVER_STATUSES, isRecorded } from '@wae/kernel';
+import { isHandedOver, isRecorded } from '@wae/kernel';
 import { loadOrderFacts } from '../../services/order-facts';
 import { createContact, updateContact } from '../../services/save-contact';
 import { settleOrder } from '../../services/settle-order';
@@ -112,11 +112,7 @@ async function updateOrder(
    stored: Order,
    incoming: ChannelOrder,
 ): Promise<void> {
-   const { fulfillment } = await loadOrderFacts(tx, stored.id);
-   // Who gets the items is fixed once they're on their way.
-   const isHandedOver =
-      fulfillment !== null &&
-      HANDED_OVER_STATUSES.some((s) => s === fulfillment.status);
+   const before = await loadOrderFacts(tx, stored.id);
 
    await tx
       .update(ordersTable)
@@ -137,9 +133,15 @@ async function updateOrder(
    await savePositions(tx, stored, incoming, deliveryMethodId);
    await savePayments(tx, stored.id, incoming.payments);
 
-   if (fulfillment && !isHandedOver) {
+   // Who gets the items is fixed once they're on their way.
+   if (before.fulfillment && !isHandedOver(before)) {
       await updateContact(tx, stored.buyerId, incoming.buyer);
-      await updateFulfillment(tx, fulfillment, incoming, deliveryMethodId);
+      await updateFulfillment(
+         tx,
+         before.fulfillment,
+         incoming,
+         deliveryMethodId,
+      );
    }
 }
 
@@ -157,7 +159,6 @@ async function saveRecordedOrder(
    await saveShipments(tx, stored, incoming.shipments);
    await refundRemovals(tx, await loadOrderFacts(tx, stored.id));
    await clearFailure(tx, stored.channelId, stored.externalId);
-   await settleOrder(tx, stored.id);
    await saveChannelStatus(
       tx,
       await loadOrderFacts(tx, stored.id),
@@ -191,8 +192,6 @@ async function saveOrder(
 
    await saveShipments(tx, order, incoming.shipments);
    await clearFailure(tx, channel.id, incoming.externalId);
-   // Handed over or not, as of this pull's tracking numbers.
-   await settleOrder(tx, order.id);
    await applyChannelCancellation(
       tx,
       await loadOrderFacts(tx, order.id),
