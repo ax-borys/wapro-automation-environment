@@ -1,5 +1,6 @@
 services:
    web:
+      restart: unless-stopped
       build:
          context: .
          dockerfile: apps/web/Dockerfile
@@ -10,6 +11,7 @@ services:
          - main
 
    api:
+      restart: unless-stopped
       build:
          context: .
          dockerfile: apps/api/Dockerfile
