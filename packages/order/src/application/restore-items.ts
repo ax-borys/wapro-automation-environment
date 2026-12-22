@@ -2,6 +2,7 @@ import { positionsTable } from '@wae/db';
 import type { Tx } from '@wae/db';
 import { idSchema } from '@wae/contract';
 import { businessRuleViolation } from '@wae/error';
+import { restorableQuantity } from '@wae/kernel';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { orderOfPosition } from '../services/order-facts';
@@ -38,8 +39,7 @@ export async function restoreItems(
       );
    }
 
-   // Before recording, only the channel removes items.
-   const removed = position.removedQuantity + position.restoredQuantity;
+   const removed = restorableQuantity(order, position);
 
    if (input.quantity > removed) {
       throw businessRuleViolation(

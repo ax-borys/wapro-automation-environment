@@ -1,9 +1,9 @@
 import { importFailuresTable, trackedOrdersTable } from '@wae/db';
-import { RECORDED_STATUSES } from '@wae/contract';
 import { invalidReference } from '@wae/error';
 import type { TrackOrdersInput } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { idSchema } from '@wae/contract';
+import { isRecorded } from '@wae/kernel';
 import { newId } from '@wae/lib';
 import { and, eq, lt } from 'drizzle-orm';
 import * as v from 'valibot';
@@ -38,7 +38,7 @@ export async function ordersToTrack(
       orders: rows.map((row) => ({
          externalId: row.externalId,
          sourceUpdatedAt: row.sourceUpdatedAt,
-         recorded: RECORDED_STATUSES.some((s) => s === row.order?.status),
+         recorded: row.order !== null && isRecorded(row.order.status),
       })),
    };
 }

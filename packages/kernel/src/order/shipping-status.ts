@@ -3,7 +3,8 @@ import type { Fulfillment, Order, Position } from '@wae/contract';
 
 type FulfillmentStatus = Fulfillment['status'];
 
-const isBeforeShipping = (
+/** Whether staff and the channel set it; the others follow from facts. */
+export const isBeforeShipping = (
    status: FulfillmentStatus,
 ): status is (typeof CHANNEL_FULFILLMENT_STATUSES)[number] =>
    CHANNEL_FULFILLMENT_STATUSES.some((s) => s === status);

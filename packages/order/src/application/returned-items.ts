@@ -1,6 +1,6 @@
 import { positionsTable } from '@wae/db';
 import { businessRuleViolation } from '@wae/error';
-import { isPositionHandedOver, refundableQuantity } from '@wae/kernel';
+import { maxReturnedQuantity } from '@wae/kernel';
 import type { Tx } from '@wae/db';
 import { idSchema } from '@wae/contract';
 import { eq } from 'drizzle-orm';
@@ -25,20 +25,13 @@ async function setReturnedQuantity(
       throw businessRuleViolation('Only items can come back.');
    }
 
-   if (quantity > position.returnedQuantity) {
-      if (!isPositionHandedOver(order, positionId)) {
-         throw businessRuleViolation(
-            'These items were never handed over, so they cannot come back.',
-         );
-      }
+   const most = maxReturnedQuantity(order, position);
 
-      const most = refundableQuantity(position);
-
-      if (quantity > most) {
-         throw businessRuleViolation(
-            `At most ${most} of these items can come back.`,
-         );
-      }
+   if (quantity > most) {
+      throw businessRuleViolation(
+         `At most ${most} of these items can come back: only items that ` +
+            'were handed over and not removed.',
+      );
    }
 
    await tx

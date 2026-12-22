@@ -1,7 +1,7 @@
 import { fulfillmentsTable, trackingNumbersTable } from '@wae/db';
 import { CHANNEL_FULFILLMENT_STATUSES } from '@wae/contract';
 import { businessRuleViolation, invalidReference } from '@wae/error';
-import { isHandedOver, isValidShipment } from '@wae/kernel';
+import { canChangeShipping, deliveryProblem, markingProblem } from '@wae/kernel';
 import type { Tx } from '@wae/db';
 import { idSchema } from '@wae/contract';
 import { eq, inArray } from 'drizzle-orm';
@@ -24,12 +24,7 @@ export async function changeShippingStatus(
 ): Promise<Array<string>> {
    const order = await loadOrderFacts(tx, input.orderId);
 
-   if (
-      !order.fulfillment ||
-      order.status === 'CANCELLED' ||
-      order.status === 'REFUNDED' ||
-      isHandedOver(order)
-   ) {
+   if (!order.fulfillment || !canChangeShipping(order)) {
       const status = order.fulfillment?.status ?? order.status;
 
       throw businessRuleViolation(
@@ -88,17 +83,10 @@ export async function markTrackingNumbers(
    );
 
    for (const { number, shipment } of changing) {
-      if (shipment.order.status === 'CANCELLED') {
-         throw businessRuleViolation(
-            `Can't change ${number}: order ${shipment.order.externalId} ` +
-               'is cancelled. Restore it first.',
-         );
-      }
+      const problem = markingProblem(shipment.order, shipment.positions);
 
-      if (shipment.positions.some((p) => p.returnedQuantity > 0)) {
-         throw businessRuleViolation(
-            `Can't change ${number}: its items have been returned.`,
-         );
+      if (problem) {
+         throw businessRuleViolation(`Can't change ${number}: ${problem}.`);
       }
    }
 
@@ -142,30 +130,20 @@ export async function setDelivered(
    const order = await loadOrderFacts(tx, input.orderId);
    const { fulfillment } = order;
 
-   if (!fulfillment) {
-      throw businessRuleViolation(`Order ${order.externalId} has no shipping.`);
-   }
-
-   if (input.delivered === (fulfillment.deliveredAt !== null)) {
+   if (input.delivered === Boolean(fulfillment?.deliveredAt)) {
       return [order.id];
    }
 
-   if (input.delivered && order.status === 'CANCELLED') {
-      throw businessRuleViolation(
-         `Order ${order.externalId} is cancelled. Restore it first.`,
-      );
-   }
+   const problem = input.delivered ? deliveryProblem(order) : null;
 
-   if (input.delivered && order.shipments.some(isValidShipment)) {
-      throw businessRuleViolation(
-         `Order ${order.externalId} has a valid shipment. Mark it first.`,
-      );
+   if (problem) {
+      throw businessRuleViolation(`Order ${order.externalId} ${problem}.`);
    }
 
    await tx
       .update(fulfillmentsTable)
       .set({ deliveredAt: input.delivered ? new Date() : null })
-      .where(eq(fulfillmentsTable.id, fulfillment.id));
+      .where(eq(fulfillmentsTable.orderId, order.id));
    await settleOrder(tx, order.id);
 
    return [order.id];

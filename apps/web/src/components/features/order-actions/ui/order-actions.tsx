@@ -2,7 +2,12 @@
 
 import type { FullOrder } from '@wae/contract';
 import { CHANNEL_FULFILLMENT_STATUSES } from '@wae/contract';
-import { canMoveOrder, canRefund } from '@wae/kernel';
+import {
+   canChangeShipping,
+   canMoveOrder,
+   canRefund,
+   deliveryProblem,
+} from '@wae/kernel';
 import {
    ArrowCounterClockwiseIcon,
    ArrowsClockwiseIcon,
@@ -35,8 +40,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { shippingLabel } from '@/components/ui/order-card';
 import {
-   canChangeShipping,
-   canMarkDelivered,
    returnPositions,
    useOrderChanges,
    useOrdersStore,
@@ -154,7 +157,7 @@ function ShippingItems({ order }: { order: FullOrder }) {
                </DropdownMenuSubContent>
             </DropdownMenuSub>
          ) : null}
-         {isDelivered || canMarkDelivered(order) ? (
+         {isDelivered || deliveryProblem(order) === null ? (
             <DropdownMenuItem
                onSelect={() =>
                   void setDelivered({

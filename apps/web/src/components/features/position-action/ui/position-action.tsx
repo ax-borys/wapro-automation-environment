@@ -1,12 +1,13 @@
 'use client';
 
 import { LinkIcon } from '@phosphor-icons/react';
+import { restorableQuantity } from '@wae/kernel';
 import { EditOffer } from '@/components/features/edit-offer';
 import { MapDeliveryMethod } from '@/components/features/map-delivery-method';
 import { RestoreItems } from '@/components/features/restore-items';
 import { Button } from '@/components/ui/button';
 import type { OrderModel, PositionModel } from '@/entities/order';
-import { isMissingProduct, restorableQuantity } from '@/entities/order';
+import { isMissingProduct } from '@/entities/order';
 
 const linkButton = (
    <Button size="xs" variant="destructive">

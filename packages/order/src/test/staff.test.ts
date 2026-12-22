@@ -410,7 +410,7 @@ describe('returns', () => {
    it('refuse items never handed over, and the delivery', async () => {
       const { mug, delivery } = await savedOrder(false);
 
-      await expect(setReturned(mug.id, 1)).rejects.toThrow('never handed over');
+      await expect(setReturned(mug.id, 1)).rejects.toThrow('At most 0');
       await expect(setReturned(delivery.id, 1)).rejects.toThrow('Only items');
    });
 });

@@ -1,9 +1,10 @@
 'use client';
 
 import { CheckIcon, XIcon } from '@phosphor-icons/react';
+import { markingProblem } from '@wae/kernel';
 import { Button } from '@/components/ui/button';
 import type { OrderModel, ShipmentModel, TrackingNumber } from '@/entities/order';
-import { canMarkTrackingNumbers, useOrderChanges } from '@/entities/order';
+import { useOrderChanges } from '@/entities/order';
 
 /** Marks a number invalid, or valid again. Nothing when it can't be changed. */
 export function MarkTrackingNumber({
@@ -18,7 +19,7 @@ export function MarkTrackingNumber({
    const { markTrackingNumbers } = useOrderChanges();
    const isMarked = number.markedAt !== null;
 
-   return canMarkTrackingNumbers(order, shipment) ? (
+   return markingProblem(order, shipment.positions) === null ? (
       <Button
          size="xs"
          variant="ghost"

@@ -1,7 +1,7 @@
 'use client';
 
 import type { FullOrder } from '@wae/contract';
-import { refundableQuantity } from '@wae/kernel';
+import { maxReturnedQuantity } from '@wae/kernel';
 import { useState } from 'react';
 import { KeyReturnIcon } from '@phosphor-icons/react';
 import {
@@ -81,7 +81,7 @@ export function ReturnItemsDialog({
                         <QuantityInput
                            label={`Returned items of ${position.title}`}
                            value={chosen[position.id] ?? recorded}
-                           max={refundableQuantity(position)}
+                           max={maxReturnedQuantity(order, position)}
                            onChange={(quantity) =>
                               setChosen((all) => ({
                                  ...all,

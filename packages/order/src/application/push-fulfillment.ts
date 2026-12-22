@@ -1,9 +1,6 @@
 import { fulfillmentsTable } from '@wae/db';
-import { CHANNEL_FULFILLMENT_STATUSES } from '@wae/contract';
-import type {
-   ChannelFulfillmentStatus,
-   PushFulfillmentInput,
-} from '@wae/contract';
+import type { PushFulfillmentInput } from '@wae/contract';
+import { isBeforeShipping } from '@wae/kernel';
 import type { Tx } from '@wae/db';
 import { idSchema, pushedFulfillmentSchema } from '@wae/contract';
 import { eq } from 'drizzle-orm';
@@ -11,11 +8,6 @@ import * as v from 'valibot';
 import { loadOrderFacts } from '../services/order-facts';
 import type { OrderIdInput } from '../utils/schemas';
 import { orderIdInputSchema } from '../utils/schemas';
-
-const isChannelStatus = (
-   status: string | undefined,
-): status is ChannelFulfillmentStatus =>
-   CHANNEL_FULFILLMENT_STATUSES.some((s) => s === status);
 
 export const fulfillmentPushOfInputSchema = orderIdInputSchema;
 
@@ -39,7 +31,7 @@ export async function fulfillmentPushOf(
       status:
          order.status === 'CANCELLED' && order.cancelledBy === 'STAFF'
             ? 'CANCELLED'
-            : isChannelStatus(shipping)
+            : shipping && isBeforeShipping(shipping)
               ? shipping
               : null,
       invalidTrackingNumbers: numbers
