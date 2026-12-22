@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
@@ -14,6 +14,7 @@ import {
    initDb,
    invoicesTable,
    itemsTable,
+   migrateDb,
    offersTable,
    ordersTable,
    paymentsTable,
@@ -23,7 +24,6 @@ import {
    receiptsTable,
    refundsTable,
    returnsTable,
-   schemaSqlFile,
    shipmentPositionsTable,
    shipmentsTable,
    trackedOrdersTable,
@@ -80,7 +80,7 @@ export function useTestDb() {
       db = initDb(testFilePath);
       assertTestDb();
 
-      await db.$client.executeMultiple(readFileSync(schemaSqlFile, 'utf8'));
+      await migrateDb(db);
    });
 
    beforeEach(async () => {

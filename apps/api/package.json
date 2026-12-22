@@ -7,6 +7,7 @@
       "dev": "tsx watch src/index.ts",
       "build": "tsc -b && tsdown",
       "start": "node dist/index.mjs",
+      "convert-old-db": "node dist/convert-old-db.mjs",
       "deploy": "pnpm deploy ./out"
    },
    "dependencies": {

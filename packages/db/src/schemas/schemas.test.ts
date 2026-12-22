@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId } from '@wae/lib';
-import { createDb, schemaSqlFile } from '../index';
+import { createDb, isOldDb, migrateDb } from '../index';
 import type { Db } from '../index';
 import {
    addressesTable,
@@ -34,7 +34,7 @@ let channelId: string;
 beforeAll(async () => {
    dir = mkdtempSync(join(tmpdir(), 'wae-db-'));
    db = createDb(join(dir, 'test.db'));
-   await db.$client.executeMultiple(readFileSync(schemaSqlFile, 'utf8'));
+   await migrateDb(db);
 
    channelId = newId();
    await db.insert(channelsTable).values({
@@ -448,5 +448,20 @@ describe('schemas', () => {
          db.insert(ordersTable).values(order),
          'FOREIGN KEY',
       );
+   });
+});
+
+describe('migrateDb()', () => {
+   it('is safe to repeat', async () => {
+      await expect(migrateDb(db)).resolves.toBeUndefined();
+      expect(await isOldDb(db)).toBe(false);
+   });
+
+   it('refuses a database with the old structure', async () => {
+      const old = createDb(join(dir, 'old.db'));
+      await old.$client.execute('CREATE TABLE recipients (id integer)');
+
+      await expect(migrateDb(old)).rejects.toThrow('old structure');
+      old.$client.close();
    });
 });

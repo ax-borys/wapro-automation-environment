@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { drizzle } from 'drizzle-orm/libsql';
+import { migrate } from 'drizzle-orm/libsql/migrator';
 import { relations } from './schemas';
 
 /**
@@ -27,14 +28,28 @@ export type Db = ReturnType<typeof createDb>;
 /** A transaction: what every service writes through. */
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-/** The migrations folder; resolved from the built dist/ next to it. */
-export const migrationsFolder = resolve(import.meta.dirname, '../drizzle');
+/** Resolved from the built dist/ next to it. */
+const migrationsFolder = resolve(import.meta.dirname, '../drizzle');
 
-/**
- * The whole schema as SQL, written by the build. Tests create their database
- * from it while the schema is being redesigned and has no migration yet.
- */
-export const schemaSqlFile = resolve(import.meta.dirname, '../dist/schema.sql');
+/** Whether the file is from before orders became channel-independent. */
+export async function isOldDb(database: Db): Promise<boolean> {
+   const { rows } = await database.$client.execute(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recipients'",
+   );
+
+   return rows.length > 0;
+}
+
+/** Creates the tables in an empty file, or brings them up to date. */
+export async function migrateDb(database: Db): Promise<void> {
+   if (await isOldDb(database)) {
+      throw new Error(
+         'This database has the old structure. Convert it into a new file (see "Moving to the new database" in docs/architecture/orders.md) or set DB_FILE_PATH to a file that does not exist yet.',
+      );
+   }
+
+   await migrate(database, { migrationsFolder });
+}
 
 let instance: Db | null = null;
 export let filePath: string | null;

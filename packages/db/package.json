@@ -3,8 +3,8 @@
    "private": true,
    "type": "module",
    "scripts": {
-      "build": "tsc -b && tsdown && pnpm build:sql",
-      "build:sql": "drizzle-kit export --dialect sqlite --schema ./src/schemas/index.ts > dist/schema.sql"
+      "build": "tsc -b && tsdown",
+      "generate": "drizzle-kit generate"
    },
    "dependencies": {
       "@libsql/client": "^0.17.4",

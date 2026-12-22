@@ -11,7 +11,7 @@ const dbPath = path.resolve(dbFile);
 
 export default defineConfig({
    out: './drizzle',
-   schema: './src/schemas/',
+   schema: './src/schemas/index.ts',
    dialect: 'sqlite',
    dbCredentials: {
       url: `file:${dbPath}`,

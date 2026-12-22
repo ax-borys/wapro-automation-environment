@@ -1,7 +1,7 @@
 import path from 'node:path';
 
 import { runtimeError } from '@wae/lib';
-import { initDb } from '@wae/db';
+import { initDb, migrateDb } from '@wae/db';
 
 if (!process.env.DB_FILE_PATH) {
    throw runtimeError('DB_FILE_PATH is not provided.');
@@ -14,4 +14,4 @@ const dbFilePath = path.resolve(process.env.DB_FILE_PATH);
 
 console.log('Path: ', dbFilePath);
 
-initDb(dbFilePath);
+await migrateDb(initDb(dbFilePath));
