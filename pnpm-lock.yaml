@@ -209,6 +209,12 @@ importers:
       '@wae/allegro':
         specifier: workspace:*
         version: link:../../packages/integrations/allegro
+      '@wae/channel':
+        specifier: workspace:*
+        version: link:../../packages/channel
+      '@wae/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
       '@wae/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -258,9 +264,6 @@ importers:
       '@types/node':
         specifier: ^26.1.1
         version: 26.2.0
-      '@wae/contract':
-        specifier: workspace:*
-        version: link:../../packages/contract
       '@wae/test':
         specifier: workspace:*
         version: link:../../packages/test
@@ -397,6 +400,31 @@ importers:
       '@wae/api':
         specifier: workspace:*
         version: link:../../apps/api
+
+  packages/channel:
+    dependencies:
+      '@wae/contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@wae/db':
+        specifier: workspace:*
+        version: link:../db
+      '@wae/error':
+        specifier: workspace:*
+        version: link:../error
+      '@wae/lib':
+        specifier: workspace:*
+        version: link:../lib
+      drizzle-orm:
+        specifier: 1.0.0-rc.4
+        version: 1.0.0-rc.4(@libsql/client@0.17.4)(@types/mssql@12.3.0(supports-color@7.2.0))(mssql@12.7.0(supports-color@7.2.0))(valibot@1.4.2(typescript@7.0.2))(zod@4.4.3)
+      valibot:
+        specifier: ^1.4.2
+        version: 1.4.2(typescript@7.0.2)
+    devDependencies:
+      '@wae/test':
+        specifier: workspace:*
+        version: link:../test
 
   packages/contract:
     dependencies:

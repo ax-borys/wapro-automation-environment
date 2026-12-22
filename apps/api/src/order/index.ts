@@ -1,257 +1,266 @@
-import { requiredEnv } from '@wae/lib';
-import { Hono } from 'hono';
-import * as allegro from '@wae/allegro';
-import * as v from 'valibot';
-import type {
-   ApiResponse,
-   FullOrder,
-   invoiceSchema,
-   receiptSchema,
-} from '@wae/contract';
-import type { FetchOrdersInput } from '@wae/order';
+import { idSchema } from '@wae/contract';
+import type { FullOrder } from '@wae/contract';
+import type { Tx } from '@wae/db';
+import { db } from '@wae/db';
 import {
-   changeRequiredDocumentType,
-   changeRequiredDocumentTypeInputSchema,
-   fetchOrders,
-   fetchOrdersInputSchema,
-   fulfillOrders,
-   getFulfilledOrdersByFilter,
-   getFulfilledOrdersByFilterInputSchema,
    cancelOrders,
    cancelOrdersInputSchema,
-   syncOrders,
-   syncOrdersInputSchema,
+   changeRequiredDocumentType,
+   changeRequiredDocumentTypeInputSchema,
+   changeShippingStatus,
+   changeShippingStatusInputSchema,
+   dismissFailure,
+   dismissFailureInputSchema,
+   getFinishedOrders,
+   getFinishedOrdersInputSchema,
+   getImportFailures,
+   getOrders,
+   getOrdersToRefund,
+   getWorklist,
+   getWorklistInputSchema,
+   markTrackingNumbers,
+   markTrackingNumbersInputSchema,
+   recordReturn,
+   recordReturnInputSchema,
+   refundOrder,
+   restoreItems,
+   restoreItemsInputSchema,
+   restoreOrders,
+   restoreOrdersInputSchema,
+   setDelivered,
+   setDeliveredInputSchema,
+   trackOrder,
+   trackOrderInputSchema,
+   undoReturn,
+   undoReturnInputSchema,
+   untrackOrder,
 } from '@wae/order';
-import { db } from '@wae/db';
-import { valibotJsonMiddleware } from '../helpers/valibot-middleware';
-import { createReceiptInputSchema, createReceipts } from '@wae/receipt';
-import { approveInvoiceInputSchema, approveInvoices } from '@wae/invoice';
-import { waproConfig } from '../receipt/wapro-config';
-import { saveAllegroOrders } from './save-allegro-orders';
-import { holdCursorAtPendingOrders } from './hold-cursor';
+import {
+   updateFiscalNumber,
+   updateFiscalNumberInputSchema,
+} from '@wae/receipt';
+import { Hono } from 'hono';
+import * as v from 'valibot';
+import { ok } from '../helpers/ok';
+import {
+   valibotJsonMiddleware as json,
+   valibotQueryMiddleware as query,
+} from '../helpers/valibot-middleware';
+import { pushShipping } from '../sync/push-shipping';
+import { syncChannels } from '../sync/sync-channels';
+import { recordInputSchema, recordWithDocuments } from './record';
+import { refundsInputSchema } from './refunds';
 
+/** The order an item belongs to, which the answer returns as it is now. */
+const ofOrder = { orderId: idSchema };
+
+/** Runs a change, then loads the orders it returned the ids of. */
+async function change(
+   run: (tx: Tx) => Promise<Array<string>>,
+): Promise<Array<FullOrder>> {
+   const ids = await db.transaction(run);
+
+   return db.transaction((tx) => getOrders(tx, ids));
+}
+
+/** Like change(), and tells the orders' channels. */
+async function changeAndPush(run: (tx: Tx) => Promise<Array<string>>) {
+   const orders = await change(run);
+
+   await pushShipping(orders);
+
+   return orders;
+}
+
+/** Every change answers with the changed orders. */
 export const order = new Hono()
-   .put(
-      '/required-document-type',
-      valibotJsonMiddleware(changeRequiredDocumentTypeInputSchema),
-      async (c) => {
-         const input = c.req.valid('json');
+   .post('/sync', async (c) => c.json(ok(await syncChannels())))
+   .get('/worklist', query(getWorklistInputSchema), async (c) => {
+      const input = c.req.valid('query');
 
-         const order = await db.transaction(async (tx) =>
-            changeRequiredDocumentType(tx, input),
-         );
+      return c.json(ok(await db.transaction((tx) => getWorklist(tx, input))));
+   })
+   .get('/finished', query(getFinishedOrdersInputSchema), async (c) => {
+      const input = c.req.valid('query');
 
-         return c.json<ApiResponse<typeof order>>({
-            data: order,
-            error: null,
-         });
-      },
-   )
-   .post(
-      '/fulfill/orders',
-
-      valibotJsonMiddleware(
-         v.pipe(
-            v.array(
-               v.union([createReceiptInputSchema, approveInvoiceInputSchema]),
-            ),
-            v.nonEmpty(),
+      return c.json(
+         ok(await db.transaction((tx) => getFinishedOrders(tx, input))),
+      );
+   })
+   .get('/attention', async (c) =>
+      c.json(
+         ok(
+            await db.transaction(async (tx) => ({
+               toRefund: await getOrdersToRefund(tx),
+               failures: await getImportFailures(tx),
+            })),
          ),
       ),
-      async (c) => {
-         type CreateReceiptInput = v.InferOutput<
-            typeof createReceiptInputSchema
-         >;
-         type ApproveInvoiceInput = v.InferOutput<
-            typeof approveInvoiceInputSchema
-         >;
-
-         type Receipt = v.InferOutput<typeof receiptSchema>;
-         type Invoice = v.InferOutput<typeof invoiceSchema>;
-
-         const ordersDataInput = c.req.valid('json');
-
-         const result = await db.transaction(async (tx) => {
-            const createReceiptsInput: Array<CreateReceiptInput> = [];
-            const approveInvoicesInput: Array<ApproveInvoiceInput> = [];
-
-            ordersDataInput.forEach((orderDataInput) => {
-               if ('fiscalNumber' in orderDataInput) {
-                  createReceiptsInput.push(orderDataInput);
-               } else {
-                  approveInvoicesInput.push(orderDataInput);
-               }
-            });
-
-            const receipts = createReceiptsInput.length
-               ? await createReceipts(tx, createReceiptsInput, waproConfig)
-               : [];
-
-            const invoices = approveInvoicesInput.length
-               ? await approveInvoices(tx, approveInvoicesInput)
-               : [];
-
-            const receiptsAndInvoices: Array<Receipt | Invoice> = [
-               ...receipts,
-               ...invoices,
-            ];
-
-            await fulfillOrders(
-               tx,
-               receiptsAndInvoices.map(({ orderId }) => ({ id: orderId })),
-            );
-
-            return receiptsAndInvoices;
-         });
-
-         return c.json<ApiResponse<typeof result>>({
-            data: result,
-            error: null,
-         });
-      },
    )
-   .post(
-      '/orders/fulfilled',
-      valibotJsonMiddleware(getFulfilledOrdersByFilterInputSchema),
+   .post('/record', json(recordInputSchema), async (c) =>
+      c.json(ok(await recordWithDocuments(c.req.valid('json')))),
+   )
+   .put('/fiscal-number', json(updateFiscalNumberInputSchema), async (c) =>
+      c.json(
+         ok(
+            await change(async (tx) => [
+               (await updateFiscalNumber(tx, c.req.valid('json'))).orderId,
+            ]),
+         ),
+      ),
+   )
+   .post('/cancel', json(cancelOrdersInputSchema), async (c) =>
+      c.json(
+         ok(
+            await changeAndPush(async (tx) =>
+               (await cancelOrders(tx, c.req.valid('json'))).map((o) => o.id),
+            ),
+         ),
+      ),
+   )
+   .post('/restore', json(restoreOrdersInputSchema), async (c) =>
+      c.json(
+         ok(
+            await changeAndPush(async (tx) =>
+               (await restoreOrders(tx, c.req.valid('json'))).map((o) => o.id),
+            ),
+         ),
+      ),
+   )
+   .put(
+      '/document-type',
+      json(changeRequiredDocumentTypeInputSchema),
+      async (c) =>
+         c.json(
+            ok(
+               await change(async (tx) => [
+                  (await changeRequiredDocumentType(tx, c.req.valid('json')))
+                     .id,
+               ]),
+            ),
+         ),
+   )
+   .put(
+      '/shipping-status',
+      json(changeShippingStatusInputSchema),
       async (c) => {
          const input = c.req.valid('json');
 
-         const data = await getFulfilledOrdersByFilter(input);
-
-         return c.json<ApiResponse<Array<FullOrder>>>({
-            data,
-            error: null,
-         });
+         return c.json(
+            ok(
+               await changeAndPush(async (tx) => {
+                  await changeShippingStatus(tx, input);
+                  return [input.orderId];
+               }),
+            ),
+         );
       },
    )
-   .get('/orders/pending', async (c) => {
-      const cursorName = 'processingOrders';
-
-      const usersInfo = allegro.getUserNames().map((name) => ({
-         name,
-         cursor: allegro.fetchCursor(name, cursorName),
-      }));
-
-      const pulled = await allegro.pullProcessingOrdersSince(usersInfo);
-      const allegroOrders = Object.values(pulled).flatMap(
-         ({ orders }) => orders,
-      );
-
-      const result = await db.transaction(async (tx) => {
-         await saveAllegroOrders(tx, allegroOrders);
-         // Saving leaves existing orders as they are, so update them here.
-         await syncOrders(tx, v.parse(syncOrdersInputSchema, allegroOrders));
-
-         const fetchOrdersFilter = v.parse(fetchOrdersInputSchema, {
-            status: 'PROCESSING',
-            // Also checked to be a valid date at startup (config/init-allegro-storage.ts).
-            createdAtGte: requiredEnv(
-               'ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE',
+   .put(
+      '/tracking-numbers',
+      json(markTrackingNumbersInputSchema),
+      async (c) =>
+         c.json(
+            ok(
+               await changeAndPush((tx) =>
+                  markTrackingNumbers(tx, c.req.valid('json')),
+               ),
             ),
-         } satisfies FetchOrdersInput);
+         ),
+   )
+   .put('/delivered', json(setDeliveredInputSchema), async (c) => {
+      const input = c.req.valid('json');
 
-         return fetchOrders(tx, fetchOrdersFilter);
-      });
-
-      const pendingAllegroOrders = result.filter(
-         (order) => order.src === 'allegro',
+      return c.json(
+         ok(
+            await changeAndPush(async (tx) => {
+               await setDelivered(tx, input);
+               return [input.orderId];
+            }),
+         ),
       );
+   })
+   .put(
+      '/restored-items',
+      json(v.object({ ...restoreItemsInputSchema.entries, ...ofOrder })),
+      async (c) => {
+         const { orderId, ...input } = c.req.valid('json');
 
-      // Cursors move only after the orders are safely stored, and never past an
-      // order that is still pending.
-      for (const [name, { cursor }] of Object.entries(pulled)) {
-         allegro.saveCursor(
-            name,
-            cursorName,
-            holdCursorAtPendingOrders(cursor, pendingAllegroOrders),
+         return c.json(
+            ok(
+               await changeAndPush(async (tx) => {
+                  await restoreItems(tx, input);
+                  return [orderId];
+               }),
+            ),
          );
-      }
+      },
+   )
+   .post('/refunds', json(refundsInputSchema), async (c) => {
+      const { orderId, refunds } = c.req.valid('json');
 
-      return c.json<ApiResponse<Array<FullOrder>>>({
-         data: result,
-         error: null,
-      });
+      return c.json(
+         ok(
+            await change(async (tx) => {
+               for (const refund of refunds) {
+                  await refundOrder(tx, { ...refund, orderId });
+               }
+
+               return [orderId];
+            }),
+         ),
+      );
    })
    .post(
-      '/orders/cancel',
-      valibotJsonMiddleware(cancelOrdersInputSchema),
+      '/returns',
+      json(v.object({ ...recordReturnInputSchema.entries, ...ofOrder })),
       async (c) => {
-         const cancelOrdersInput = c.req.valid('json');
+         const { orderId, ...input } = c.req.valid('json');
 
-         const cancelledOrders = await db.transaction((tx) =>
-            cancelOrders(tx, cancelOrdersInput),
+         return c.json(
+            ok(
+               await change(async (tx) => {
+                  await recordReturn(tx, input);
+                  return [orderId];
+               }),
+            ),
          );
-
-         return c.json<ApiResponse<typeof cancelledOrders>>({
-            data: cancelledOrders,
-            error: null,
-         });
       },
    )
-   .get('/mock/orders/peinding', async (c) => {
-      const orders = [
-         {
-            id: 1001,
-            customerId: 501,
-            fulfilledAt: new Date('2025-01-15T14:30:00Z'),
-            customer: {
-               id: 501,
-               firstName: 'Anna',
-               lastName: 'Kowalska',
-               companyName: null,
-               email: 'anna.kowalska@example.com',
-               phoneNumber: '+48123456789',
-               externalId: 'cust_ext_501',
-            },
-            positions: [
-               {
-                  orderId: 1001,
-                  offer: {
-                     id: 1,
-                     externalId: '1',
-                     src: 'curl',
-                     title: 'Geforce RTX 5090',
-                     imgSrc: 'http://localhost:8082/public/rtx5090.jpg',
-                     approved: true,
-                  },
-                  quantity: 2,
-                  price: 20_000,
-               },
-               {
-                  orderId: 1001,
-                  offer: {
-                     id: 2,
-                     externalId: '2',
-                     src: 'curl',
-                     title: 'Geforce RTX 5080',
-                     imgSrc: 'http://localhost:8082/public/rtx5080.png',
-                     approved: true,
-                  },
-                  quantity: 1,
-                  price: 6500,
-               },
-            ],
-            externalId: 'order_ext_1001',
-            src: 'shop_a',
-            status: 'COMPLETED',
-            totalToPay: 46_500,
-            totalPaid: 46_500,
-            paymentMethod: 'PREPAID' as const,
-            deliveryAddress: {
-               postalCode: '00-001',
-               street: 'Marszałkowska 10',
-               apartament: '4B',
-               countryCode: 'PL',
-               city: 'Warsaw',
-            },
-            packages: 1,
-            preparedAt: new Date('2025-01-14T09:00:00Z'),
-            createdAt: new Date('2025-01-12T10:15:00Z'),
-         },
-      ];
+   .post(
+      '/returns/undo',
+      json(v.object({ ...undoReturnInputSchema.entries, ...ofOrder })),
+      async (c) => {
+         const { orderId, ...input } = c.req.valid('json');
 
-      return c.json<ApiResponse<typeof orders>>({
-         data: orders,
-         error: null,
-      });
+         return c.json(
+            ok(
+               await change(async (tx) => {
+                  await undoReturn(tx, input);
+                  return [orderId];
+               }),
+            ),
+         );
+      },
+   )
+   .put(
+      '/tracked',
+      json(v.object({ ...trackOrderInputSchema.entries, tracked: v.boolean() })),
+      async (c) => {
+         const { tracked, ...input } = c.req.valid('json');
+
+         return c.json(
+            ok(
+               await change(async (tx) => {
+                  await (tracked ? trackOrder : untrackOrder)(tx, input);
+                  return [input.orderId];
+               }),
+            ),
+         );
+      },
+   )
+   .post('/failures/dismiss', json(dismissFailureInputSchema), async (c) => {
+      await db.transaction((tx) => dismissFailure(tx, c.req.valid('json')));
+
+      return c.json(ok(null));
    });

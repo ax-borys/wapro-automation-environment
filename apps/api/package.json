@@ -14,6 +14,8 @@
       "@hono/valibot-validator": "^0.6.1",
       "@types/mssql": "^12.3.0",
       "@wae/allegro": "workspace:*",
+      "@wae/channel": "workspace:*",
+      "@wae/contract": "workspace:*",
       "@wae/db": "workspace:*",
       "@wae/error": "workspace:*",
       "@wae/invoice": "workspace:*",
@@ -32,7 +34,6 @@
    },
    "devDependencies": {
       "@types/node": "^26.1.1",
-      "@wae/contract": "workspace:*",
       "tsx": "^4.23.0",
       "typescript": "^7.0.2",
       "@wae/test": "workspace:*"

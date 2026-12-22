@@ -1,9 +1,11 @@
-const SECONDS_PER_UNIT = new Map([
-   ['s', 1],
-   ['m', 60],
-   ['h', 60 * 60],
+const UNITS_BY_SIZE = [
    ['d', 24 * 60 * 60],
-]);
+   ['h', 60 * 60],
+   ['m', 60],
+   ['s', 1],
+] as const;
+
+const SECONDS_PER_UNIT = new Map<string, number>(UNITS_BY_SIZE);
 
 const DURATION = /^(\d+)([smhd])$/;
 
@@ -27,4 +29,15 @@ export function toSeconds(duration: Duration): number {
    }
 
    return Number(amount) * secondsPerUnit;
+}
+
+/** The shortest duration for a number of seconds: 3600 → '1h', 90 → '90s'. */
+export function toDuration(seconds: number): Duration {
+   for (const [unit, size] of UNITS_BY_SIZE) {
+      if (seconds >= size && seconds % size === 0) {
+         return `${seconds / size}${unit}`;
+      }
+   }
+
+   return `${seconds}s`;
 }

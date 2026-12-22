@@ -1,6 +1,5 @@
-// Only 'true' turns it on: Boolean('false') would be true as well.
-const mockingServiceMode = process.env.ALLEGRO_MOCKING_SERVICE_MODE === 'true';
+import { isAllegroMocked } from '../is-mocked';
 
-export const obtainAccessToken = mockingServiceMode
+export const obtainAccessToken = isAllegroMocked
    ? (await import('./services/obtain-auth-tokens.mock')).obtainAccessToken
    : (await import('./services/obtain-auth-tokens')).obtainAccessToken;

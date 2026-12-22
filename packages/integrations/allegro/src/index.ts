@@ -1,6 +1,6 @@
 export { createAllegroAdapter } from './adapter';
 
-export { originalImgSrcTos128b } from './utils/originalImgSrcTos128b';
+export { isAllegroMocked } from './is-mocked';
 
 export { AllegroError } from './error/allegro-error';
 export {
@@ -10,7 +10,5 @@ export {
    type AppStore,
    type User,
 } from './store/store';
-
-export { getUserNames } from './utils/users';
 
 export * from './account';

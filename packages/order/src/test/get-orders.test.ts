@@ -1,0 +1,137 @@
+import { seedChannel } from '@wae/test';
+import { db } from '@wae/db';
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+   cancelOrders,
+   dismissFailure,
+   getFinishedOrders,
+   getImportFailures,
+   getOrdersToRefund,
+   getWorklist,
+} from '../index';
+import {
+   channelOrder,
+   later,
+   mug,
+   parcel,
+   record,
+   save,
+   spoon,
+   storedOrder,
+} from './fixtures';
+
+const HOUR = 60 * 60 * 1000;
+const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
+
+let channelId = '';
+beforeEach(async () => {
+   ({ id: channelId } = await seedChannel());
+});
+
+const externalIds = (orders: Array<{ externalId: string }>) =>
+   orders.map((o) => o.externalId).sort();
+
+const worklist = (finishedSince: Date) =>
+   db.transaction((tx) => getWorklist(tx, { finishedSince }));
+const finished = (from: Date, to: Date) =>
+   db.transaction((tx) => getFinishedOrders(tx, { from, to }));
+const toRefund = () => db.transaction(getOrdersToRefund);
+const failures = () => db.transaction(getImportFailures);
+
+describe('getWorklist() and getFinishedOrders()', () => {
+   it('keep finished orders by when they were finished', async () => {
+      await save(channelId, [channelOrder({ externalId: 'recorded' })]);
+      await record((await storedOrder()).id);
+      await save(channelId, [
+         channelOrder({ externalId: 'cancelled', cancelledAt: later(0) }),
+         channelOrder({ externalId: 'pending' }),
+      ]);
+
+      expect(externalIds(await worklist(ago(1)))).toEqual([
+         'cancelled',
+         'pending',
+         'recorded',
+      ]);
+      expect(externalIds(await worklist(ago(-1)))).toEqual(['pending']);
+      expect(externalIds(await finished(ago(1), ago(-1)))).toEqual([
+         'cancelled',
+         'recorded',
+      ]);
+      expect(await finished(ago(3), ago(2))).toEqual([]);
+   });
+});
+
+describe('getOrdersToRefund()', () => {
+   it('finds shipped orders the channel removed items from', async () => {
+      await save(channelId, [channelOrder({ shipments: [parcel()] })]);
+      await record((await storedOrder()).id);
+
+      expect(await toRefund()).toEqual([]);
+
+      await save(
+         channelId,
+         [
+            channelOrder({
+               sourceUpdatedAt: later(1),
+               shipments: [parcel()],
+               positions: [mug, { ...spoon, quantity: 0 }],
+            }),
+         ],
+         ['order-1'],
+      );
+      expect(externalIds(await toRefund())).toEqual(['order-1']);
+   });
+});
+
+describe('getImportFailures()', () => {
+   it('says whether the order is in WAE, until staff dismiss it', async () => {
+      await save(channelId, [channelOrder()]);
+      const { id: orderId } = await storedOrder();
+
+      await save(channelId, [
+         channelOrder({ sourceUpdatedAt: later(1), total: 1 }),
+         channelOrder({ externalId: 'new', total: 1 }),
+      ]);
+
+      const open = await failures();
+
+      expect(open).toHaveLength(2);
+      expect(open).toContainEqual(
+         expect.objectContaining({ externalId: 'order-1', orderId }),
+      );
+      expect(open).toContainEqual(
+         expect.objectContaining({
+            externalId: 'new',
+            orderId: null,
+            channel: { type: 'ALLEGRO', name: 'Allegro' },
+         }),
+      );
+
+      for (const { id: failureId } of open) {
+         await db.transaction((tx) => dismissFailure(tx, { failureId }));
+      }
+      expect(await failures()).toEqual([]);
+   });
+});
+
+describe('recording an order with no items left', () => {
+   it('is refused, but the order can be cancelled', async () => {
+      await save(channelId, [channelOrder()]);
+      await save(channelId, [
+         channelOrder({
+            sourceUpdatedAt: later(1),
+            positions: [
+               { ...mug, quantity: 0 },
+               { ...spoon, quantity: 0 },
+            ],
+         }),
+      ]);
+      const { id, fulfillment } = await storedOrder();
+
+      expect(fulfillment?.status).toBe('CANCELLED');
+      await expect(record(id)).rejects.toThrow('PENDING, CANCELLED');
+      await expect(
+         db.transaction((tx) => cancelOrders(tx, [id])),
+      ).resolves.toHaveLength(1);
+   });
+});

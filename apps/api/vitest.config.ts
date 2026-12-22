@@ -15,6 +15,7 @@ const config: ViteUserConfig = mergeConfig(
             ALLEGRO_MOCKING_SERVICE_MODE: '',
             ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE:
                '2026-01-01T00:00:00.000Z',
+            WAPRO_MOCKING_SERVICE_MODE: 'true',
             WAPRO_COMPANY_ID: '1',
             WAPRO_CASH_REGISTER_ID: '1',
             WAPRO_USER_ID: '1',

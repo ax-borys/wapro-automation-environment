@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import * as allegro from '@wae/allegro';
+import { disableChannel } from '@wae/channel';
+import { db } from '@wae/db';
 import type { ApiResponse } from '@wae/contract';
 import {
    valibotJsonMiddleware,
@@ -54,9 +56,16 @@ export const allegroRoutes = new Hono()
 
       return c.json<ApiResponse<Account>>({ data: account, error: null });
    })
-   .delete('/accounts/:name', accountNameParam, (c) => {
+   .delete('/accounts/:name', accountNameParam, async (c) => {
       const { name } = c.req.valid('param');
+      const { allegroLogin } = allegro.getAccount(name);
       const removed = allegro.disconnectAccount(name);
+
+      if (allegroLogin !== null) {
+         await db.transaction((tx) =>
+            disableChannel(tx, { type: 'ALLEGRO', externalId: allegroLogin }),
+         );
+      }
 
       return c.json<ApiResponse<typeof removed>>({
          data: removed,

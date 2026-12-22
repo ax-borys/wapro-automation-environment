@@ -36,6 +36,15 @@ export const isRecorded = (status: OrderStatus) =>
 export const isMoveDone = (status: OrderStatus, move: OrderMove) =>
    move === 'record' ? isRecorded(status) : status === ORDER_MOVES[move].to;
 
+/**
+ * Shipping statuses that keep a pending order from being recorded: it's on
+ * hold, or the channel removed all its items, so there is nothing to record.
+ */
+export const UNRECORDABLE_SHIPPING = [
+   'SUSPENDED',
+   'CANCELLED',
+] as const satisfies ReadonlyArray<Fulfillment['status']>;
+
 const isHandedOverStatus = (status: Fulfillment['status'] | undefined) =>
    HANDED_OVER_STATUSES.some((s) => s === status);
 
@@ -49,11 +58,11 @@ export function canMoveOrder(order: OrderState, move: OrderMove): boolean {
 
    switch (move) {
       case 'record':
-         // Our copy is outdated (unless staff accepted it), or it's on hold.
+         // Not while our copy is outdated, unless staff accepted it.
          return (
             (order.importFailure === null ||
                order.importFailure.dismissedAt !== null) &&
-            shipping !== 'SUSPENDED'
+            !UNRECORDABLE_SHIPPING.some((s) => s === shipping)
          );
       case 'cancel':
          // Staff mark the shipments, or clear the delivery, first.

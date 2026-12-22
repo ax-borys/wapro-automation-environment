@@ -1,0 +1,341 @@
+import type { FakeAccount } from '@wae/allegro/testing';
+import { fakeAllegro, rawOrder, rawShipment } from '@wae/allegro/testing';
+import { channelsTable, db } from '@wae/db';
+import { newId } from '@wae/lib';
+import { testClient } from 'hono/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { app } from '../app';
+import { addAllegroUser } from '../test/allegro';
+import { parseErrorBody } from '../test/error-body';
+
+const client = testClient(app);
+const { order } = client;
+
+const START_OF_TIME = { query: { finishedSince: '2026-01-01T00:00:00.000Z' } };
+
+const worklist = async () =>
+   (await (await order.worklist.$get(START_OF_TIME)).json()).data ?? [];
+const attention = async () => (await (await order.attention.$get()).json()).data;
+const sync = async () => (await (await order.sync.$post()).json()).data;
+
+/** A connected account whose orders the test can change. */
+function connect(name: string, orders: FakeAccount['orders']): FakeAccount {
+   return {
+      token: addAllegroUser(name).accessToken ?? '',
+      offers: ['offer-1', 'offer-2'],
+      orders,
+      shipments: {},
+   };
+}
+
+/** Links every offer to a product, so orders can be recorded. */
+async function linkOffers() {
+   const products = (await (await client.product.$get()).json()).data ?? [];
+   const offers = (await (await client.offer.$get()).json()).data ?? [];
+
+   for (const { id: offerId } of offers) {
+      await client.offer.items.$put({
+         json: { offerId, items: [{ productId: products[0].id, quantity: 1 }] },
+      });
+   }
+}
+
+const record = (orderId: string, fiscalNumber = 'W000001') =>
+   order.record.$post({ json: { receipts: [{ orderId, fiscalNumber }] } });
+
+/** One order of alice's, pulled and ready to be recorded. */
+async function pulledOrder() {
+   const alice = connect('alice', [
+      rawOrder('order-1', { offerIds: ['offer-1', 'offer-2'] }),
+   ]);
+
+   fakeAllegro({ alice });
+   await sync();
+   await linkOffers();
+
+   const [{ id }] = await worklist();
+
+   return { id, alice };
+}
+
+describe('POST /order/sync', () => {
+   it('does not call Allegro when there are no accounts', async () => {
+      const { fetchMock } = fakeAllegro({});
+
+      await expect(sync()).resolves.toEqual([]);
+      expect(fetchMock).not.toHaveBeenCalled();
+   });
+
+   it('saves the orders of every account, each in its own channel', async () => {
+      const { ordersRequests } = fakeAllegro({
+         alice: connect('alice', [rawOrder('order-1')]),
+         bob: connect('bob', [rawOrder('order-2')]),
+      });
+
+      expect(await sync()).toEqual([
+         { channel: 'alice', error: null },
+         { channel: 'bob', error: null },
+      ]);
+      expect(
+         Object.fromEntries(
+            (await worklist()).map((o) => [o.channel.name, o.externalId]),
+         ),
+      ).toEqual({ alice: 'order-1', bob: 'order-2' });
+      expect(ordersRequests()).not.toHaveLength(0);
+   });
+
+   it('goes on when one account fails, and keeps its cursor', async () => {
+      vi.spyOn(console, 'error').mockReturnValue();
+      const bob = connect('bob', [rawOrder('order-2')]);
+
+      connect('alice', []);
+      // Allegro knows no token of alice's.
+      fakeAllegro({ bob });
+
+      expect(await sync()).toEqual([
+         { channel: 'alice', error: expect.any(String) },
+         { channel: 'bob', error: null },
+      ]);
+      expect(await worklist()).toHaveLength(1);
+
+      const channels = await db.select().from(channelsTable);
+
+      expect(
+         Object.fromEntries(channels.map((c) => [c.externalId, c.syncCursor])),
+      ).toEqual({ alice: null, bob: '2026-12-01T10:00:00.000Z' });
+   });
+
+   it('pulls a seller connected under two names once', async () => {
+      const alice = connect('alice', [rawOrder('order-1')]);
+
+      addAllegroUser('alice-again', { allegroLogin: 'alice' });
+      fakeAllegro({ alice });
+
+      expect(await sync()).toHaveLength(1);
+      expect(await worklist()).toHaveLength(1);
+   });
+
+   it('runs once for simultaneous calls', async () => {
+      const { ordersRequests } = fakeAllegro({
+         alice: connect('alice', [rawOrder('order-1')]),
+      });
+
+      await Promise.all([sync(), sync()]);
+      expect(ordersRequests()).toHaveLength(1);
+   });
+});
+
+describe('POST /order/record', () => {
+   it('records a receipt, and again changes nothing', async () => {
+      const { id } = await pulledOrder();
+      const first = (await (await record(id)).json()).data;
+
+      expect(first).toMatchObject([
+         { status: 'RECORDED', receipt: { fiscalNumber: 'W000001' } },
+      ]);
+      expect((await (await record(id)).json()).data).toEqual(first);
+      expect((await record(id, 'W000002')).status).toBe(409);
+   });
+
+   it('records an invoice that exists in WAPRO', async () => {
+      const { id } = await pulledOrder();
+
+      await order['document-type'].$put({
+         json: { orderId: id, requiredDocumentType: 'INVOICE' },
+      });
+
+      const approve = (number: string) =>
+         order.record.$post({ json: { invoices: [{ orderId: id, number }] } });
+
+      expect((await approve('XX 1/2026')).status).toBe(422);
+      expect((await worklist())[0].status).toBe('PENDING');
+      expect((await (await approve('FV 1/2026')).json()).data).toMatchObject([
+         { status: 'RECORDED', invoice: { number: 'FV 1/2026' } },
+      ]);
+   });
+
+   it('leaves the order pending when its receipt fails', async () => {
+      fakeAllegro({ alice: connect('alice', [rawOrder('order-1')]) });
+      await sync();
+
+      const [{ id }] = await worklist();
+      const response = await record(id);
+
+      // Its offer has no product.
+      expect(response.status).toBe(422);
+      expect(parseErrorBody(await response.json()).error.message).toContain(
+         "isn't linked",
+      );
+      expect((await worklist())[0]).toMatchObject({
+         status: 'PENDING',
+         receipt: null,
+      });
+   });
+
+   it.each([[{}], [{ receipts: [] }]])('refuses %o', async (json) => {
+      const response = await app.request('/order/record', {
+         method: 'POST',
+         body: JSON.stringify(json),
+         headers: { 'Content-Type': 'application/json' },
+      });
+
+      expect(response.status).toBe(400);
+   });
+});
+
+describe('a recorded order the channel removes items from', () => {
+   it('needs a refund when it was shipped, until staff confirm it', async () => {
+      const { id, alice } = await pulledOrder();
+
+      await record(id);
+      alice.shipments = {
+         'order-1': [
+            rawShipment('parcel', ['order-1-line-0', 'order-1-line-1']),
+         ],
+      };
+      for (const offerIds of [['offer-1', 'offer-2'], ['offer-1']]) {
+         alice.orders = [
+            {
+               ...rawOrder('order-1', { offerIds }),
+               fulfillment: {
+                  status: 'SENT',
+                  shipmentSummary: { lineItemsSent: 'ALL' },
+               },
+            },
+         ];
+         await sync();
+      }
+
+      const [needing] = (await attention())?.toRefund ?? [];
+
+      expect(needing.fulfillment?.status).toBe('SHIPPED');
+
+      const removed = needing.positions.find((p) => p.sourceQuantity === 0);
+      const refunded = await order.refunds.$post({
+         json: {
+            orderId: id,
+            refunds: [
+               {
+                  id: newId(),
+                  positionId: removed?.id ?? '',
+                  amount: 10_000,
+                  quantity: 1,
+               },
+            ],
+         },
+      });
+
+      expect((await refunded.json()).data).toMatchObject([
+         {
+            status: 'PARTIALLY_REFUNDED',
+            fulfillment: { status: 'PARTIALLY_RETURNED' },
+         },
+      ]);
+      expect((await attention())?.toRefund).toEqual([]);
+   });
+
+   it('saves all refunds of a request or none', async () => {
+      const { id } = await pulledOrder();
+
+      await record(id);
+
+      const [{ positions }] = await worklist();
+      const [item] = positions.filter((p) => p.kind === 'PRODUCT');
+      const response = await order.refunds.$post({
+         json: {
+            orderId: id,
+            refunds: [
+               { id: newId(), positionId: item.id, amount: 100, quantity: 1 },
+               { id: newId(), positionId: null, amount: 99_999_999 },
+            ],
+         },
+      });
+
+      expect(response.status).toBe(422);
+      expect((await worklist())[0]).toMatchObject({
+         status: 'RECORDED',
+         refunds: [],
+      });
+   });
+});
+
+describe('staff changes', () => {
+   it('cancel, restore and hold an order', async () => {
+      const { id } = await pulledOrder();
+      const cancelled = await order.cancel.$post({ json: [id] });
+
+      expect((await cancelled.json()).data).toMatchObject([
+         { status: 'CANCELLED', cancelledBy: 'STAFF' },
+      ]);
+
+      const restored = await order.restore.$post({ json: [id] });
+
+      expect((await restored.json()).data).toMatchObject([
+         { status: 'PENDING' },
+      ]);
+      await order['shipping-status'].$put({
+         json: { orderId: id, status: 'SUSPENDED' },
+      });
+      expect((await record(id)).status).toBe(422);
+   });
+
+   it('deliver an order by hand, take items back and undo it', async () => {
+      const { id } = await pulledOrder();
+
+      await order.delivered.$put({ json: { orderId: id, delivered: true } });
+
+      const [{ positions }] = await worklist();
+      const item = { orderId: id, positionId: positions[0].id, quantity: 1 };
+      const returned = await order.returns.$post({
+         json: { ...item, id: newId() },
+      });
+      const [after] = (await returned.json()).data ?? [];
+
+      expect(after.fulfillment?.status).toBe('PARTIALLY_RETURNED');
+
+      const [{ id: returnId }] = after.positions.flatMap((p) => p.returns);
+      const undone = await order.returns.undo.$post({
+         json: { orderId: id, returnId },
+      });
+
+      expect((await undone.json()).data).toMatchObject([
+         { fulfillment: { status: 'DELIVERED' } },
+      ]);
+   });
+});
+
+describe('failed imports', () => {
+   it('are listed until staff dismiss them', async () => {
+      fakeAllegro({
+         alice: connect('alice', [
+            {
+               ...rawOrder('order-1'),
+               summary: { totalToPay: { amount: '1.00', currency: 'PLN' } },
+            },
+         ]),
+      });
+      await sync();
+
+      const failures = (await attention())?.failures ?? [];
+
+      expect(failures).toMatchObject([
+         { externalId: 'order-1', orderId: null, channel: { name: 'alice' } },
+      ]);
+      await order.failures.dismiss.$post({
+         json: { failureId: failures[0].id },
+      });
+      expect((await attention())?.failures).toEqual([]);
+   });
+});
+
+describe('/mock', () => {
+   it('is closed while Allegro is real', async () => {
+      const response = await client.mock.orders.$get();
+
+      expect(response.status).toBe(404);
+      expect((await (await client.mock.$get()).json()).data).toEqual({
+         allegro: false,
+         wapro: true,
+      });
+   });
+});

@@ -35,4 +35,11 @@ export const valibotParamMiddleware = <
    schema: T,
 ) => vValidator('param', schema, valibotHook<T, 'param'>());
 
+/** Validates the query string. */
+export const valibotQueryMiddleware = <
+   T extends GenericSchema | GenericSchemaAsync,
+>(
+   schema: T,
+) => vValidator('query', schema, valibotHook<T, 'query'>());
+
 export { valibotHook };

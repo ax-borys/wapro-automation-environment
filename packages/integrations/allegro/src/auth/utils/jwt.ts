@@ -36,6 +36,14 @@ export function tokenExpiresAt(token: string | null | undefined): Date | null {
    return payload ? new Date(payload.exp * 1000) : null;
 }
 
+/** The seller the tokens were issued for, or null when they don't say. */
+export const loginOfTokens = (
+   ...tokens: Array<string | null | undefined>
+): string | null =>
+   tokens
+      .map((token) => decodeAllegroToken(token)?.user_name)
+      .find((login) => login !== undefined) ?? null;
+
 export function isTokenFresh(
    token: string | null | undefined,
    now: number = Date.now(),

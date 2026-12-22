@@ -1,0 +1,22 @@
+{
+   "name": "@wae/channel",
+   "private": true,
+   "main": "./dist/index.mjs",
+   "types": "./dist/index.d.ts",
+   "type": "module",
+   "scripts": {
+      "build": "tsc -b && tsdown",
+      "test": "vitest"
+   },
+   "dependencies": {
+      "@wae/lib": "workspace:*",
+      "@wae/db": "workspace:*",
+      "@wae/error": "workspace:*",
+      "@wae/contract": "workspace:*",
+      "drizzle-orm": "1.0.0-rc.4",
+      "valibot": "^1.4.2"
+   },
+   "devDependencies": {
+      "@wae/test": "workspace:*"
+   }
+}

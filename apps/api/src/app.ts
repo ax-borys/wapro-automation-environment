@@ -6,7 +6,8 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { cors } from 'hono/cors';
 import type { ApplyGlobalResponse } from 'hono/client';
 import { offer } from './offer';
-import { receipt } from './receipt';
+import { channel } from './channel';
+import { mock } from './mock';
 import { product } from './product';
 import { order } from './order';
 import { allegroRoutes } from './allegro';
@@ -14,9 +15,7 @@ import { codeToStatus } from '@wae/error';
 import type { HandledStatusCodes } from '@wae/error';
 import type { FormattedError } from './helpers/format-error';
 import { formatError } from './helpers/format-error';
-import { offersTable, db } from '@wae/db';
 
-const __filename = import.meta.filename;
 const __dirname = import.meta.dirname;
 
 export type ApiError = FormattedError;
@@ -36,11 +35,7 @@ export const app = new Hono()
    .use(
       '*',
       cors({
-         origin: [
-            'http://localhost:8081',
-            'http://localhost:3000',
-            'https://salescenter.allegro.com',
-         ],
+         origin: ['http://localhost:8081', 'http://localhost:3000'],
       }),
    )
    .use(
@@ -49,22 +44,11 @@ export const app = new Hono()
          root: path.resolve(__dirname, '../'),
       }),
    )
-   .get('/get-offers', async (c) => {
-      const offers = await db.select().from(offersTable);
-      return c.json(offers);
-   })
-   .put('/set-src-allegro', async (c) => {
-      const newOffers = await db
-         .update(offersTable)
-         .set({ src: 'allegro' })
-         .returning();
-
-      return c.json(newOffers);
-   })
    .route('/offer', offer)
-   .route('/receipt', receipt)
    .route('/product', product)
    .route('/order', order)
+   .route('/channel', channel)
+   .route('/mock', mock)
    .route('/allegro', allegroRoutes)
    .onError((error, c) => {
       const formattedError = formatError(error);

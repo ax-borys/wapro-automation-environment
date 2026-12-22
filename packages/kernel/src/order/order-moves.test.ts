@@ -45,6 +45,7 @@ describe('canMoveOrder()', () => {
    it.each<[string, Partial<OrderState>]>([
       ['failed to update', { importFailure: { dismissedAt: null } }],
       ['is suspended', { fulfillment: { status: 'SUSPENDED' } }],
+      ['has no items left', { fulfillment: { status: 'CANCELLED' } }],
    ])('only cancels an order that %s', (_, overrides) => {
       expect(allowed(state('PENDING', overrides))).toEqual(['cancel']);
    });

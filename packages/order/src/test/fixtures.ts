@@ -1,9 +1,14 @@
-import { db, importFailuresTable, trackedOrdersTable } from '@wae/db';
+import {
+   db,
+   importFailuresTable,
+   ordersTable,
+   trackedOrdersTable,
+} from '@wae/db';
 import { parseChannelOrders } from '@wae/kernel';
 import type { ChannelOrder, FullOrder } from '@wae/contract';
 import * as v from 'valibot';
 import {
-   fetchOrders,
+   getOrders,
    recordOrders,
    saveChannelOrders,
    saveChannelOrdersInputSchema,
@@ -115,7 +120,8 @@ const byTitle = <T extends { kind?: string; title: string }>(a: T, b: T) =>
    a.title.localeCompare(b.title);
 
 export const storedOrder = async () => {
-   const [order] = await db.transaction((tx) => fetchOrders(tx));
+   const [{ id }] = await db.select().from(ordersTable);
+   const [order] = await db.transaction((tx) => getOrders(tx, [id]));
 
    return {
       ...order,

@@ -1,10 +1,9 @@
-// Only 'true' turns it on: Boolean('false') would be true as well.
-const mockingServiceMode = process.env.ALLEGRO_MOCKING_SERVICE_MODE === 'true';
+import { isAllegroMocked } from '../../is-mocked';
 
-export const fetchOrders = mockingServiceMode
+export const fetchOrders = isAllegroMocked
    ? (await import('../../mock/allegro')).fetchOrders
    : (await import('./fetch-orders')).fetchOrders;
 
-export const fetchShipments = mockingServiceMode
+export const fetchShipments = isAllegroMocked
    ? (await import('../../mock/allegro')).fetchShipments
    : (await import('./fetch-shipments')).fetchShipments;

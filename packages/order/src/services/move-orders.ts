@@ -1,7 +1,12 @@
 import { fulfillmentsTable, importFailuresTable, ordersTable } from '@wae/db';
 import { businessRuleViolation, invalidReference } from '@wae/error';
 import type { OrderMove } from '@wae/kernel';
-import { HANDED_OVER_STATUSES, ORDER_MOVES, isMoveDone } from '@wae/kernel';
+import {
+   HANDED_OVER_STATUSES,
+   ORDER_MOVES,
+   UNRECORDABLE_SHIPPING,
+   isMoveDone,
+} from '@wae/kernel';
 import type { Fulfillment, Order } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm';
@@ -33,7 +38,10 @@ const conditionsOf = (tx: Tx, move: OrderMove) => {
                   .from(ordersTable)
                   .innerJoin(importFailuresTable, isOpenFailure),
             ),
-            notInArray(ordersTable.id, withShipping(tx, ['SUSPENDED'])),
+            notInArray(
+               ordersTable.id,
+               withShipping(tx, [...UNRECORDABLE_SHIPPING]),
+            ),
          ];
       case 'cancel':
          return [
@@ -76,7 +84,10 @@ async function refusal(
       return invalidReference(`Orders don't exist: ${missingIds.join(', ')}.`);
    }
 
-   const blocking = new Set<string>(['SUSPENDED', ...HANDED_OVER_STATUSES]);
+   const blocking = new Set<string>([
+      ...UNRECORDABLE_SHIPPING,
+      ...HANDED_OVER_STATUSES,
+   ]);
    const reasons = refused.map((order) => {
       const why = [
          order.status,
@@ -84,7 +95,7 @@ async function refusal(
          order.shipping && blocking.has(order.shipping) && order.shipping,
       ].filter(Boolean);
 
-      return `${order.externalId} (${why.join(', ')})`;
+      return `${order.externalId} (${[...new Set(why)].join(', ')})`;
    });
 
    return businessRuleViolation(

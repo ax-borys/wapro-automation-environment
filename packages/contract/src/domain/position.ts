@@ -35,7 +35,13 @@ export const fullPositionSchema = v.object({
          ),
       }),
    ),
-   deliveryMethod: v.nullable(deliveryMethodSchema),
+   deliveryMethod: v.nullable(
+      v.object({
+         ...deliveryMethodSchema.entries,
+         /** null = not mapped yet. */
+         product: v.nullable(productSchema),
+      }),
+   ),
    /** Items of this position that came back. */
    returns: v.array(returnSchema),
 });

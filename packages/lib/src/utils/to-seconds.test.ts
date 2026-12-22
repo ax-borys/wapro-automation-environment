@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDuration, toSeconds } from './to-seconds';
+import { isDuration, toDuration, toSeconds } from './to-seconds';
 
 const INVALID = ['', '1', 'd', '1w', '-1d', '1.5h', ' 1d', '1D', '1dd'];
 
@@ -29,5 +29,18 @@ describe('isDuration()', () => {
 
    it.each(INVALID)("rejects '%s'", (value) => {
       expect(isDuration(value)).toBe(false);
+   });
+});
+
+describe('toDuration()', () => {
+   it.each(['0s', '90s', '15m', '25h', '3d'] as const)(
+      'gives %s back',
+      (duration) => {
+         expect(toDuration(toSeconds(duration))).toBe(duration);
+      },
+   );
+
+   it('uses the largest whole unit', () => {
+      expect(toDuration(toSeconds('48h'))).toBe('2d');
    });
 });
