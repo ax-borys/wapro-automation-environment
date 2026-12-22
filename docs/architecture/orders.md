@@ -212,8 +212,7 @@ The core turns `delivery.cost` into a `DELIVERY` position.
 
 The channel lowering a quantity, or removing a position, is stored on the position as `removedQuantity`. Nothing is deleted.
 
-- **Not in a valid shipment:** the items are removed: not shipped, not on the receipt if it isn't recorded yet.
-- **In a valid shipment:** the removal doesn't count yet. Staff decide: mark the shipment, wait for the return, or something else. The order card shows the removal.
+- **Not recorded yet, shipped or not:** the items are removed: not in `total` and not on the receipt, unless staff restore them before recording.
 - **Recorded, no shipment and not delivered:** WAE refunds the items by itself and removes them, with the delivery when no items are left.
 - **Recorded, with a shipment (valid or not) or delivered:** WAE changes nothing but shows **"Refund needed"**, and staff confirm it with a normal refund. Items handed over are recorded as returned (staff can undo that), the others are removed.
 
@@ -286,6 +285,8 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 - A shipped or delivered order can't be cancelled: staff mark its shipments, or clear the delivery, first.
 - **A returned order can be recorded.** The receipt may already be printed, or still has to be declared. Then it's refunded.
 - Invoices follow the same path, but WAE only checks that they exist in WAPRO.
+
+**Recording depends only on WAE's own data:** it never asks the channel first. Items the channel removed since the last pull are recorded too, and handled as removed after recording.
 
 Recording a batch is all or nothing:
 
