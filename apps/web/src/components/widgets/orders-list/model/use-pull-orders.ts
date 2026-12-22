@@ -10,7 +10,7 @@ import {
 } from '@/entities/order';
 import { useOrdersListStore } from './store';
 
-type FailedChannel = { channel: string; error: string };
+export type FailedChannel = { channel: string; error: string };
 
 /**
  * Shows the saved orders at once, then what the channels have new. After that,
