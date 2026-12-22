@@ -30,7 +30,8 @@ export function Header() {
                         <BreadcrumbLink
                            href={`/${paths.slice(0, i + 1).join('/')}`}
                         >
-                           {p.charAt(0).toUpperCase() + p.slice(1)}
+                           {p.charAt(0).toUpperCase() +
+                              p.slice(1).replaceAll('-', ' ')}
                         </BreadcrumbLink>
                      </BreadcrumbItem>
                      {i === paths.length - 1 ? null : (

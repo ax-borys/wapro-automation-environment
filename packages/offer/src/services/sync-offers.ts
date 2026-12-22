@@ -62,16 +62,27 @@ export async function syncOffers(
                imgSrc,
             }),
          );
-      } else if (!compareOffer({ title, imgSrc }, stored)) {
-         const [updated] = await tx
-            .update(offersTable)
-            .set({ title, imgSrc })
-            .where(eq(offersTable.id, stored.id))
-            .returning();
-
-         await updateAndUnlinkItems(tx, { offerId: updated.id, items: [] });
-         changedOffers.push(updated);
+         continue;
       }
+
+      const current = { title, imgSrc: imgSrc ?? stored.imgSrc };
+
+      if (compareOffer(current, stored)) {
+         continue;
+      }
+
+      const [updated] = await tx
+         .update(offersTable)
+         .set(current)
+         .where(eq(offersTable.id, stored.id))
+         .returning();
+
+      // A first image doesn't say that the product is another one.
+      if (title !== stored.title || stored.imgSrc !== null) {
+         await updateAndUnlinkItems(tx, { offerId: updated.id, items: [] });
+      }
+
+      changedOffers.push(updated);
    }
 
    return changedOffers;

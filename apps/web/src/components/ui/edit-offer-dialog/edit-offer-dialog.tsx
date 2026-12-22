@@ -1,9 +1,9 @@
-import type { OfferModel } from '@/entities/offer';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from '../item';
 import {
    ArrowsVerticalIcon,
+   ImageIcon,
    LinkIcon,
    TrashIcon,
    TruckIcon,
@@ -23,19 +23,20 @@ import { Kbd } from '../kbd';
 
 export function EditOfferDialogObject({
    title,
-   imgSrc,
-   delivery = false,
+   imgSrc = null,
+   isDelivery = false,
 }: {
    title: string;
-   imgSrc: string;
-   delivery?: boolean;
+   /** null = the offer has no picture. */
+   imgSrc?: string | null;
+   isDelivery?: boolean;
 }) {
    return (
       <div className="flex w-full h-auto items-center gap-6">
          <div className="flex items-center justify-center size-auto shrink-0 bg-white p-2 rounded-md dark:text-background">
-            {delivery ? (
+            {isDelivery ? (
                <TruckIcon className="size-12.5" />
-            ) : (
+            ) : imgSrc ? (
                <Image
                   src={imgSrc}
                   width={96}
@@ -43,6 +44,8 @@ export function EditOfferDialogObject({
                   className="size-12.5"
                   alt="Product preview"
                />
+            ) : (
+               <ImageIcon className="size-12.5" />
             )}
          </div>
          <span className="text-lg font-medium">{title}</span>
@@ -69,8 +72,8 @@ export function EditOfferDialogProduct({
    onQuantityChange,
    ...props
 }: React.ComponentProps<typeof Item> & {
-   name: OfferModel['items'][number]['name'];
-   quantity: OfferModel['items'][number]['quantity'];
+   name: string;
+   quantity: number;
    onRemove?: () => void;
    onQuantityChange?: (delta: number) => void;
 }) {

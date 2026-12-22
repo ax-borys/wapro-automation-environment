@@ -1,52 +1,72 @@
-import type { OfferModel } from '../../offer';
-import type { OrderModel, PositionModel } from '../types';
-import { getInvoiceStatus, getReceiptStatus } from './get-document-status';
+import { isRefundNeeded } from '@wae/kernel';
+import type { OrderModel } from '../types';
+import { isMissingProduct } from './position-products';
 
-/** Where an order is in fulfilment, from the seller's point of view. */
+/** What an order needs next, from the seller's point of view. */
 export type OrderStage =
    | 'cancelled'
-   /** An offer isn't linked to WAPRO products, so it can't be recorded. */
-   | 'blocked'
+   /** The channel's last change couldn't be saved: our copy is outdated. */
+   | 'outdated'
+   /** The channel removed every item. */
+   | 'empty'
+   /** Shipping is on hold. */
+   | 'on-hold'
+   /** An offer or the delivery isn't linked to a WAPRO product. */
+   | 'unlinked'
    /** Waiting for the fiscal or invoice number. */
    | 'needs-number'
    | 'ready'
    | 'recording'
-   | 'recorded';
+   | 'recorded'
+   /** The channel removed items of a shipped order: staff confirm the refund. */
+   | 'refund-needed'
+   | 'partially-refunded'
+   | 'refunded';
 
-type Offers = Record<OfferModel['id'], OfferModel>;
+type StageOrder = Pick<OrderModel, 'original' | 'draft' | 'isRecording'>;
 
-/** The live offer from the offers store, falling back to the one sent with the order. */
-export const resolvePositionOffer = (
-   position: PositionModel,
-   offers: Offers,
-): OfferModel => offers[position.offerId] ?? position.offer;
+function pendingStage({ original, draft, isRecording }: StageOrder): OrderStage {
+   const { importFailure, fulfillment, requiredDocumentType } = original;
 
-export const isPositionLinked = (position: PositionModel, offers: Offers) =>
-   Object.keys(resolvePositionOffer(position, offers).items).length > 0;
-
-export function getOrderStage(order: OrderModel, offers: Offers): OrderStage {
-   if (order.original.status === 'CANCELLED') {
-      return 'cancelled';
-   }
-
-   const invoice = order.requiredDocumentType === 'INVOICE';
-   const status = invoice ? getInvoiceStatus(order) : getReceiptStatus(order);
-
-   if (status === 'RECORDED') {
-      return 'recorded';
-   }
-   if (status === 'RECORDING') {
+   if (isRecording) {
       return 'recording';
    }
-
-   if (order.positions.some((p) => !isPositionLinked(p, offers))) {
-      return 'blocked';
+   if (importFailure && importFailure.dismissedAt === null) {
+      return 'outdated';
+   }
+   if (fulfillment?.status === 'CANCELLED') {
+      return 'empty';
+   }
+   if (fulfillment?.status === 'SUSPENDED') {
+      return 'on-hold';
+   }
+   if (original.positions.some(isMissingProduct)) {
+      return 'unlinked';
    }
 
-   const number = invoice
-      ? (order.invoice.draft.number ?? order.invoice.original?.number)
-      : (order.receipt.draft.fiscalNumber ??
-        order.receipt.original?.fiscalNumber);
+   const number =
+      requiredDocumentType === 'INVOICE'
+         ? draft.invoiceNumber
+         : draft.fiscalNumber;
 
    return number ? 'ready' : 'needs-number';
+}
+
+export function getOrderStage(order: StageOrder): OrderStage {
+   const { original } = order;
+
+   switch (original.status) {
+      case 'PENDING':
+         return pendingStage(order);
+      case 'CANCELLED':
+         return 'cancelled';
+      case 'REFUNDED':
+         return 'refunded';
+      case 'RECORDED':
+         return isRefundNeeded(original) ? 'refund-needed' : 'recorded';
+      case 'PARTIALLY_REFUNDED':
+         return isRefundNeeded(original)
+            ? 'refund-needed'
+            : 'partially-refunded';
+   }
 }

@@ -7,45 +7,35 @@ import {
    AppDialogHeader,
    AppDialogSubmit,
    AppDialogTitle,
-   AppDialogTrigger,
 } from '@/components/ui/app-dialog';
 import { Field, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { OriginalReceipt } from '@/entities/order';
-import { useUpdateFiscalNumber } from '@/entities/order';
-import { useError } from '@/entities/error';
+import { formatFiscalNumber, useOrderChanges } from '@/entities/order';
 import { EditIcon } from 'lucide-react';
 import { useState } from 'react';
 
 export function UpdateFiscalNumber({
-   orderId,
-   trigger,
-   defaultOpen = false,
+   receiptId,
    onClosed,
 }: {
-   orderId: OriginalReceipt['id'];
-   trigger?: React.ReactElement;
-   defaultOpen?: boolean;
-   onClosed?: () => void;
+   receiptId: string;
+   onClosed: () => void;
 }) {
-   const [fiscalNumber, setFiscalNumber] = useState('');
-   const updateFiscalNumber = useUpdateFiscalNumber(orderId);
-   const { raiseError } = useError();
+   const [value, setValue] = useState('');
+   const { setFiscalNumber } = useOrderChanges();
 
    return (
       <AppDialog
-         defaultOpen={defaultOpen}
-         onSubmit={() => updateFiscalNumber(Number(fiscalNumber))}
-         onSubmitError={raiseError}
-         onClosed={() => {
-            setFiscalNumber('');
-            onClosed?.();
-         }}
+         defaultOpen
+         onSubmit={() =>
+            setFiscalNumber({
+               id: receiptId,
+               fiscalNumber: formatFiscalNumber(Number(value)),
+            })
+         }
+         onClosed={onClosed}
       >
-         {trigger ? (
-            <AppDialogTrigger asChild>{trigger}</AppDialogTrigger>
-         ) : null}
          <AppDialogContent>
             <AppDialogHeader>
                <AppDialogTitle>
@@ -57,15 +47,16 @@ export function UpdateFiscalNumber({
             </AppDialogHeader>
             <FieldGroup>
                <Field>
-                  <Label>Fiscal number</Label>
+                  <Label htmlFor="new-fiscal-number">Fiscal number</Label>
                   <Input
+                     id="new-fiscal-number"
                      autoFocus
                      inputMode="numeric"
-                     value={fiscalNumber}
+                     value={value}
                      onChange={(e) => {
                         // Fiscal numbers are positive whole numbers: digits only.
                         if (/^\d*$/.test(e.target.value)) {
-                           setFiscalNumber(e.target.value);
+                           setValue(e.target.value);
                         }
                      }}
                   />
@@ -73,7 +64,7 @@ export function UpdateFiscalNumber({
             </FieldGroup>
             <AppDialogFooter>
                <AppDialogCancel />
-               <AppDialogSubmit disabled={!Number(fiscalNumber)} />
+               <AppDialogSubmit disabled={!Number(value)} />
             </AppDialogFooter>
          </AppDialogContent>
       </AppDialog>

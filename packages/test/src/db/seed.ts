@@ -90,7 +90,7 @@ export const offerInput = (
    channelId,
    externalId: 'external-1',
    title: 'Title for test product #1',
-   imgSrc: 'https://placeholder.com/128x128',
+   imgSrc: 'https://placehold.co/128x128.png',
    ...overrides,
 });
 

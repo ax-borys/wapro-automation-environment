@@ -20,7 +20,8 @@ export type OfferInput = v.InferInput<typeof offerInputSchema>;
 export const channelOfferSchema = v.object({
    externalId: v.pipe(v.string(), v.nonEmpty()),
    title: v.string(),
-   imgSrc: v.string(),
+   /** null = none known, so the saved one stays. */
+   imgSrc: v.nullable(v.string()),
 });
 
 export type ChannelOffer = v.InferOutput<typeof channelOfferSchema>;

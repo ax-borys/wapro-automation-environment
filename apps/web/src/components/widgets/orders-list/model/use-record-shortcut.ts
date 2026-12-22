@@ -2,7 +2,6 @@ import type { FocusEvent, RefObject } from 'react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { OrderModel } from '@/entities/order';
 import { getOrderStage, useOrdersStore } from '@/entities/order';
-import { useOffersStore } from '@/entities/offer';
 import { useFullyVisible } from '@/hooks/use-fully-visible';
 import { findOrderElement, ORDER_ID_ATTRIBUTE } from '../utils/order-element';
 
@@ -22,22 +21,21 @@ export function useRecordShortcut({
    orders: Array<OrderModel>;
    onRecord: (orderId: OrderModel['id']) => void;
 }) {
-   const offers = useOffersStore((s) => s.offers);
    const visibleIds = useFullyVisible(
       scrollerRef,
       ORDER_ID_ATTRIBUTE,
-      orders.map((order) => String(order.id)),
+      orders.map((order) => order.id),
    );
    const [focusedId, setFocusedId] = useState<OrderModel['id'] | null>(null);
 
-   const visibleOrders = orders.filter((order) => visibleIds.has(String(order.id)));
+   const visibleOrders = orders.filter((order) => visibleIds.has(order.id));
    const target =
       visibleOrders.find(
          (order) =>
             order.id === focusedId &&
-            ['needs-number', 'ready'].includes(getOrderStage(order, offers)),
+            ['needs-number', 'ready'].includes(getOrderStage(order)),
       ) ??
-      visibleOrders.find((order) => getOrderStage(order, offers) === 'ready');
+      visibleOrders.find((order) => getOrderStage(order) === 'ready');
 
    const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
       if (
@@ -75,7 +73,7 @@ export function useRecordShortcut({
       // Read from the store: the number may have just been saved or cleared.
       const order = useOrdersStore.getState().orders[target.id];
 
-      if (getOrderStage(order, offers) === 'ready') {
+      if (getOrderStage(order) === 'ready') {
          onRecord(order.id);
       }
    });

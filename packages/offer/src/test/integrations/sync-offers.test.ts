@@ -1,3 +1,4 @@
+import type { ChannelOffer } from '@wae/contract';
 import { db, itemsTable, offersTable, productsTable } from '@wae/db';
 import { newId } from '@wae/lib';
 import { seedChannel, seedOffer } from '@wae/test';
@@ -6,7 +7,7 @@ import { syncOffers } from '../../services/sync-offers';
 
 const mug = { externalId: 'mug', title: 'Mug', imgSrc: 'mug.jpg' };
 
-const sync = (channelId: string, offers: Array<typeof mug>) =>
+const sync = (channelId: string, offers: Array<ChannelOffer>) =>
    db.transaction((tx) => syncOffers(tx, { channelId, offers }));
 
 /** A stored offer made of one product. */
@@ -64,6 +65,24 @@ describe('syncOffers()', () => {
 
       expect(changed).toMatchObject([{ id, title: 'Big mug' }]);
       expect(await db.select().from(itemsTable)).toHaveLength(0);
+   });
+
+   it('keeps the image and products when the channel gives no image', async () => {
+      const { id: channelId } = await seedChannel();
+      await seedLinkedOffer(channelId);
+
+      expect(await sync(channelId, [{ ...mug, imgSrc: null }])).toEqual([]);
+      expect(await db.select().from(offersTable)).toMatchObject([mug]);
+      expect(await db.select().from(itemsTable)).toHaveLength(1);
+   });
+
+   it('keeps the products when the first image arrives', async () => {
+      const { id: channelId } = await seedChannel();
+      await seedLinkedOffer(channelId);
+      await db.update(offersTable).set({ imgSrc: null });
+
+      expect(await sync(channelId, [mug])).toMatchObject([mug]);
+      expect(await db.select().from(itemsTable)).toHaveLength(1);
    });
 
    it('leaves an unchanged offer and its products alone', async () => {

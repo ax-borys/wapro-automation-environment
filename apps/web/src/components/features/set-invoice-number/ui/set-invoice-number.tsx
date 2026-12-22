@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { OrderModel } from '@/entities/order';
-import { useInvoiceNumber, useOrdersStore } from '@/entities/order';
+import { useOrdersStore } from '@/entities/order';
 
 /** Inline invoice number field: Enter or leaving the field saves it. */
 export function SetInvoiceNumber({
@@ -14,7 +14,9 @@ export function SetInvoiceNumber({
    orderId: OrderModel['id'];
    className?: string;
 }) {
-   const invoiceNumber = useInvoiceNumber(orderId);
+   const invoiceNumber = useOrdersStore(
+      (s) => s.orders[orderId].draft.invoiceNumber,
+   );
 
    // Remounts when the number changes from outside, so the field starts from the stored value.
    return (
@@ -36,11 +38,8 @@ function InvoiceNumberField({
    saved: string;
    className?: string;
 }) {
-   const status = useOrdersStore((s) => s.getStatus)(orderId);
-   const setDraftInvoiceNumber = useOrdersStore((s) => s.setDraftInvoiceNumber);
-   const clearDraftInvoiceNumber = useOrdersStore(
-      (s) => s.clearDraftInvoiceNumber,
-   );
+   const isRecording = useOrdersStore((s) => s.orders[orderId].isRecording);
+   const setDraft = useOrdersStore((s) => s.setDraft);
    const [value, setValue] = useState(saved);
 
    const save = () => {
@@ -50,12 +49,7 @@ function InvoiceNumberField({
          return;
       }
 
-      if (!number) {
-         clearDraftInvoiceNumber(orderId);
-         return;
-      }
-
-      setDraftInvoiceNumber(orderId, number);
+      setDraft(orderId, { invoiceNumber: number || null });
    };
 
    return (
@@ -70,7 +64,7 @@ function InvoiceNumberField({
             aria-label="Invoice number"
             placeholder="Invoice no."
             autoComplete="off"
-            disabled={status !== 'RECORD'}
+            disabled={isRecording}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onBlur={save}

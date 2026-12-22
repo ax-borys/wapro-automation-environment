@@ -164,9 +164,9 @@ describe('pullNewOrders(): which orders', () => {
    });
 });
 
-const withParcels = (id: string, lineItemsSent: string) => ({
+const withParcels = (id: string, lineItemsSent: string, status = 'NEW') => ({
    ...rawOrder(id),
-   fulfillment: { status: 'NEW', shipmentSummary: { lineItemsSent } },
+   fulfillment: { status, shipmentSummary: { lineItemsSent } },
 });
 
 describe('pullNewOrders(): parcels', () => {
@@ -193,6 +193,8 @@ describe('pullNewOrders(): parcels', () => {
          withParcels('some', 'SOME'),
          withParcels('all', 'ALL'),
          rawOrder('unknown'),
+         // The item its parcel holds may have been removed.
+         withParcels('sent', 'NONE', 'SENT'),
       ]);
 
       await pull();
@@ -201,7 +203,7 @@ describe('pullNewOrders(): parcels', () => {
          api
             .shipmentsRequests()
             .map(({ request }) => new URL(request.url).pathname.split('/')[3]),
-      ).toEqual(['some', 'all', 'unknown']);
+      ).toEqual(['some', 'all', 'unknown', 'sent']);
    });
 
    it('fails only the order whose parcels cannot be read', async () => {

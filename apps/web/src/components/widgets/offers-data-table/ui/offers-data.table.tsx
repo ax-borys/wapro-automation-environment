@@ -1,9 +1,8 @@
 'use client';
 import { DataTable } from '@/components/ui/data-table';
-import type { OfferData } from './columns';
 import { columns } from './columns';
-import { useMemo } from 'react';
-import { useOffersStore } from '@/entities/offer';
+import type { OfferModel } from '@/entities/offer';
+import { useOffers } from '@/entities/offer';
 import {
    Toolbar,
    ToolbarGroup,
@@ -13,22 +12,15 @@ import {
    ToolbarSelectMenuCheckboxItem,
 } from '@/components/ui/toolbar';
 import { useDataTable } from '@/hooks/use-data-table';
-import { useGetAndStoreOffers } from '@/entities/offer/hooks/use-get-and-store-offers';
 
-export function OffersDataTable({
-   initialData,
-}: {
-   initialData: Array<OfferData>;
-}) {
-   const { offers } = useOffersStore();
+const NO_OFFERS: Array<OfferModel> = [];
 
-   const { isLoaded: initialized } = useGetAndStoreOffers();
-
-   const dataInput = useMemo(() => Object.values(offers), [offers]);
-
+export function OffersDataTable() {
+   const offers = useOffers();
    const { globalFilter, table, setGlobalFilter } = useDataTable(
-      initialized ? dataInput : initialData,
+      offers ?? NO_OFFERS,
       columns,
+      { initialSortingState: [{ id: 'title', desc: false }] },
    );
 
    return (

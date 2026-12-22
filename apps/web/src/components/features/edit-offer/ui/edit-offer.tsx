@@ -20,82 +20,54 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 import { useError } from '@/entities/error';
 import { Separator } from '@/components/ui/separator';
-import type { OfferModel, ProductModel } from '@/entities/offer';
-import { useOffersStore } from '@/entities/offer';
-import { causeUpdateAndUlinkItems } from '@/entities/offer/cause-update-and-unlink-items';
-import { fetchAllProducts } from '@/entities/product/fetch-all-products';
+import type { LinkedProduct } from '@/entities/offer';
+import { useLinkProducts } from '@/entities/offer';
+import { useProducts } from '@/entities/product';
+import type { Offer, Product } from '@wae/contract';
 import { PlusIcon } from '@phosphor-icons/react';
-import { produce } from 'immer';
 import { EditIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-type ProductData = Pick<
-   ProductModel,
-   'name' | 'id' | 'externalId' | 'stock' | 'imgSrc' | 'tax' | 'src'
->;
-
-type OfferData = Pick<
-   OfferModel,
-   'title' | 'imgSrc' | 'items' | 'id' | 'externalId'
->;
+/** Chooses the WAPRO products an offer is made of. */
 export function EditOffer({
    offer,
+   linkedProducts,
    trigger,
-   onItemAdd,
 }: {
-   offer: OfferData;
+   offer: Pick<Offer, 'id' | 'title' | 'imgSrc'>;
+   linkedProducts: Array<LinkedProduct>;
    trigger: React.ReactElement;
-   onItemAdd?: (i: (typeof offer.items)[number]) => void;
 }) {
-   const { replace } = useOffersStore();
-   const [addingItem, setAddingItem] = useState<boolean>(false);
-   const [productsList, setProductsList] = useState<Array<ProductData>>([]);
-   const [draft, setDraft] = useState<OfferData>({ ...offer });
-
+   const linkProducts = useLinkProducts();
+   const { products, load } = useProducts();
    const { raiseError } = useError();
+   const [addingItem, setAddingItem] = useState(false);
+   const [draft, setDraft] = useState(linkedProducts);
 
-   const addDraftItem = (item: ProductData) => {
-      setDraft(
-         produce((draft) => {
-            draft.items[item.id] = { quantity: 1, ...item };
-         }),
+   const changeQuantity = (id: string, change: number) =>
+      setDraft((items) =>
+         items.map((item) =>
+            item.id === id
+               ? { ...item, quantity: Math.max(item.quantity + change, 1) }
+               : item,
+         ),
       );
-   };
 
-   const removeDraftItem = (itemId: ProductData['id']) => {
-      setDraft(
-         produce((draft) => {
-            delete draft.items[itemId];
-         }),
+   // Picking a product that is already there keeps its quantity.
+   const addItem = (product: Product) =>
+      setDraft((items) =>
+         items.some(({ id }) => id === product.id)
+            ? items
+            : [...items, { ...product, quantity: 1 }],
       );
-   };
 
-   const increaseDraftQuantity = (itemId: ProductData['id']) => {
-      setDraft(
-         produce((draft) => {
-            draft.items[itemId].quantity += 1;
-         }),
-      );
-   };
-
-   const decreaseDraftQuantity = (itemId: ProductData['id']) => {
-      setDraft(
-         produce((draft) => {
-            draft.items[itemId].quantity = Math.max(
-               draft.items[itemId].quantity - 1,
-               1,
-            );
-         }),
-      );
-   };
-
-   const restore = () => {
-      setTimeout(() => setDraft({ ...offer }), 200);
-   };
-
-   const cancel = () => {
-      restore();
+   const onOpenChange = (open: boolean) => {
       setAddingItem(false);
+
+      if (open) {
+         setDraft(linkedProducts);
+         load();
+      }
    };
 
    const save = async () => {
@@ -104,26 +76,15 @@ export function EditOffer({
          return false;
       }
 
-      await causeUpdateAndUlinkItems({
-         offerId: offer.id,
-         items: Object.values(draft.items).map((i) => ({
-            productId: i.id,
-            quantity: i.quantity,
-         })),
-      });
-      replace(draft);
+      await linkProducts(offer.id, draft);
    };
 
-   useEffect(() => {
-      const getProducts = async () => {
-         const products = await fetchAllProducts();
-         setProductsList(products);
-      };
-      getProducts().catch(raiseError);
-   }, [raiseError]);
-
    return (
-      <AppDialog onSubmit={save} onCancel={cancel} onSubmitError={raiseError}>
+      <AppDialog
+         onOpenChange={onOpenChange}
+         onSubmit={save}
+         onSubmitError={raiseError}
+      >
          <AppDialogTrigger asChild>{trigger}</AppDialogTrigger>
          <AppDialogContent
             onOpenAutoFocus={(e) => {
@@ -150,24 +111,23 @@ export function EditOffer({
                   <EditIcon /> Edit offer
                </AppDialogTitle>
             </AppDialogHeader>
-            <EditOfferDialogObject
-               delivery={draft.externalId === 'delivery'}
-               imgSrc={draft.imgSrc}
-               title={draft.title}
-            />
+            <EditOfferDialogObject imgSrc={offer.imgSrc} title={offer.title} />
             <Separator />
             <EditOfferDialogProducts>
-               {Object.values(draft.items).length ? (
-                  Object.values(draft.items).map((item) => (
+               {draft.length ? (
+                  draft.map((item) => (
                      <EditOfferDialogProduct
                         name={item.name}
                         quantity={item.quantity}
                         key={item.id}
-                        onRemove={() => removeDraftItem(item.id)}
+                        onRemove={() =>
+                           setDraft((items) =>
+                              items.filter(({ id }) => id !== item.id),
+                           )
+                        }
+                        // Scrolling up adds, as with any number.
                         onQuantityChange={(delta) =>
-                           delta < 0
-                              ? increaseDraftQuantity(item.id)
-                              : decreaseDraftQuantity(item.id)
+                           changeQuantity(item.id, delta < 0 ? 1 : -1)
                         }
                      />
                   ))
@@ -175,29 +135,16 @@ export function EditOffer({
                   <EditOfferDialogEmptyProducts />
                ) : null}
                {addingItem ? (
-                  <EditOfferDialogSelect<ProductData>
+                  <EditOfferDialogSelect<Product>
                      onClose={() => setAddingItem(false)}
-                     onValueChange={(i) => {
-                        if (!i) {
-                           return;
+                     onValueChange={(product) => {
+                        if (product) {
+                           setAddingItem(false);
+                           addItem(product);
                         }
-                        const product = productsList.find((p) => p.id === i.id);
-
-                        setAddingItem(false);
-                        if (!product) {
-                           return;
-                        }
-
-                        const item = {
-                           quantity: 1,
-                           ...product,
-                        };
-
-                        onItemAdd?.({ ...item });
-                        addDraftItem(item);
                      }}
                      autoHighlight
-                     items={productsList}
+                     items={products}
                      itemToStringValue={(i) => i.name}
                      itemToKeyValue={(i) => i.id}
                      itemToStockValue={(i) => i.stock}

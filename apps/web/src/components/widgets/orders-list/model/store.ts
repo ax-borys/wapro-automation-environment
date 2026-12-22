@@ -1,33 +1,21 @@
-import type { OrderModel } from '@/entities/order';
+import type { FullOrder } from '@wae/contract';
 import { create } from 'zustand';
-import { immer } from 'zustand/middleware/immer';
+import type { OrderModel } from '@/entities/order';
 
-export type OrdersListFilters = {
-   requiredDocumentType: 'RECEIPT' | 'INVOICE' | 'ALL';
+export type DocumentTypeFilter = FullOrder['requiredDocumentType'] | 'ALL';
+
+type OrdersListStore = {
+   /** In display order. null = not loaded yet. */
+   orderIds: Array<OrderModel['id']> | null;
+   documentType: DocumentTypeFilter;
+   setOrderIds: (ids: Array<OrderModel['id']>) => void;
+   setDocumentType: (documentType: DocumentTypeFilter) => void;
 };
 
-export type OrdersListStore = {
-   sortedOrderIds: Set<OrderModel['id']>;
-   filters: OrdersListFilters;
-
-   setRequiredDocumentTypeFilter: (
-      filter: OrdersListFilters['requiredDocumentType'],
-   ) => void;
-
-   setSortedOrderIds: (set: Set<OrderModel['id']>) => void;
-};
-
-export const useOrdersListStore = create<OrdersListStore>()(
-   immer((set, get) => ({
-      sortedOrderIds: new Set([]),
-      filters: { requiredDocumentType: 'ALL' },
-      setRequiredDocumentTypeFilter: (filter) =>
-         set((draft) => {
-            draft.filters.requiredDocumentType = filter;
-         }),
-      setSortedOrderIds: (setIds) =>
-         set((draft) => {
-            draft.sortedOrderIds = setIds;
-         }),
-   })),
-);
+/** Kept while the user visits other pages. */
+export const useOrdersListStore = create<OrdersListStore>()((set) => ({
+   orderIds: null,
+   documentType: 'ALL',
+   setOrderIds: (orderIds) => set({ orderIds }),
+   setDocumentType: (documentType) => set({ documentType }),
+}));

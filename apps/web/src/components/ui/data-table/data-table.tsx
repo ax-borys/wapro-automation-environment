@@ -102,7 +102,7 @@ export function DataTable<TData extends RowData>({
                   </EmptyMedia>
                   <EmptyTitle>No records found</EmptyTitle>
                   <EmptyDescription>
-                     Unfortunatly, no records matched filters.
+                     No records match the search and filters.
                   </EmptyDescription>
                </EmptyHeader>
             </Empty>

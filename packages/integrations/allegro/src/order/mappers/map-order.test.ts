@@ -212,7 +212,7 @@ describe('mapOrder()', () => {
 
       expect(order.positions[0]).toMatchObject({
          title: 'Old mug',
-         imgSrc: 'https://placehold.co/128x128',
+         imgSrc: null,
       });
    });
 

@@ -4,9 +4,6 @@ import type { RawOrder, RawShipment } from '../types';
 
 type RawPayment = NonNullable<RawOrder['payment']>;
 
-/** What the web app shows for an offer Allegro no longer returns. */
-const NO_IMAGE = 'https://placehold.co/128x128';
-
 /** null = WAE decides these itself, from parcels, returns and cancellations. */
 const FULFILLMENT_STATUSES = {
    NEW: 'PENDING',
@@ -196,7 +193,7 @@ export function mapOrder(
          externalId: id,
          offerExternalId: offer.id,
          title: offers.get(offer.id)?.title ?? offer.name,
-         imgSrc: offers.get(offer.id)?.imgSrc ?? NO_IMAGE,
+         imgSrc: offers.get(offer.id)?.imgSrc ?? null,
          quantity,
          unitPrice: toGrosze(price),
       })),

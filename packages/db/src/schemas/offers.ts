@@ -18,7 +18,8 @@ export const offersTable = sqliteTable(
          .references(() => channelsTable.id),
       externalId: text('external_id').notNull(),
       title: text().notNull(),
-      imgSrc: text('image_source').notNull(),
+      /** null = the channel gave none. */
+      imgSrc: text('image_source'),
       approved: int({ mode: 'boolean' }).notNull().default(false),
    },
    (t) => [

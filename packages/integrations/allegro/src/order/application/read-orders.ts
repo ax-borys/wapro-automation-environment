@@ -41,9 +41,19 @@ function checkOrders(uncheckedOrders: Array<UncheckedOrder>) {
    return { readable, failures };
 }
 
-/** Allegro says how many items have a parcel, which saves most requests. */
+/** Statuses of an order that isn't on its way yet. */
+const BEFORE_SENDING: ReadonlySet<RawOrder['fulfillment']['status']> = new Set(
+   ['NEW', 'PROCESSING', 'READY_FOR_SHIPMENT', 'SUSPENDED'],
+);
+
+/**
+ * Allegro says how many items have a parcel, which saves most requests. Once
+ * an order is sent that isn't enough: removing the item a parcel holds may
+ * leave none that were sent, though the parcel is still there.
+ */
 const mayHaveShipments = ({ fulfillment }: RawOrder) =>
-   fulfillment.shipmentSummary?.lineItemsSent !== 'NONE';
+   fulfillment.shipmentSummary?.lineItemsSent !== 'NONE' ||
+   !BEFORE_SENDING.has(fulfillment.status);
 
 /**
  * Adds the parcels. An order whose parcels can't be read is a failure, not an

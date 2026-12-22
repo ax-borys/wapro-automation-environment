@@ -109,7 +109,8 @@ function ComboboxContent({
             align={align}
             alignOffset={alignOffset}
             anchor={anchor}
-            className="isolate z-50"
+            // An open dialog turns pointer events off for the rest of the page.
+            className="pointer-events-auto isolate z-50"
          >
             <ComboboxPrimitive.Popup
                data-slot="combobox-content"

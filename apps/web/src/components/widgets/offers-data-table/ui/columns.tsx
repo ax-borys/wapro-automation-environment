@@ -2,44 +2,37 @@ import { EditOffer } from '@/components/features/edit-offer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
-import type { OfferModel, ProductModel } from '@/entities/offer';
+import type { OfferModel } from '@/entities/offer';
 import {
-   PauseIcon,
-   PulseIcon,
+   ImageIcon,
    SealCheckIcon,
-   TruckIcon,
    WarningIcon,
 } from '@phosphor-icons/react';
 import { createColumnHelper } from '@tanstack/react-table';
 import { EditIcon } from 'lucide-react';
 import Image from 'next/image';
 
-export type OfferData = Pick<
-   OfferModel,
-   'title' | 'imgSrc' | 'active' | 'approved' | 'items' | 'id' | 'externalId'
->;
 
-const columnHelper = createColumnHelper<DataTableFeatures, OfferData>();
+const columnHelper = createColumnHelper<DataTableFeatures, OfferModel>();
 
 export const columns = columnHelper.columns([
    columnHelper.accessor('imgSrc', {
       header: () => <div>Preview</div>,
       cell: ({ row: r }) => {
-         const imgUrl = r.getValue<string>('imgSrc');
-         const externalId = r.original.externalId;
+         const { imgSrc } = r.original;
 
          return (
-            <div className="flex items-center rounded-xl overfllow-clip s-20 justrify-center p-2 bg-white dark:text-background">
-               {externalId === 'delivery' ? (
-                  <TruckIcon size="w-[68px]" />
-               ) : (
+            <div className="flex w-fit items-center justify-center rounded-xl bg-white p-2 dark:text-background">
+               {imgSrc ? (
                   <Image
-                     src={imgUrl}
-                     alt="preview"
+                     src={imgSrc}
+                     alt=""
                      width={96}
                      height={96}
-                     className="w-[68px] h-auto object-cover rounded-md"
+                     className="size-17 max-w-none rounded-md object-contain"
                   />
+               ) : (
+                  <ImageIcon className="size-17" />
                )}
             </div>
          );
@@ -79,34 +72,13 @@ export const columns = columnHelper.columns([
       },
       size: 50,
    }),
-   columnHelper.accessor('active', {
-      header: () => <div className="text-center">Active</div>,
-      cell: ({ row: r }) => {
-         const active = r.getValue<boolean>('active');
-
-         return (
-            <div className="flex justify-center">
-               {active ? (
-                  <Badge className="bg-green-50  text-green-700 dark:bg-green-950 dark:text-green-300 p-4">
-                     <PulseIcon className="size-4!" /> Active
-                  </Badge>
-               ) : (
-                  <Badge className="bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300 p-4">
-                     <PauseIcon className="size-4!" /> Paused
-                  </Badge>
-               )}
-            </div>
-         );
-      },
-      size: 50,
-   }),
    columnHelper.accessor('items', {
       header: () => <div className="text-center">Products</div>,
       cell: ({ row: r }) => {
-         const items = r.getValue<Array<ProductModel>>('items');
-         const quantity = Object.values(items)
-            .map((i) => i.quantity)
-            .reduce((a, b) => a + b, 0);
+         const quantity = r.original.items.reduce(
+            (sum, item) => sum + item.quantity,
+            0,
+         );
 
          return (
             <div className="text-center">
@@ -127,8 +99,9 @@ export const columns = columnHelper.columns([
             <div className="flex flex-col w-full">
                <EditOffer
                   offer={r.original}
+                  linkedProducts={r.original.items}
                   trigger={
-                     <Button variant={'ghost'}>
+                     <Button variant={'ghost'} aria-label="Edit linked products">
                         <EditIcon />
                      </Button>
                   }

@@ -1,13 +1,11 @@
-export const formatFullname = (
-   firstName?: string | null,
-   lastName?: string | null,
-   companyName?: string | null,
-): string => {
-   if (firstName && lastName) {
-      return `${firstName} ${lastName}`;
-   } else if (companyName) {
-      return companyName;
-   } else {
-      return 'NAME WAS NOT PROVIDED';
-   }
-};
+import type { Contact } from '@wae/contract';
+
+/** The person's name, or the company's when there is no person. */
+export const formatFullname = ({
+   firstName,
+   lastName,
+   companyName,
+}: Pick<Contact, 'firstName' | 'lastName' | 'companyName'>): string =>
+   firstName && lastName
+      ? `${firstName} ${lastName}`
+      : companyName || 'No name given';

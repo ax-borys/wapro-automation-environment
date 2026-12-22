@@ -1,12 +1,7 @@
 import type { RefObject } from 'react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { OrderModel } from '@/entities/order';
-import {
-   getOrderStage,
-   useFulfillOrders,
-   useOrdersStore,
-} from '@/entities/order';
-import { useOffersStore } from '@/entities/offer';
+import { useRecordOrders } from '@/entities/order';
 import { scrollToCenter } from '@/lib/scroll-to-center';
 import { findOrderElement } from '../utils/order-element';
 
@@ -25,8 +20,7 @@ export function useRecordAndFollow({
    /** Identifies the shown list (filter and page). */
    listKey: string;
 }) {
-   const fulfillOrders = useFulfillOrders();
-   const offers = useOffersStore((s) => s.offers);
+   const recordOrders = useRecordOrders();
 
    // Only the order recorded last moves the list.
    const lastOrderId = useRef<OrderModel['id'] | null>(null);
@@ -50,10 +44,8 @@ export function useRecordAndFollow({
       const next = orders
          .slice(index + 1)
          .find(
-            (order) =>
-               !['recorded', 'recording', 'cancelled'].includes(
-                  getOrderStage(order, offers),
-               ),
+            ({ original, isRecording }) =>
+               original.status === 'PENDING' && !isRecording,
          );
       const container = scrollerRef.current;
       const el = next && findOrderElement(container, next.id);
@@ -70,18 +62,14 @@ export function useRecordAndFollow({
    const recordAndFollow = async (orderId: OrderModel['id']) => {
       lastOrderId.current = orderId;
 
-      await fulfillOrders([orderId]);
-
-      // Read from the store: the order may have failed to record.
-      const isRecorded =
-         useOrdersStore.getState().getStatus(orderId) === 'RECORDED';
+      const isRecorded = await recordOrders([orderId]);
 
       if (isRecorded && lastOrderId.current === orderId) {
          setRecorded({ orderId, listKey });
       }
    };
 
-   // Failures are reported by useFulfillOrders, so callers needn't wait.
+   // Failures are reported by useRecordOrders, so callers needn't wait.
    return (orderId: OrderModel['id']) => {
       void recordAndFollow(orderId);
    };

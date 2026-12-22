@@ -43,7 +43,7 @@ export function DisconnectAllegroAccountDialog({
                <AppDialogDescription>
                   Automata stops pulling orders from this account and forgets
                   its access. Orders already pulled stay. If you connect it
-                  again, syncing starts over from the configured start date.
+                  again, syncing continues where it stopped.
                </AppDialogDescription>
             </AppDialogHeader>
             <p className="text-xs text-muted-foreground">

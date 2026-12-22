@@ -1,6 +1,5 @@
 'use client';
 import { DataTable } from '@/components/ui/data-table';
-import type { OrderData } from './columns';
 import { columns } from './columns';
 import {
    Toolbar,
@@ -11,76 +10,64 @@ import {
    ToolbarSelectMenu,
    ToolbarSelectMenuCheckboxItem,
 } from '@/components/ui/toolbar';
-import {
-   useCallback,
-   useEffect,
-   useEffectEvent,
-   useMemo,
-   useState,
-} from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useError } from '@/entities/error';
 import type { DateRange } from 'react-day-picker';
-import { endOfDay, formatISO, startOfDay } from 'date-fns';
+import { endOfDay, startOfDay } from 'date-fns';
 import { useDataTable } from '@/hooks/use-data-table';
-import { useFetchFulfilledOrders, useOrdersStore } from '@/entities/order';
-import { Order } from './order';
+import type { OrderModel } from '@/entities/order';
+import {
+   fetchFinishedOrders,
+   useLoadOrders,
+   useOrdersStore,
+} from '@/entities/order';
+import { OrderDetails } from '@/components/widgets/order';
 
-export function OrdersDataTable({
-   initialData,
-}: {
-   initialData: Array<OrderData>;
-}) {
+/** Orders recorded or cancelled within the chosen days. */
+export function OrdersDataTable() {
    const [date, setDate] = useState<DateRange | undefined>(() => ({
       from: new Date(),
       to: new Date(),
    }));
-
-   const fromTime = date?.from ? startOfDay(date.from).getTime() : 0;
-   const toTime = date?.to ? endOfDay(date.to).getTime() : Infinity;
-
-   const satisfiesDateRange = useCallback(
-      (time: Date): boolean => {
-         const t = time.getTime();
-
-         return t >= fromTime && t <= toTime;
-      },
-      [fromTime, toTime],
-   );
-
+   const [orderIds, setOrderIds] = useState<Array<OrderModel['id']>>([]);
    const orders = useOrdersStore((s) => s.orders);
-
-   const orderList = useMemo(
-      () =>
-         Object.values(orders).filter(
-            (order) =>
-               satisfiesDateRange(order.original.createdAt) &&
-               order.original.status === 'FULFILLED',
-         ),
-      [orders, satisfiesDateRange],
-   );
-
-   const data = orderList;
-
-   const addOrders = useOrdersStore((s) => s.addMany);
+   const loadOrders = useLoadOrders();
    const { raiseError } = useError();
 
-   const fetchFulfilledOrders = useFetchFulfilledOrders(orders);
-
-   // Reads the latest fetch and store functions without refetching when they change.
-   const loadOrders = useEffectEvent((range: DateRange | undefined) => {
-      const result = fetchFulfilledOrders({
-         dateRange: {
-            from: range?.from ? formatISO(startOfDay(range.from)) : null,
-            to: range?.to ? formatISO(endOfDay(range.to)) : null,
-         },
-      });
-
-      result.then(addOrders, raiseError);
+   const load = useEffectEvent(async () => {
+      try {
+         return await loadOrders(() =>
+            fetchFinishedOrders({
+               from: date?.from && startOfDay(date.from),
+               // Until a second day is picked, the range is one day.
+               to: date?.from && endOfDay(date.to ?? date.from),
+            }),
+         );
+      } catch (error) {
+         raiseError(error);
+         return [];
+      }
    });
 
    useEffect(() => {
-      loadOrders(date);
+      let isCurrent = true;
+
+      void load().then((ids) => {
+         // Another range was picked in the meantime.
+         if (isCurrent) {
+            setOrderIds(ids);
+         }
+      });
+
+      return () => {
+         isCurrent = false;
+      };
    }, [date]);
+
+   const data = useMemo(
+      () => orderIds.map((id) => orders[id]),
+      [orderIds, orders],
+   );
 
    const { globalFilter, table, setGlobalFilter } = useDataTable(
       data,
@@ -88,8 +75,7 @@ export function OrdersDataTable({
       {
          pagination: { pageSize: 20 },
          autoResetPageIndex: false,
-         initialSortingState: [{ id: 'preparedAt', desc: false }],
-         columnVisibility: { preparedAt: false },
+         initialSortingState: [{ id: 'finished', desc: true }],
       },
    );
 
@@ -129,7 +115,11 @@ export function OrdersDataTable({
             <div className="max-h-full min-h-0  overflow-auto shrink">
                <DataTable
                   table={table}
-                  expandedRender={(row) => <Order id={row.original.id} />}
+                  expandedRender={(row) => (
+                     <div className="flex flex-col gap-4 px-6 py-4 whitespace-normal">
+                        <OrderDetails order={row.original.original} />
+                     </div>
+                  )}
                />
             </div>
             <div className="flex-1 shrink"></div>

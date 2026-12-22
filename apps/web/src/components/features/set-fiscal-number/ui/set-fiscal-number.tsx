@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { OrderModel } from '@/entities/order';
-import { useFiscalNumber, useOrdersStore } from '@/entities/order';
-
-/** Stored as "W048213"; typed and shown as plain digits. */
-const toDigits = (fiscalNumber: string | null) =>
-   fiscalNumber ? String(Number(fiscalNumber.replaceAll(/\D/g, ''))) : '';
+import {
+   fiscalNumberDigits,
+   formatFiscalNumber,
+   useOrdersStore,
+} from '@/entities/order';
 
 /** Inline fiscal number field: Enter or leaving the field saves it. */
 export function SetFiscalNumber({
@@ -20,7 +20,9 @@ export function SetFiscalNumber({
    onFiscalNumberSet?: (value: number) => void;
    className?: string;
 }) {
-   const fiscalNumber = useFiscalNumber(orderId);
+   const fiscalNumber = useOrdersStore(
+      (s) => s.orders[orderId].draft.fiscalNumber,
+   );
 
    // Remounts when the number changes from outside (e.g. bulk numbering),
    // so the field always starts from the stored value.
@@ -28,7 +30,7 @@ export function SetFiscalNumber({
       <FiscalNumberField
          key={fiscalNumber ?? ''}
          orderId={orderId}
-         saved={toDigits(fiscalNumber)}
+         saved={fiscalNumberDigits(fiscalNumber)}
          onFiscalNumberSet={onFiscalNumberSet}
          className={className}
       />
@@ -46,11 +48,8 @@ function FiscalNumberField({
    onFiscalNumberSet?: (value: number) => void;
    className?: string;
 }) {
-   const status = useOrdersStore((s) => s.getStatus)(orderId);
-   const setDraftFiscalNumber = useOrdersStore((s) => s.setDraftFiscalNumber);
-   const clearDraftFiscalNumber = useOrdersStore(
-      (s) => s.clearDraftFiscalNumber,
-   );
+   const isRecording = useOrdersStore((s) => s.orders[orderId].isRecording);
+   const setDraft = useOrdersStore((s) => s.setDraft);
    const [value, setValue] = useState(saved);
 
    const save = () => {
@@ -61,11 +60,11 @@ function FiscalNumberField({
       const number = Number(value);
 
       if (!number) {
-         clearDraftFiscalNumber(orderId);
+         setDraft(orderId, { fiscalNumber: null });
          return;
       }
 
-      setDraftFiscalNumber(orderId, number);
+      setDraft(orderId, { fiscalNumber: formatFiscalNumber(number) });
       onFiscalNumberSet?.(number);
    };
 
@@ -82,7 +81,7 @@ function FiscalNumberField({
             placeholder="Fiscal no."
             inputMode="numeric"
             autoComplete="off"
-            disabled={status !== 'RECORD'}
+            disabled={isRecording}
             value={value}
             onChange={(e) => {
                // Fiscal numbers are positive whole numbers: digits only.

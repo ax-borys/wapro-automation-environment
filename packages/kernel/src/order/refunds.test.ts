@@ -26,12 +26,12 @@ const facts = (overrides: Partial<RefundFacts> = {}): RefundFacts => ({
 describe('refundProblem()', () => {
    it.each<[string, Partial<RefundFacts>, NewRefund, string | null]>([
       ['a whole position', {}, mug(4000), null],
-      ['more than the position', {}, mug(4001), 'at most 4000 more'],
+      ['more than the position', {}, mug(4001), 'at most 40,00 zł more'],
       [
          'the rest of a position',
          { refunds: [mug(1500)] },
          mug(2501),
-         'at most 2500 more',
+         'at most 25,00 zł more',
       ],
       ['the delivery', {}, { positionId: 'delivery', amount: 1000 }, null],
       [
@@ -45,19 +45,19 @@ describe('refundProblem()', () => {
          'compensation over what is left of the payment',
          { refunds: [mug(4000)] },
          compensation(1001),
-         'at most 1000',
+         'at most 10,00 zł',
       ],
       [
          'compensation counts earlier compensation',
          { refunds: [compensation(4500)] },
          compensation(501),
-         'at most 500',
+         'at most 5,00 zł',
       ],
       [
          'compensation when nothing is paid yet',
          { payments: [{ status: 'PENDING', amount: 5000 }] },
          compensation(1),
-         'at most 0',
+         'at most 0,00 zł',
       ],
       ['a pending order', { status: 'PENDING' }, mug(1), "can't be refunded"],
       ['a refunded order', { status: 'REFUNDED' }, mug(1), "can't be refunded"],
@@ -126,7 +126,7 @@ describe('refundStatusOf()', () => {
       const delivery = { positionId: 'delivery', amount: 1000 };
 
       expect(refundStatusOf(oneMug)).toBe('PARTIALLY_REFUNDED');
-      expect(refundProblem(oneMug, mug(1001))).toContain('at most 3000');
+      expect(refundProblem(oneMug, mug(1001))).toContain('at most 10,00 zł more');
       expect(
          refundStatusOf({ ...oneMug, refunds: [mug(2000), delivery] }),
       ).toBe('REFUNDED');

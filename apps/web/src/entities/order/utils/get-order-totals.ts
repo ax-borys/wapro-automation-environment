@@ -1,32 +1,38 @@
-import currency from 'currency.js';
-import { getOfferNet } from '../../offer';
-import type { OfferModel } from '../../offer';
-import type { OrderModel } from '../types';
-import { resolvePositionOffer } from './get-order-stage';
+import { refundableQuantity } from '@wae/kernel';
+import { distributeNumber } from '@wae/lib';
+import type { OrderModel, PositionModel } from '../types';
+import { isOnReceipt, productsOfPosition } from './position-products';
 
 /**
- * Gross is what the buyer paid. Net and VAT use each position's own VAT rate,
- * and are null while any offer is unlinked (its rate isn't known yet).
+ * Net value in grosze, or null while the position isn't linked. Its price is
+ * split evenly between its products, as on the receipt.
  */
-export function getOrderTotals(
-   order: OrderModel,
-   offers: Record<OfferModel['id'], OfferModel>,
-) {
-   const gross = currency(order.original.totalToPay, { fromCents: true });
+function netOf(position: PositionModel): number | null {
+   const products = productsOfPosition(position);
 
-   let net: currency | null = currency(0);
-
-   for (const position of order.positions) {
-      const offer = resolvePositionOffer(position, offers);
-      const lineNet = getOfferNet(offer, position.price * position.quantity);
-
-      if (!lineNet) {
-         net = null;
-         break;
-      }
-
-      net = net.add(lineNet);
+   if (!products.length) {
+      return null;
    }
 
-   return { gross, net, vat: net ? gross.subtract(net) : null };
+   const gross = position.unitPrice * refundableQuantity(position);
+
+   return distributeNumber(gross, products.length).reduce(
+      (net, share, i) =>
+         net + Math.round((share * 100) / (100 + products[i].product.tax)),
+      0,
+   );
+}
+
+/**
+ * In grosze. Net and VAT are null while something isn't linked to a product,
+ * because its rate isn't known.
+ */
+export function getOrderTotals({ total, positions }: OrderModel['original']) {
+   const nets = positions.filter(isOnReceipt).map(netOf);
+   const net = nets.reduce<number | null>(
+      (sum, value) => (sum === null || value === null ? null : sum + value),
+      0,
+   );
+
+   return { gross: total, net, vat: net === null ? null : total - net };
 }

@@ -21,13 +21,71 @@ import {
    SidebarMenuSubButton,
    SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
-import { NotebookIcon, StorefrontIcon, SunIcon } from '@phosphor-icons/react';
+import {
+   FlaskIcon,
+   NotebookIcon,
+   StorefrontIcon,
+   SunIcon,
+} from '@phosphor-icons/react';
+import type { Icon } from '@phosphor-icons/react';
+import { fetchMocked } from '@/entities/mock';
 import { ChevronRight } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
+
+type MenuItem = {
+   label: string;
+   icon: Icon;
+   links: Array<readonly [href: string, name: string]>;
+};
+
+const groups: Array<{ label: string; menus: Array<MenuItem> }> = [
+   {
+      label: 'Platform',
+      menus: [
+         {
+            label: 'Orders',
+            icon: NotebookIcon,
+            links: [
+               ['/orders/pending', 'Pending'],
+               ['/orders/attention', 'Needs attention'],
+               ['/orders/repository', 'Repository'],
+            ],
+         },
+      ],
+   },
+   {
+      label: 'Integrations',
+      menus: [
+         {
+            label: 'Allegro',
+            icon: StorefrontIcon,
+            links: [
+               ['/integrations/allegro/offers', 'Offers'],
+               ['/integrations/allegro/delivery-methods', 'Delivery methods'],
+               ['/integrations/allegro/configuration', 'Configuration'],
+            ],
+         },
+      ],
+   },
+];
+
+/** Whether to offer the test page. If the API is down, pages say so. */
+function useMocked() {
+   const [mocked, setMocked] = useState<{ allegro: boolean } | null>(null);
+
+   useEffect(() => {
+      fetchMocked().then(setMocked, () => {});
+   }, []);
+
+   return mocked;
+}
 
 export function AppSidebar() {
    const theme = useTheme();
+   const mocked = useMocked();
+
    return (
       <Sidebar collapsible="icon">
          <SidebarHeader className="">
@@ -59,82 +117,64 @@ export function AppSidebar() {
             </div>
          </SidebarHeader>
          <SidebarContent>
-            <SidebarGroup>
-               <SidebarGroupLabel>Platfrom</SidebarGroupLabel>
-               <SidebarGroupContent>
-                  <SidebarMenu>
-                     <Collapsible defaultOpen>
+            {groups.map(({ label, menus }) => (
+               <SidebarGroup key={label}>
+                  <SidebarGroupLabel>{label}</SidebarGroupLabel>
+                  <SidebarGroupContent>
+                     <SidebarMenu>
+                        {menus.map((menu) => (
+                           <Menu key={menu.label} {...menu} />
+                        ))}
+                     </SidebarMenu>
+                  </SidebarGroupContent>
+               </SidebarGroup>
+            ))}
+            {mocked?.allegro ? (
+               <SidebarGroup>
+                  <SidebarGroupLabel>Testing</SidebarGroupLabel>
+                  <SidebarGroupContent>
+                     <SidebarMenu>
                         <SidebarMenuItem>
-                           <CollapsibleTrigger asChild>
-                              <SidebarMenuButton className="flex">
-                                 <NotebookIcon />
-                                 <span>Orders</span>
-                                 <ChevronRight className="ml-auto" />
-                              </SidebarMenuButton>
-                           </CollapsibleTrigger>
-                           <CollapsibleContent>
-                              <SidebarMenuSub>
-                                 <SidebarMenuSubItem>
-                                    <SidebarMenuSubButton asChild>
-                                       <Link href="/orders/pending">
-                                          Pending
-                                       </Link>
-                                    </SidebarMenuSubButton>
-                                 </SidebarMenuSubItem>
-                                 <SidebarMenuSubItem>
-                                    <SidebarMenuSubButton asChild>
-                                       <Link href="/orders/repository">
-                                          Repository
-                                       </Link>
-                                    </SidebarMenuSubButton>
-                                 </SidebarMenuSubItem>
-                              </SidebarMenuSub>
-                           </CollapsibleContent>
+                           <SidebarMenuButton asChild>
+                              <Link href="/mock">
+                                 <FlaskIcon />
+                                 <span>Test orders</span>
+                              </Link>
+                           </SidebarMenuButton>
                         </SidebarMenuItem>
-                     </Collapsible>
-                  </SidebarMenu>
-               </SidebarGroupContent>
-            </SidebarGroup>
-            <SidebarGroup>
-               <SidebarGroupLabel>Integrations</SidebarGroupLabel>
-               <SidebarGroupContent>
-                  <SidebarMenu>
-                     <Collapsible defaultOpen>
-                        <SidebarMenuItem>
-                           <CollapsibleTrigger asChild>
-                              <SidebarMenuButton className="flex">
-                                 <StorefrontIcon />
-                                 <span>Allegro</span>
-                                 <ChevronRight className="ml-auto" />
-                              </SidebarMenuButton>
-                           </CollapsibleTrigger>
-                           <CollapsibleContent>
-                              <SidebarMenuSub>
-                                 <SidebarMenuSubItem>
-                                    <SidebarMenuSubButton asChild>
-                                       <Link href="/integrations/allegro/offers">
-                                          Offers
-                                       </Link>
-                                    </SidebarMenuSubButton>
-                                 </SidebarMenuSubItem>
-                              </SidebarMenuSub>
-                              <SidebarMenuSub>
-                                 <SidebarMenuSubItem>
-                                    <SidebarMenuSubButton asChild>
-                                       <Link href="/integrations/allegro/configuration">
-                                          Configuration
-                                       </Link>
-                                    </SidebarMenuSubButton>
-                                 </SidebarMenuSubItem>
-                              </SidebarMenuSub>
-                           </CollapsibleContent>
-                        </SidebarMenuItem>
-                     </Collapsible>
-                  </SidebarMenu>
-               </SidebarGroupContent>
-            </SidebarGroup>
+                     </SidebarMenu>
+                  </SidebarGroupContent>
+               </SidebarGroup>
+            ) : null}
          </SidebarContent>
          <SidebarFooter />
       </Sidebar>
+   );
+}
+
+function Menu({ label, icon: Icon, links }: MenuItem) {
+   return (
+      <Collapsible defaultOpen>
+         <SidebarMenuItem>
+            <CollapsibleTrigger asChild>
+               <SidebarMenuButton className="flex">
+                  <Icon />
+                  <span>{label}</span>
+                  <ChevronRight className="ml-auto" />
+               </SidebarMenuButton>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+               <SidebarMenuSub>
+                  {links.map(([href, name]) => (
+                     <SidebarMenuSubItem key={href}>
+                        <SidebarMenuSubButton asChild>
+                           <Link href={href}>{name}</Link>
+                        </SidebarMenuSubButton>
+                     </SidebarMenuSubItem>
+                  ))}
+               </SidebarMenuSub>
+            </CollapsibleContent>
+         </SidebarMenuItem>
+      </Collapsible>
    );
 }

@@ -1,61 +1,18 @@
-import type {
-   Address,
-   Customer,
-   Delivery,
-   Invoice,
-   Order,
-   OrderPoisition,
-   Receipt,
-   Recipient,
-} from '@wae/contract';
-import type { OfferModel } from '../offer';
-import type { client } from '@/lib/client';
-import type { InferResponseType } from 'hono/client';
-
-export type Status = 'RECORD' | 'RECORDING' | 'RECORDED';
-
-export type PositionModel = Omit<OrderPoisition, 'clientTag' | 'receiptId'> & {
-   offer: OfferModel;
-};
-
-export type OriginalReceipt = Omit<Receipt, 'clientTag'>;
-export type OriginalInvoice = Omit<Invoice, 'clientTag'>;
-
-export type ReceiptModel = {
-   original: OriginalReceipt | null;
-   isRecording: boolean;
-   draft: { fiscalNumber: Receipt['fiscalNumber'] | null };
-};
-
-export type InvoiceModel = {
-   original: OriginalInvoice | null;
-   isRecording: boolean;
-   draft: { number: Invoice['number'] | null };
-};
-
-export type OrderServer = Omit<Order, 'clientTag' | 'requiredDocumentType'> & {
-   customer: Omit<Customer, 'clientTag'> & {
-      address:
-         | Omit<Address, 'clientTag' | 'orderId' | 'customerId'>
-         | null
-         | undefined;
-   };
-   delivery: Omit<Delivery, 'clientTag'> & {
-      address: Omit<Address, 'clientTag'>;
-   };
-   recipient: Omit<Recipient, 'clientTag' | 'addressId'>;
-};
+import type { FullOrder } from '@wae/contract';
 
 export type OrderModel = {
-   id: OrderServer['id'];
-   original: OrderServer;
-   receipt: ReceiptModel;
-   invoice: InvoiceModel;
-   positions: Array<PositionModel>;
+   id: FullOrder['id'];
+   /** The order as the API sent it last. */
+   original: FullOrder;
+   /** Typed by staff, sent when the order is recorded. */
+   draft: {
+      /** As printed on the receipt, e.g. "W048213". */
+      fiscalNumber: string | null;
+      invoiceNumber: string | null;
+   };
+   isRecording: boolean;
    isSelected: boolean;
-   requiredDocumentType: Order['requiredDocumentType'];
 };
 
-export type ServerFullOrder = NonNullable<
-   InferResponseType<typeof client.order.orders.pending.$get>['data']
->[number];
+export type PositionModel = FullOrder['positions'][number];
+export type ShipmentModel = FullOrder['shipments'][number];

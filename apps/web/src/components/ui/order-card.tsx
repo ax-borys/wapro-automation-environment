@@ -1,26 +1,24 @@
 import Image from 'next/image';
 import {
    ArrowSquareOutIcon,
-   CashRegisterIcon,
    ChatCircleTextIcon,
    CreditCardIcon,
-   CopyIcon,
    HandCoinsIcon,
+   ImageIcon,
+   InfoIcon,
    InvoiceIcon,
    LinkIcon,
    NotePencilIcon,
    ReceiptIcon,
-   SealCheckIcon,
    TruckIcon,
    WarningIcon,
 } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
-import currency from 'currency.js';
 import { format } from 'date-fns';
 import React from 'react';
-import type { Address } from '@wae/contract';
-import type { OfferVat } from '@/entities/offer';
-import type { OrderModel, OrderStage } from '@/entities/order';
+import type { Address, FullOrder } from '@wae/contract';
+import { formatGrosze } from '@wae/lib';
+import type { OrderStage, PositionVat } from '@/entities/order';
 import { Badge } from './badge';
 import { Kbd } from '@/components/ui/kbd';
 import { Button } from './button';
@@ -46,72 +44,6 @@ import {
 } from './table';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
-const formatPln = (value: currency.Any) =>
-   currency(value, {
-      decimal: ',',
-      separator: ' ',
-      pattern: '# !',
-      symbol: 'zł',
-   }).format();
-
-/* ------------------------------------------------------------------ */
-/* Badges, still used by the receipt card and the repository table.    */
-/* ------------------------------------------------------------------ */
-
-export function BadgePaid({
-   className,
-   ...props
-}: React.ComponentProps<typeof Badge>) {
-   return (
-      <Badge
-         className={cn(
-            'ml-auto text-sm p-4 bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300',
-            className,
-         )}
-      >
-         <SealCheckIcon className="size-4!" />
-         Paid
-      </Badge>
-   );
-}
-
-export function BadgePickup({ ...props }: React.ComponentProps<typeof Badge>) {
-   return (
-      <Badge className="ml-auto p-4 text-sm bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-         <HandCoinsIcon className="size-4!" />
-         Pickup
-      </Badge>
-   );
-}
-
-export function BadgeReceiptNumber({
-   value,
-   ...props
-}: React.ComponentProps<typeof Badge> & {
-   value: string;
-}) {
-   return (
-      <Badge className="ml-auto p-4 underline font-medium bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-         <CopyIcon className="size-4!" />
-         {value}
-      </Badge>
-   );
-}
-
-export function BadgeFiskalNumber({
-   value,
-   ...props
-}: React.ComponentProps<typeof Badge> & {
-   value: number | string;
-}) {
-   return (
-      <Badge className="ml-auto p-4 font-medium bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
-         <CashRegisterIcon className="size-4!" />
-         {value}
-      </Badge>
-   );
-}
-
 /* ------------------------------------------------------------------ */
 /* Card layout: what was bought on the left (main), everything needed  */
 /* to record it on the right (aside).                                  */
@@ -124,8 +56,8 @@ export function OrderCard({
    children,
    ...props
 }: React.ComponentProps<typeof Card> & {
-   /** Coloured left edge; `invoice` flags orders that need an invoice. */
-   rail?: 'invoice';
+   /** Coloured left edge: needs an invoice, or needs staff to look at it. */
+   rail?: 'invoice' | 'attention';
    /** Fades the card, e.g. for a cancelled order. */
    muted?: boolean;
 }) {
@@ -133,16 +65,19 @@ export function OrderCard({
       <Card
          size="sm"
          className={cn(
-            'relative grid gap-0 py-0 pl-2 md:grid-cols-[1fr_300px]',
+            'relative grid gap-0 py-0 pl-2 lg:grid-cols-[1fr_300px]',
             muted && 'opacity-60',
             className,
          )}
          {...props}
       >
-         {rail === 'invoice' ? (
+         {rail ? (
             <span
                aria-hidden
-               className="absolute inset-y-0 left-0 w-1.5 bg-violet-500"
+               className={cn(
+                  'absolute inset-y-0 left-0 w-1.5',
+                  rail === 'invoice' ? 'bg-violet-500' : 'bg-red-500',
+               )}
             />
          ) : null}
          {children}
@@ -166,7 +101,7 @@ export function OrderCardAside({
    return (
       <CardContent
          className={cn(
-            'gap-4 border-t bg-muted/40 py-4 md:border-t-0 md:border-l',
+            'gap-4 border-t bg-muted/40 py-4 lg:border-t-0 lg:border-l',
             className,
          )}
          {...props}
@@ -205,9 +140,24 @@ export function OrderCardLink({
    className,
 }: {
    externalId: string;
-   href: string;
+   /** None when the channel has no page for it. */
+   href?: string;
    className?: string;
 }) {
+   const label = (
+      <>
+         Order <span className="font-mono">#{externalId.slice(-8)}</span>
+      </>
+   );
+
+   if (!href) {
+      return (
+         <span title={externalId} className={cn('text-base', className)}>
+            {label}
+         </span>
+      );
+   }
+
    return (
       <Button
          asChild
@@ -220,10 +170,7 @@ export function OrderCardLink({
             rel="noopener noreferrer"
             title={externalId}
          >
-            Order{' '}
-            <span className="font-mono">
-               #{externalId.slice(externalId.length - 8)}
-            </span>
+            {label}
             <ArrowSquareOutIcon className="text-muted-foreground" />
          </a>
       </Button>
@@ -270,7 +217,7 @@ export function OrderCardItems({
                   Total
                </TableCell>
                <TableCell className="pr-0 text-right text-lg font-bold tabular-nums">
-                  {formatPln(currency(totalGross, { fromCents: true }))}
+                  {formatGrosze(totalGross)}
                </TableCell>
             </TableRow>
          </TableFooter>
@@ -281,12 +228,12 @@ export function OrderCardItems({
 const pill =
    'h-7 min-w-12 rounded-md px-1.5 text-sm font-semibold tabular-nums';
 
-function OrderCardVat({ vat }: { vat: OfferVat }) {
+function OrderCardVat({ vat }: { vat: PositionVat }) {
    if (vat.type === 'unknown') {
       return (
          <Badge
             variant="outline"
-            title="Unknown until the offer is linked"
+            title="Unknown until it is linked to a product"
             className={cn(pill, 'border-dashed text-muted-foreground')}
          >
             —
@@ -332,38 +279,61 @@ function OrderCardVat({ vat }: { vat: OfferVat }) {
    );
 }
 
+const itemNoteTones = {
+   muted: 'text-muted-foreground',
+   warning: 'text-amber-700 dark:text-amber-300',
+   danger: 'text-red-600 dark:text-red-400',
+} as const;
+
+export type OrderCardItemNote = {
+   text: string;
+   tone: keyof typeof itemNoteTones;
+};
+
 export function OrderCardItem({
    kind,
    imgSrc,
    title,
    href,
    linkedProducts,
-   linkAction,
+   isLinkMissing,
+   notes,
+   action,
    vat,
    quantity,
    unitGross,
    highlightQuantity,
+   isRemoved,
 }: {
-   kind: 'product' | 'delivery';
-   imgSrc: string;
+   kind: 'PRODUCT' | 'DELIVERY';
+   /** null = the channel sent no picture. */
+   imgSrc: string | null;
    title: string;
-   /** Where the title links to (the offer on Allegro); none for delivery. */
+   /** Where the title links to (the offer on the channel). */
    href?: string;
-   /** WAPRO products this item is recorded as; empty when the offer isn't linked. */
-   linkedProducts: Array<{ name: string; quantity: number }>;
-   /** Shown when the offer isn't linked, e.g. a button that opens EditOffer. */
-   linkAction?: React.ReactNode;
-   vat: OfferVat;
+   /** WAPRO products this item is recorded as. */
+   linkedProducts: Array<{ id: string; name: string; quantity: number }>;
+   /** The order can't be recorded until this item is linked to a product. */
+   isLinkMissing: boolean;
+   /** What happened to the items, e.g. "1 returned". */
+   notes: Array<OrderCardItemNote>;
+   /** What staff can do with the item, e.g. a button that links the offer. */
+   action?: React.ReactNode;
+   vat: PositionVat;
    quantity: number;
    /** Gross price of one unit, in grosze. */
    unitGross: number;
    /** Marks quantities above one; turn off once there's nothing left to type. */
    highlightQuantity: boolean;
+   /** None of the items are in the order anymore. */
+   isRemoved: boolean;
 }) {
    const linked = linkedProducts.length > 0;
 
    const titleNode = (
-      <ItemTitle className="block w-full truncate">
+      <ItemTitle
+         className={cn('block w-full truncate', isRemoved && 'line-through')}
+      >
          {href ? (
             <a
                href={href}
@@ -383,16 +353,16 @@ export function OrderCardItem({
       <TableRow className="hover:bg-transparent">
          <TableCell className="px-0">
             <Item size="sm" className="flex-nowrap p-0">
-               {kind === 'delivery' ? (
+               {kind === 'PRODUCT' && imgSrc ? (
+                  <ItemMedia variant="image">
+                     <Image src={imgSrc} alt="" width={32} height={32} />
+                  </ItemMedia>
+               ) : (
                   <ItemMedia
                      variant="icon"
                      className="size-8 rounded-sm bg-muted text-muted-foreground"
                   >
-                     <TruckIcon />
-                  </ItemMedia>
-               ) : (
-                  <ItemMedia variant="image">
-                     <Image src={imgSrc} alt="" width={32} height={32} />
+                     {kind === 'DELIVERY' ? <TruckIcon /> : <ImageIcon />}
                   </ItemMedia>
                )}
                <ItemContent className="min-w-0 gap-0.5">
@@ -402,7 +372,7 @@ export function OrderCardItem({
                         <TooltipContent className="flex flex-col gap-1">
                            <span className="font-medium">Records as</span>
                            {linkedProducts.map((item) => (
-                              <span key={item.name}>
+                              <span key={item.id}>
                                  {item.quantity} × {item.name}
                               </span>
                            ))}
@@ -411,27 +381,39 @@ export function OrderCardItem({
                   ) : (
                      titleNode
                   )}
-                  <Marker
-                     className={cn(
-                        'gap-1 text-xs',
-                        !linked && 'text-red-600 dark:text-red-400',
-                     )}
-                  >
-                     <MarkerIcon className="size-3">
-                        {linked ? (
-                           <LinkIcon className="size-3" />
-                        ) : (
-                           <WarningIcon className="size-3" />
-                        )}
-                     </MarkerIcon>
-                     <MarkerContent>
-                        {linked
-                           ? `${linkedProducts.length} WAPRO ${linkedProducts.length === 1 ? 'product' : 'products'}`
-                           : 'Not linked'}
-                     </MarkerContent>
-                  </Marker>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                     {linked || isLinkMissing ? (
+                        <Marker
+                           className={cn(
+                              'w-auto gap-1 text-xs',
+                              !linked && itemNoteTones.danger,
+                           )}
+                        >
+                           <MarkerIcon className="size-3">
+                              {linked ? (
+                                 <LinkIcon className="size-3" />
+                              ) : (
+                                 <WarningIcon className="size-3" />
+                              )}
+                           </MarkerIcon>
+                           <MarkerContent>
+                              {linked
+                                 ? `${linkedProducts.length} WAPRO ${linkedProducts.length === 1 ? 'product' : 'products'}`
+                                 : 'Not linked'}
+                           </MarkerContent>
+                        </Marker>
+                     ) : null}
+                     {notes.map(({ text, tone }) => (
+                        <span
+                           key={text}
+                           className={cn('text-xs', itemNoteTones[tone])}
+                        >
+                           {text}
+                        </span>
+                     ))}
+                  </div>
                </ItemContent>
-               {linked ? null : <ItemActions>{linkAction}</ItemActions>}
+               {action ? <ItemActions>{action}</ItemActions> : null}
             </Item>
          </TableCell>
          <TableCell className="text-center">
@@ -452,8 +434,13 @@ export function OrderCardItem({
                ×{quantity}
             </Badge>
          </TableCell>
-         <TableCell className="pr-0 text-right text-base font-semibold tabular-nums">
-            {formatPln(currency(unitGross, { fromCents: true }))}
+         <TableCell
+            className={cn(
+               'pr-0 text-right text-base font-semibold tabular-nums',
+               isRemoved && 'text-muted-foreground line-through',
+            )}
+         >
+            {formatGrosze(unitGross)}
          </TableCell>
       </TableRow>
    );
@@ -462,6 +449,52 @@ export function OrderCardItem({
 /* ------------------------------------------------------------------ */
 /* Recipient and delivery                                              */
 /* ------------------------------------------------------------------ */
+
+const calloutTones = {
+   danger: {
+      Icon: WarningIcon,
+      className:
+         'border-destructive/40 bg-destructive/5 [&_[data-slot=item-media]]:text-destructive',
+   },
+   info: {
+      Icon: InfoIcon,
+      className: 'border-border bg-muted/50',
+   },
+} as const;
+
+/** Something staff should know or decide about the order. */
+export function OrderCardCallout({
+   tone,
+   title,
+   children,
+   action,
+}: {
+   tone: keyof typeof calloutTones;
+   title: string;
+   children: React.ReactNode;
+   action?: React.ReactNode;
+}) {
+   const { Icon, className } = calloutTones[tone];
+
+   return (
+      <Item
+         size="sm"
+         role={tone === 'danger' ? 'alert' : undefined}
+         className={cn('items-start', className)}
+      >
+         <ItemMedia variant="icon">
+            <Icon />
+         </ItemMedia>
+         <ItemContent className="min-w-0">
+            <ItemTitle>{title}</ItemTitle>
+            <ItemDescription className="line-clamp-none wrap-break-word">
+               {children}
+            </ItemDescription>
+         </ItemContent>
+         {action ? <ItemActions>{action}</ItemActions> : null}
+      </Item>
+   );
+}
 
 const noteKinds = {
    buyer: {
@@ -540,11 +573,11 @@ export function OrderCardNotes({
 
 export function OrderCardRecipient({
    name,
-   preparedAt,
+   placedAt,
    className,
 }: {
    name: string;
-   preparedAt: Date | string | null;
+   placedAt: Date;
    className?: string;
 }) {
    return (
@@ -552,8 +585,7 @@ export function OrderCardRecipient({
          <ItemContent className="min-w-0">
             <ItemTitle>{name}</ItemTitle>
             <ItemDescription>
-               Prepared{' '}
-               {preparedAt ? format(new Date(preparedAt), 'd MMM, HH:mm') : '—'}
+               Ordered {format(placedAt, 'd MMM, HH:mm')}
             </ItemDescription>
          </ItemContent>
       </Item>
@@ -567,7 +599,10 @@ export function OrderCardDelivery({
    className,
 }: {
    title: string;
-   address: Pick<Address, 'street' | 'postalCode' | 'city' | 'countryCode'>;
+   address: Pick<
+      Address,
+      'street' | 'postalCode' | 'city' | 'countryCode'
+   > | null;
    packages: number;
    className?: string;
 }) {
@@ -581,8 +616,9 @@ export function OrderCardDelivery({
                </span>
             </ItemTitle>
             <ItemDescription className="line-clamp-1">
-               {address.street}, {address.postalCode} {address.city},{' '}
-               {address.countryCode}
+               {address
+                  ? `${address.street}, ${address.postalCode} ${address.city}, ${address.countryCode}`
+                  : 'No address given'}
             </ItemDescription>
          </ItemContent>
       </Item>
@@ -597,14 +633,32 @@ const stageMeta: Record<
    OrderStage,
    {
       label: string;
-      hint: (documentType: OrderModel['requiredDocumentType']) => string;
+      hint: (documentType: FullOrder['requiredDocumentType']) => string;
       dot: string;
       chip: string;
    }
 > = {
-   blocked: {
-      label: 'Offer not linked',
-      hint: () => 'Link every offer to WAPRO products before recording.',
+   outdated: {
+      label: 'Outdated',
+      hint: () => 'The channel changed this order, but the change could not be saved.',
+      dot: 'bg-red-500',
+      chip: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
+   },
+   empty: {
+      label: 'Nothing to record',
+      hint: () => 'The channel removed every item. Restore an item or cancel the order.',
+      dot: 'bg-muted-foreground',
+      chip: 'bg-muted text-muted-foreground',
+   },
+   'on-hold': {
+      label: 'On hold',
+      hint: () => 'Shipping is suspended. Change its status to record the order.',
+      dot: 'bg-amber-500',
+      chip: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+   },
+   unlinked: {
+      label: 'Not linked',
+      hint: () => 'Link every offer and delivery to WAPRO products first.',
       dot: 'bg-red-500',
       chip: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
    },
@@ -637,29 +691,56 @@ const stageMeta: Record<
    },
    cancelled: {
       label: 'Cancelled',
-      hint: () => 'The buyer cancelled this order. Nothing to record.',
+      hint: () => 'Nothing to record.',
+      dot: 'bg-muted-foreground',
+      chip: 'bg-muted text-muted-foreground',
+   },
+   'refund-needed': {
+      label: 'Refund needed',
+      hint: () => 'Items were removed after shipping. Confirm the refund.',
+      dot: 'bg-red-500',
+      chip: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
+   },
+   'partially-refunded': {
+      label: 'Partly refunded',
+      hint: () => 'Some of the money was given back.',
+      dot: 'bg-amber-500',
+      chip: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+   },
+   refunded: {
+      label: 'Refunded',
+      hint: () => 'All of the money was given back.',
       dot: 'bg-muted-foreground',
       chip: 'bg-muted text-muted-foreground',
    },
 };
+
+export function OrderCardStageBadge({
+   stage,
+   ...props
+}: React.ComponentProps<typeof Badge> & { stage: OrderStage }) {
+   const { chip, dot, label } = stageMeta[stage];
+
+   return (
+      <Badge className={cn('h-6 gap-1.5 px-2.5', chip)} {...props}>
+         <span className={cn('size-1.5 rounded-full', dot)} />
+         {label}
+      </Badge>
+   );
+}
 
 export function OrderCardStatus({
    stage,
    documentType,
 }: {
    stage: OrderStage;
-   documentType: OrderModel['requiredDocumentType'];
+   documentType: FullOrder['requiredDocumentType'];
 }) {
-   const meta = stageMeta[stage];
-
    return (
       <div className="flex flex-col gap-1.5">
-         <Badge role="status" className={cn('h-6 gap-1.5 px-2.5', meta.chip)}>
-            <span className={cn('size-1.5 rounded-full', meta.dot)} />
-            {meta.label}
-         </Badge>
+         <OrderCardStageBadge stage={stage} role="status" />
          <p className="text-xs text-muted-foreground">
-            {meta.hint(documentType)}
+            {stageMeta[stage].hint(documentType)}
          </p>
       </div>
    );
@@ -668,7 +749,7 @@ export function OrderCardStatus({
 export function OrderCardDocumentType({
    type,
 }: {
-   type: OrderModel['requiredDocumentType'];
+   type: FullOrder['requiredDocumentType'];
 }) {
    const invoice = type === 'INVOICE';
 
@@ -681,11 +762,11 @@ export function OrderCardDocumentType({
 }
 
 export function OrderCardPayment({
-   method,
+   type,
 }: {
-   method: OrderModel['original']['paymentMethod'];
+   type: FullOrder['paymentType'];
 }) {
-   const prepaid = method === 'PREPAID';
+   const prepaid = type === 'PREPAID';
 
    return (
       <Marker className={cn(!prepaid && 'text-amber-700 dark:text-amber-300')}>
@@ -699,31 +780,78 @@ export function OrderCardPayment({
    );
 }
 
-export function OrderCardTotals({
-   net,
-   vat,
-   gross,
-}: {
-   net: currency | null;
-   vat: currency | null;
-   gross: currency;
-}) {
-   const unknown = <span title="Unknown until every offer is linked">—</span>;
+type ShippingStatus = NonNullable<FullOrder['fulfillment']>['status'];
 
+const shippingLabels: Record<ShippingStatus, string> = {
+   PENDING: 'Not packed yet',
+   PREPARING: 'Being packed',
+   READY: 'Ready to ship',
+   SUSPENDED: 'On hold',
+   SHIPPED: 'Shipped',
+   PARTIALLY_RETURNED: 'Partly returned',
+   RETURNED: 'Returned',
+   DELIVERED: 'Delivered by hand',
+   CANCELLED: 'Nothing to ship',
+};
+
+export const shippingLabel = (status: ShippingStatus) => shippingLabels[status];
+
+export function OrderCardShipping({ status }: { status: ShippingStatus }) {
+   return (
+      <Marker
+         className={cn(
+            status === 'SUSPENDED' && 'text-amber-700 dark:text-amber-300',
+         )}
+      >
+         <MarkerIcon>
+            <TruckIcon />
+         </MarkerIcon>
+         <MarkerContent>{shippingLabel(status)}</MarkerContent>
+      </Marker>
+   );
+}
+
+/** null = not known while something isn't linked to a product. */
+const taxAmount = (value: number | null) =>
+   value === null ? (
+      <span title="Unknown until everything is linked">—</span>
+   ) : (
+      formatGrosze(value)
+   );
+
+/** Amounts in grosze. */
+export function OrderCardTotals({
+   tax,
+   gross,
+   refunded,
+}: {
+   /** Left out once recorded: the document has them. Null = not known yet. */
+   tax?: { net: number | null; vat: number | null };
+   gross: number;
+   refunded: number;
+}) {
    return (
       <dl className="grid grid-cols-2 gap-y-1 text-sm">
-         <dt className="text-muted-foreground">Net</dt>
-         <dd className="text-right tabular-nums">
-            {net ? formatPln(net) : unknown}
-         </dd>
-         <dt className="text-muted-foreground">VAT</dt>
-         <dd className="text-right tabular-nums">
-            {vat ? formatPln(vat) : unknown}
-         </dd>
+         {tax ? (
+            <>
+               <dt className="text-muted-foreground">Net</dt>
+               <dd className="text-right tabular-nums">{taxAmount(tax.net)}</dd>
+               <dt className="text-muted-foreground">VAT</dt>
+               <dd className="text-right tabular-nums">{taxAmount(tax.vat)}</dd>
+            </>
+         ) : null}
          <dt className="font-medium">Gross</dt>
          <dd className="text-right text-lg font-semibold tabular-nums">
-            {formatPln(gross)}
+            {formatGrosze(gross)}
          </dd>
+         {refunded ? (
+            <>
+               <dt className="text-muted-foreground">Refunded</dt>
+               <dd className="text-right tabular-nums">
+                  {formatGrosze(-refunded)}
+               </dd>
+            </>
+         ) : null}
       </dl>
    );
 }
@@ -731,64 +859,52 @@ export function OrderCardTotals({
 type Appearance = { icon: React.ReactNode; label: React.ReactNode };
 
 export function OrderCardActionButton({
-   status,
+   isPending,
    idle,
    pending,
-   done,
    shortcut,
    ...props
 }: Omit<React.ComponentProps<typeof Button>, 'children'> & {
-   status: 'RECORD' | 'RECORDED' | 'RECORDING';
+   isPending: boolean;
    idle: Appearance;
-   pending: Appearance & { spin?: boolean };
-   done: Appearance;
+   pending: Appearance;
    /**
     * Keyboard shortcut badge. Its space is always kept, so the label doesn't
     * jump when the shortcut moves to or from this button.
     */
    shortcut?: { key: string; active: boolean };
 }) {
-   if (status === 'RECORD') {
+   if (isPending) {
       return (
-         <Button
-            aria-keyshortcuts={shortcut?.active ? shortcut.key : undefined}
-            {...props}
-         >
-            {idle.icon}
-            {idle.label}
-            {shortcut ? (
-               <Kbd
-                  aria-hidden
-                  className={cn(
-                     'ml-1 bg-primary-foreground/15 text-primary-foreground',
-                     !shortcut.active && 'invisible',
-                  )}
-               >
-                  {shortcut.key}
-               </Kbd>
-            ) : null}
+         <Button variant="secondary" disabled className={props.className}>
+            <Marker role="status">
+               <MarkerIcon className="animate-spin">{pending.icon}</MarkerIcon>
+               <MarkerContent className="shimmer">
+                  {pending.label}
+               </MarkerContent>
+            </Marker>
          </Button>
       );
    }
 
-   const isPending = status === 'RECORDING';
-   const { icon, label } = isPending ? pending : done;
-   const spin = !!pending.spin;
-
    return (
       <Button
-         variant={isPending ? 'secondary' : 'outline'}
-         disabled={isPending}
-         className={props.className}
+         aria-keyshortcuts={shortcut?.active ? shortcut.key : undefined}
+         {...props}
       >
-         <Marker role="status">
-            <MarkerIcon className={cn(isPending && spin && 'animate-spin')}>
-               {icon}
-            </MarkerIcon>
-            <MarkerContent className={cn(isPending && 'shimmer')}>
-               {label}
-            </MarkerContent>
-         </Marker>
+         {idle.icon}
+         {idle.label}
+         {shortcut ? (
+            <Kbd
+               aria-hidden
+               className={cn(
+                  'ml-1 bg-primary-foreground/15 text-primary-foreground',
+                  !shortcut.active && 'invisible',
+               )}
+            >
+               {shortcut.key}
+            </Kbd>
+         ) : null}
       </Button>
    );
 }

@@ -1,7 +1,7 @@
 import type { DeliveryMethod, Order, Position, Product } from '@wae/contract';
 import { businessRuleViolation } from '@wae/error';
 import { refundableQuantity } from '@wae/kernel';
-import { distributeNumber } from '@wae/lib';
+import { distributeNumber, formatGrosze } from '@wae/lib';
 import type { ReceiptPosition } from '@wae/wapro';
 
 type SoldProduct = {
@@ -115,8 +115,8 @@ export function receiptPositions(order: ReceiptOrder): Array<ReceiptPosition> {
 
    if (total !== order.total) {
       throw businessRuleViolation(
-         `Order ${order.externalId} costs ${toPln(order.total)}, but its ` +
-            `receipt would be for ${toPln(total)}.`,
+         `Order ${order.externalId} costs ${formatGrosze(order.total)}, but its ` +
+            `receipt would be for ${formatGrosze(total)}.`,
       );
    }
 

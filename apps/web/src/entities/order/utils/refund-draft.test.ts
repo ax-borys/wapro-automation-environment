@@ -1,0 +1,120 @@
+import type { FullOrder } from '@wae/contract';
+import { delivery, fullOrder, item, shipment } from './fixtures';
+import type { RefundLine } from './refund-draft';
+import { refundLinesOf, refundsOf, withQuantity } from './refund-draft';
+
+const recorded = (overrides: Partial<FullOrder> = {}) =>
+   fullOrder({ status: 'RECORDED', shipments: [shipment()], ...overrides });
+
+const chosen = (lines: Array<RefundLine>) =>
+   lines.flatMap(({ title, quantity, amount }) =>
+      quantity > 0 ? [[title, quantity, amount]] : [],
+   );
+
+/** Chooses one line, with an amount typed over the suggested one. */
+const choose = (order: FullOrder, title: string, amount?: string) =>
+   refundLinesOf(order).map((line) => {
+      if (line.title !== title) {
+         return line;
+      }
+
+      const one = withQuantity(line, 1);
+
+      return amount === undefined ? one : { ...one, amount };
+   });
+
+describe('refundLinesOf()', () => {
+   it('chooses nothing when the channel removed nothing', () => {
+      expect(chosen(refundLinesOf(recorded()))).toEqual([]);
+   });
+
+   it('chooses what the channel removed', () => {
+      const order = recorded({
+         positions: [item('mug', { sourceQuantity: 1 }), delivery(1000)],
+      });
+
+      expect(chosen(refundLinesOf(order))).toEqual([['mug', 1, '20,00']]);
+   });
+
+   it('also chooses the delivery when every item was removed', () => {
+      const order = recorded({
+         positions: [item('mug', { sourceQuantity: 0 }), delivery(1000)],
+      });
+
+      expect(chosen(refundLinesOf(order))).toEqual([
+         ['mug', 2, '40,00'],
+         ['delivery', 1, '10,00'],
+      ]);
+   });
+
+   it('leaves out what was refunded already', () => {
+      const order = recorded({
+         refunds: [
+            {
+               id: 'refund',
+               orderId: 'order',
+               positionId: 'delivery',
+               amount: 1000,
+               createdAt: new Date(),
+               updatedAt: new Date(),
+            },
+         ],
+      });
+
+      expect(refundLinesOf(order).map((line) => line.title)).toEqual([
+         'mug',
+         'Compensation',
+      ]);
+   });
+
+   it('offers no compensation before the buyer paid', () => {
+      const lines = refundLinesOf(recorded({ payments: [] }));
+
+      expect(lines.map((line) => line.kind)).toEqual(['PRODUCT', 'DELIVERY']);
+   });
+});
+
+describe('refundsOf()', () => {
+   it('gives the refunds to send', () => {
+      const order = recorded();
+      const result = refundsOf(order, choose(order, 'mug', '12,50'));
+
+      expect(result).toMatchObject({
+         refunds: [{ positionId: 'mug', amount: 1250, quantity: 1 }],
+         total: 1250,
+      });
+   });
+
+   it.each([
+      ['mug', '20,01', 'higher than the price'],
+      ['mug', 'abc', 'Enter an amount'],
+      ['mug', '0', 'Enter an amount'],
+      ['delivery', '10,01', 'at most 10,00 zł'],
+      ['Compensation', '50,01', 'at most 50,00 zł'],
+   ])('refuses %s for %s', (title, amount, problem) => {
+      const order = recorded();
+      const result = refundsOf(order, choose(order, title, amount));
+
+      expect(result.problem).toContain(problem);
+   });
+
+   it('refuses an empty form', () => {
+      const order = recorded();
+
+      expect(refundsOf(order, refundLinesOf(order)).problem).toContain(
+         'Choose',
+      );
+   });
+
+   it('counts the refunds of the form together', () => {
+      const order = recorded();
+      // 50.00 paid: everything, and then compensation on top.
+      const lines = refundLinesOf(order).map((line) => {
+         const all = withQuantity(line, line.maxQuantity);
+
+         return line.kind === 'COMPENSATION' ? { ...all, amount: '1' } : all;
+      });
+
+      expect(refundsOf(order, lines).problem).toContain('at most 0,00 zł');
+   });
+});

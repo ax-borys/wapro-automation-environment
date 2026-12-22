@@ -291,7 +291,7 @@ describe('refunds', () => {
 
       await compensate(5000);
       expect((await storedOrder()).status).toBe('RECORDED');
-      await expect(compensate(100)).rejects.toThrow('at most 99');
+      await expect(compensate(100)).rejects.toThrow('at most 0,99 zł');
    });
 
    it('refunds the whole order: final, and no longer tracked', async () => {

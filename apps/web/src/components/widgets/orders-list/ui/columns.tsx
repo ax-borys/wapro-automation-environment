@@ -5,27 +5,29 @@ import { createColumnHelper } from '@tanstack/react-table';
 
 const columnHelper = createColumnHelper<DataTableFeatures, OrderModel>();
 
+/** One column: everything the search looks through. */
 export const columns = columnHelper.columns([
    columnHelper.accessor(
-      (r) => {
-         const str = [
-            formatFullname(
-               r.original.recipient.firstName,
-               r.original.recipient.lastName,
-               r.original.recipient.companyName,
-            ),
-            r.original.delivery.pointName,
-            r.original.delivery.address.city,
-            r.original.delivery.address.street,
-            r.original.delivery.address.postalCode,
-            r.original.delivery.pointDescription,
-            r.original.externalId,
-         ].join(' ');
+      ({ original }) => {
+         const { fulfillment, buyer, externalId, shipments } = original;
+         const pickupPoint = fulfillment?.pickupPoint;
+         const address =
+            pickupPoint?.address ?? fulfillment?.recipient.address;
 
-         return str;
+         return [
+            formatFullname(fulfillment?.recipient ?? buyer),
+            formatFullname(buyer),
+            pickupPoint?.name,
+            pickupPoint?.externalId,
+            address?.city,
+            address?.street,
+            address?.postalCode,
+            externalId,
+            ...shipments.flatMap((s) => s.trackingNumbers.map((n) => n.number)),
+         ]
+            .filter(Boolean)
+            .join(' ');
       },
-      {
-         id: 'order',
-      },
+      { id: 'order' },
    ),
 ]);

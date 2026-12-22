@@ -1,278 +1,129 @@
+import type { FullOrder, Product } from '@wae/contract';
 import { create } from 'zustand';
-import { immer } from 'zustand/middleware/immer';
-import type { OfferModel } from '../offer';
-import type {
-   OrderModel,
-   OriginalInvoice,
-   OriginalReceipt,
-   PositionModel,
-   Status,
-} from './types';
-import {
-   getInvoiceStatus,
-   getReceiptStatus,
-} from './utils/get-document-status';
-import { formatFiscalNumber } from './utils/format-fiscal-number';
-import { assignKey, objectKeys } from '@wae/lib';
+import type { OrderModel } from './types';
 
-export type OrdersStore = {
-   orders: Record<OrderModel['id'], OrderModel>;
-   add: (order: OrderModel) => void;
-   addMany: (orders: Array<OrderModel>) => void;
-   attachReceipt: (orderId: OrderModel['id'], receipt: OriginalReceipt) => void;
-   attachInvoice: (orderId: OrderModel['id'], invoice: OriginalInvoice) => void;
-   remove: (orderId: OrderModel['id']) => void;
-   select: (id: OrderModel['id']) => void;
-   unselect: (id: OrderModel['id']) => void;
-   selectMany: (ids: Array<OrderModel['id']>) => void;
-   unselectMany: (ids: Array<OrderModel['id']>) => void;
-   selectAll: () => void;
-   unselectAll: () => void;
-   selectToggle: (id: OrderModel['id']) => void;
-   addPosition: (orderId: OrderModel['id'], position: PositionModel) => void;
-   removePosition: (
-      orderId: OrderModel['id'],
-      positionId: PositionModel['offer']['id'],
+type OrderId = OrderModel['id'];
+
+type OrdersStore = {
+   orders: Record<OrderId, OrderModel>;
+   /** Takes over what the API sent; typed numbers and selection stay. */
+   saveOrders: (orders: Array<FullOrder>) => void;
+   setSelected: (ids: Array<OrderId>, isSelected: boolean) => void;
+   setRecording: (ids: Array<OrderId>, isRecording: boolean) => void;
+   setDraft: (id: OrderId, draft: Partial<OrderModel['draft']>) => void;
+   /** Shows an offer's new products in every order that has it. */
+   setOfferItems: (
+      offerId: string,
+      products: Array<Product & { quantity: number }>,
    ) => void;
-   setDraftInvoiceNumber: (orderId: OrderModel['id'], value: string) => void;
-   setDraftFiscalNumber: (orderId: OrderModel['id'], value: number) => void;
-   clearDraftInvoiceNumber: (orderId: OrderModel['id']) => void;
-   clearDraftFiscalNumber: (orderId: OrderModel['id']) => void;
-   changeRequiredDocuemntType: (
-      orderId: OrderModel['id'],
-      value: OrderModel['requiredDocumentType'],
-   ) => void;
-   getStatus: (orderId: OrderModel['id']) => Status;
-   startRecording: (orderId: OrderModel['id']) => void;
-   finishRecording: (orderId: OrderModel['id']) => void;
-   refreshReceipt: (
-      orderId: OrderModel['id'],
-      receipt: OriginalReceipt,
-   ) => void;
-   hasReceiptWithId: (receiptId: OriginalReceipt['id']) => boolean;
-   getOrderByReceiptId: (
-      receiptId: OriginalReceipt['id'],
-   ) => OrderModel | undefined;
-   shallowPatchOrder: (
-      patchingOrder: Partial<OrderModel['original']> & { id: OrderModel['id'] },
-   ) => void;
+   /** Shows a delivery method's product in every order that uses it. */
+   setDeliveryProduct: (methodId: string, product: Product | null) => void;
 };
 
-export const useOrdersStore = create<OrdersStore>()(
-   immer((set, get) => ({
-      orders: {},
-      add: (order) =>
-         set((draft) => {
-            draft.orders[order.id] = order;
-         }),
-      addMany: (orders) =>
-         set((draft) => {
-            orders.forEach((order) => {
-               draft.orders[order.id] = order;
-            });
-         }),
-      attachReceipt: (orderId, receipt) =>
-         set((draft) => {
-            if (draft.orders[orderId].receipt.original) {
-               return;
-            }
+const NEW_ORDER = {
+   draft: { fiscalNumber: null, invoiceNumber: null },
+   isRecording: false,
+   isSelected: false,
+} as const;
 
-            draft.orders[orderId].receipt.original = receipt;
-         }),
-      attachInvoice: (orderId, invoice) =>
-         set((draft) => {
-            if (draft.orders[orderId].invoice.original) {
-               return;
-            }
+/** Changes the given orders, leaving the others as the same objects. */
+const changeOrders = (
+   orders: OrdersStore['orders'],
+   ids: Array<OrderId>,
+   change: (order: OrderModel) => OrderModel,
+) => ({
+   orders: {
+      ...orders,
+      ...Object.fromEntries(
+         ids.flatMap((id) => (orders[id] ? [[id, change(orders[id])]] : [])),
+      ),
+   },
+});
 
-            draft.orders[orderId].invoice.original = invoice;
-         }),
-      remove: (orderId) =>
-         set((draft) => {
-            delete draft.orders[orderId];
-         }),
-      select: (id) =>
-         set((s) => {
-            s.orders[id].isSelected = true;
-         }),
-      unselect: (id) =>
-         set((s) => {
-            s.orders[id].isSelected = false;
-         }),
-      selectToggle: (id) =>
-         set((s) => {
-            s.orders[id].isSelected = !s.orders[id].isSelected;
-         }),
-      selectMany: (ids) =>
-         set((s) => {
-            ids.forEach((id) => (s.orders[id].isSelected = true));
-         }),
-      unselectMany: (ids) =>
-         set((s) => {
-            ids.forEach((id) => (s.orders[id].isSelected = false));
-         }),
-      selectAll: () =>
-         set((s) => {
-            Object.values(s.orders).forEach((receipt) => {
-               receipt.isSelected = true;
-            });
-         }),
-      unselectAll: () =>
-         set((s) => {
-            Object.values(s.orders).forEach((receipt) => {
-               receipt.isSelected = false;
-            });
-         }),
-      // Positions are an array: one per offer, matched by offer id.
-      addPosition: (orderId, position) =>
-         set((draft) => {
-            const positions = draft.orders[orderId].positions;
-            const index = positions.findIndex(
-               (p) => p.offer.id === position.offer.id,
-            );
+type Positions = FullOrder['positions'];
 
-            if (index === -1) {
-               positions.push(position);
-            } else {
-               positions[index] = position;
-            }
-         }),
-      removePosition: (orderId, positionId) =>
-         set((draft) => {
-            const order = draft.orders[orderId];
-            order.positions = order.positions.filter(
-               (p) => p.offer.id !== positionId,
-            );
-         }),
-      setDraftInvoiceNumber: (orderId, value) =>
-         set((draft) => {
-            draft.orders[orderId].invoice.draft.number = value;
-         }),
-      setDraftFiscalNumber: (orderId, value) =>
-         set((draft) => {
-            const formattedValue = formatFiscalNumber(value);
-
-            draft.orders[orderId].receipt.draft.fiscalNumber = formattedValue;
-         }),
-      changeRequiredDocuemntType: (orderId, value) =>
-         set((draft) => {
-            draft.orders[orderId].requiredDocumentType = value;
-         }),
-      getStatus: (orderId) => {
-         const order = get().orders[orderId];
-
-         switch (order.requiredDocumentType) {
-            case 'RECEIPT':
-               return getReceiptStatus(order);
-            case 'INVOICE':
-               return getInvoiceStatus(order);
-         }
-      },
-      startRecording: (orderId) =>
-         set((draft) => {
-            const order = draft.orders[orderId];
-
-            switch (order.requiredDocumentType) {
-               case 'RECEIPT':
-                  order.receipt.isRecording = true;
-                  break;
-               case 'INVOICE':
-                  order.invoice.isRecording = true;
-                  break;
-               default:
-                  break;
-            }
-         }),
-      finishRecording: (orderId) =>
-         set((draft) => {
-            const order = draft.orders[orderId];
-
-            switch (order.requiredDocumentType) {
-               case 'RECEIPT':
-                  order.receipt.isRecording = false;
-                  break;
-               case 'INVOICE':
-                  order.invoice.isRecording = false;
-                  break;
-               default:
-                  break;
-            }
-         }),
-      clearDraftFiscalNumber: (orderId) =>
-         set((draft) => {
-            draft.orders[orderId].receipt.draft.fiscalNumber = null;
-         }),
-      clearDraftInvoiceNumber: (orderId) =>
-         set((draft) => {
-            draft.orders[orderId].invoice.draft.number = null;
-         }),
-      refreshReceipt: (orderId, freshReceipt) =>
-         set((draft) => {
-            draft.orders[orderId].receipt.original = freshReceipt;
-         }),
-      hasReceiptWithId: (receiptId) => {
-         const orders = Object.values(get().orders);
-
-         return orders.some(
-            (order) => order.receipt.original?.id === receiptId,
-         );
-      },
-      getOrderByReceiptId: (receiptId) => {
-         const orders = Object.values(get().orders);
-
-         const order = orders.find(
-            (order) => order.receipt.original?.id === receiptId,
-         );
-
-         return order;
-      },
-      shallowPatchOrder: (patchingOrder) =>
-         set((draft) => {
-            for (const key of objectKeys(patchingOrder)) {
-               const order = draft.orders[patchingOrder.id];
-
-               assignKey(order.original, patchingOrder, key);
-            }
-         }),
-   })),
-);
-
-export function useInvoiceNumber(orderId: OrderModel['id']) {
-   const invoiceNumber = useOrdersStore(
-      (s) =>
-         s.orders[orderId]?.invoice.draft.number ??
-         s.orders[orderId]?.invoice.original?.number ??
-         null,
+const changePositions = (
+   orders: OrdersStore['orders'],
+   isAffected: (position: Positions[number]) => boolean,
+   change: (position: Positions[number]) => Positions[number],
+) =>
+   changeOrders(
+      orders,
+      Object.values(orders)
+         .filter(({ original }) => original.positions.some(isAffected))
+         .map(({ id }) => id),
+      (order) => ({
+         ...order,
+         original: {
+            ...order.original,
+            positions: order.original.positions.map((position) =>
+               isAffected(position) ? change(position) : position,
+            ),
+         },
+      }),
    );
 
-   return invoiceNumber;
-}
-
-export function useFiscalNumber(orderId: OrderModel['id']) {
-   const fiscalNumber = useOrdersStore(
-      (s) =>
-         s.orders[orderId]?.receipt.draft.fiscalNumber ??
-         s.orders[orderId].receipt.original?.fiscalNumber ??
-         null,
-   );
-   return fiscalNumber;
-}
-
-export function useReceiptNumber(orderId: OrderModel['id']) {
-   const receiptNumber = useOrdersStore(
-      (s) => s.orders[orderId]?.receipt.original?.number ?? null,
-   );
-   return receiptNumber;
-}
-
-export function useReceipt(orderId: OfferModel['id']) {
-   const receipt = useOrdersStore((s) => s.orders[orderId]?.receipt);
-
-   return receipt;
-}
-
-export function useInvoice(orderId: OfferModel['id']) {
-   const invoice = useOrdersStore((s) => s.orders[orderId]?.invoice);
-
-   return invoice;
-}
+export const useOrdersStore = create<OrdersStore>()((set) => ({
+   orders: {},
+   saveOrders: (incoming) =>
+      set(({ orders }) => ({
+         orders: {
+            ...orders,
+            ...Object.fromEntries(
+               incoming.map((original) => [
+                  original.id,
+                  { ...NEW_ORDER, ...orders[original.id], id: original.id, original },
+               ]),
+            ),
+         },
+      })),
+   setSelected: (ids, isSelected) =>
+      set(({ orders }) =>
+         changeOrders(orders, ids, (order) => ({ ...order, isSelected })),
+      ),
+   setRecording: (ids, isRecording) =>
+      set(({ orders }) =>
+         changeOrders(orders, ids, (order) => ({ ...order, isRecording })),
+      ),
+   setDraft: (id, draft) =>
+      set(({ orders }) =>
+         changeOrders(orders, [id], (order) => ({
+            ...order,
+            draft: { ...order.draft, ...draft },
+         })),
+      ),
+   setOfferItems: (offerId, products) =>
+      set(({ orders }) =>
+         changePositions(
+            orders,
+            (position) => position.offerId === offerId,
+            (position) => ({
+               ...position,
+               offer: position.offer && {
+                  ...position.offer,
+                  items: products.map(({ quantity, ...product }) => ({
+                     offerId,
+                     productId: product.id,
+                     quantity,
+                     product,
+                  })),
+               },
+            }),
+         ),
+      ),
+   setDeliveryProduct: (methodId, product) =>
+      set(({ orders }) =>
+         changePositions(
+            orders,
+            (position) => position.deliveryMethodId === methodId,
+            (position) => ({
+               ...position,
+               deliveryMethod: position.deliveryMethod && {
+                  ...position.deliveryMethod,
+                  productId: product?.id ?? null,
+                  product,
+               },
+            }),
+         ),
+      ),
+}));

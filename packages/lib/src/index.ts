@@ -5,6 +5,7 @@ export * from './utils/chunk-ranges';
 export * from './utils/create-compare-entity';
 export * from './utils/distribute-number';
 export * from './utils/env';
+export * from './utils/money';
 export * from './utils/new-id';
 export * from './utils/normalize-date-fields';
 export * from './utils/normalize-text';

@@ -24,7 +24,8 @@ const createNextConfig = (phase: string): NextConfig => ({
          },
          {
             protocol: 'https',
-            hostname: 'placeholder.com',
+            // The pictures of the mocked Allegro.
+            hostname: 'placehold.co',
          },
       ],
       dangerouslyAllowLocalIP: true,

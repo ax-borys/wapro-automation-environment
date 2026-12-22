@@ -8,26 +8,26 @@ import {
    NotebookIcon,
    ReceiptIcon,
    SmileyIcon,
+   WarningIcon,
 } from '@phosphor-icons/react';
 import type { OrderModel } from '@/entities/order';
-import { useFetchPendingOrders, useOrdersStore } from '@/entities/order';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { useError } from '@/entities/error';
-import { Order } from './order';
-import { sortOrders } from '../utils/sort-orders';
+import {
+   followingFiscalNumbers,
+   getOrderStage,
+   useOrdersStore,
+   useRecordOrders,
+} from '@/entities/order';
+import { useEffect, useMemo, useRef } from 'react';
 import { CachedScrollWrapper } from '@/components/ui/cached-scroll-wrapper';
+import { Order } from '@/components/widgets/order';
 import { useOrdersListStore } from '../model/store';
-import { useOrdersFilter } from '../model/use-orders-filter';
+import { usePullOrders } from '../model/use-pull-orders';
 import { useRecordAndFollow } from '../model/use-record-and-follow';
 import {
    RECORD_SHORTCUT,
    useRecordShortcut,
 } from '../model/use-record-shortcut';
-import { useFulfillOrders } from '@/entities/order';
 import { RequiredDocumentTypeFilter } from './required-document-type-filter';
-import { getOrderStage } from '@/entities/order';
-import { useOffersStore } from '@/entities/offer';
-import { useGetAndStoreOffers } from '@/entities/offer/hooks/use-get-and-store-offers';
 import { useDataTable } from '@/hooks/use-data-table';
 import { columns } from './columns';
 import {
@@ -54,59 +54,54 @@ import { GroupOrdersActions } from '@/components/features/group-orders-actions';
 
 const noFormRestore = { autoComplete: 'off' };
 
+const NO_IDS: Array<OrderModel['id']> = [];
+
+/** The orders to work through: pending ones, and what was finished today. */
 export function OrdersList() {
-   const {
-      orders,
-      addMany,
-      selectMany,
-      unselectMany,
-      getStatus,
-      setDraftFiscalNumber,
-   } = useOrdersStore();
+   const orders = useOrdersStore((s) => s.orders);
+   const setSelected = useOrdersStore((s) => s.setSelected);
+   const setDraft = useOrdersStore((s) => s.setDraft);
+   const orderIds = useOrdersListStore((s) => s.orderIds);
+   const documentType = useOrdersListStore((s) => s.documentType);
 
-   const { raiseError } = useError();
+   const { pull, isPulling, failedChannels } = usePullOrders();
+   const recordOrders = useRecordOrders();
 
-   const sortedOrderIds = useOrdersListStore((s) => s.sortedOrderIds);
-   const setSortedOrderIds = useOrdersListStore((s) => s.setSortedOrderIds);
-   const sortedOrdersList = [...sortedOrderIds].map((id) => orders[id]);
+   // Same array while the orders are unchanged, so the table keeps its state.
+   const allOrders = useMemo(
+      () => (orderIds ?? NO_IDS).map((id) => orders[id]),
+      [orderIds, orders],
+   );
+   const filteredOrders = useMemo(
+      () =>
+         documentType === 'ALL'
+            ? allOrders
+            : allOrders.filter(
+                 ({ original }) =>
+                    original.requiredDocumentType === documentType,
+              ),
+      [allOrders, documentType],
+   );
 
    // Toolbar numbers cover the whole list, whatever the filter, search or page.
-   const documentTypeCounts = {
-      ALL: sortedOrdersList.length,
-      RECEIPT: sortedOrdersList.filter(
-         (order) => order.requiredDocumentType === 'RECEIPT',
-      ).length,
-      INVOICE: sortedOrdersList.filter(
-         (order) => order.requiredDocumentType === 'INVOICE',
-      ).length,
-   };
+   const invoiceCount = allOrders.filter(
+      ({ original }) => original.requiredDocumentType === 'INVOICE',
+   ).length;
    // Cancelled orders never get a document, so they don't count as left to do.
-   const activeOrders = sortedOrdersList.filter(
-      (order) => order.original.status !== 'CANCELLED',
+   const activeOrders = allOrders.filter(
+      ({ original }) => original.status !== 'CANCELLED',
    );
    const recordedCount = activeOrders.filter(
-      (order) => getStatus(order.id) === 'RECORDED',
+      ({ original }) => original.status !== 'PENDING',
    ).length;
 
-   const currentFilters = useOrdersListStore((s) => s.filters);
-   const filter = useOrdersFilter();
-
-   // Same array while orders, their order and the filters are unchanged, so the
-   // table keeps its state between renders.
-   const filtredOrders = useMemo(
-      () => filter([...sortedOrderIds].map((id) => orders[id])),
-      [filter, sortedOrderIds, orders],
-   );
-   const filtredOrdersIds = filtredOrders.map((order) => order.id);
-   const ordersList = filtredOrders;
-
    const { table, globalFilter, setGlobalFilter } = useDataTable(
-      ordersList,
+      filteredOrders,
       columns,
       {
          autoResetPageIndex: false,
          pagination: { pageSize: 20 },
-         resetPaginationDeps: [currentFilters],
+         resetPaginationDeps: [documentType],
       },
    );
 
@@ -120,96 +115,12 @@ export function OrdersList() {
       }
    }, [table, pageIndex, lastPageIndex]);
 
-   const fulfillOrders = useFulfillOrders();
-   const offers = useOffersStore((s) => s.offers);
-
-   const fetchPendingOrders = useFetchPendingOrders();
-
-   const { isLoaded: areOffersLoaded } = useGetAndStoreOffers();
-
-   const isEmpty = !sortedOrdersList.length;
-   const [fetched, setFetched] = useState(!isEmpty);
-   const isFetching = !fetched;
-
-   // The first load starts by itself, so it counts as pulling from the start.
-   const [isPulling, setIsPulling] = useState(isFetching);
-
-   const pullPendingOrders = () => {
-      fetchPendingOrders()
-         .then((pendingOrders) => {
-            addMany(pendingOrders);
-            setSortedOrderIds(
-               new Set(pendingOrders.sort(sortOrders).map((order) => order.id)),
-            );
-            setFetched(true);
-            // On failure the error dialog explains; what the list showed stays.
-         }, raiseError)
-         .finally(() => setIsPulling(false));
-   };
-
-   // Reads the latest fetch and store functions without refetching when they change.
-   const loadPendingOrders = useEffectEvent(() => {
-      pullPendingOrders();
-   });
-
-   useEffect(() => {
-      // Load orders only after offers have loaded
-      if (!areOffersLoaded) {
-         return;
-      }
-
-      // Later pulls happen only when the user asks for them
-      if (!isFetching) {
-         return;
-      }
-
-      loadPendingOrders();
-   }, [isFetching, areOffersLoaded]);
-
-   const refreshOrders = () => {
-      setIsPulling(true);
-      pullPendingOrders();
-   };
-
-   const generateBulkFiscalNumber = (
-      orderId: OrderModel['id'],
-      value: string,
-   ) => {
-      const filtredOrders = ordersList.filter(
-         (order) => order.requiredDocumentType === 'RECEIPT',
-      );
-
-      const currentReceiptIndex = filtredOrders
-         .map((order) => order.id)
-         .indexOf(orderId);
-
-      if (currentReceiptIndex === -1) {
-         return;
-      }
-
-      const restOrders = filtredOrders.slice(currentReceiptIndex + 1);
-
-      restOrders.forEach((order, i) => {
-         const status = getStatus(order.id);
-
-         if (status !== 'RECORD') {
-            return;
-         }
-
-         const newValue = Number(value) + i + 1;
-
-         setDraftFiscalNumber(order.id, newValue);
-      });
-   };
-
    const ordersOfCurrentPage = table
       .getRowModel()
-      .rows.flatMap((row) =>
-         row.getVisibleCells().map((cell) => orders[cell.row.original.id]),
-      );
+      .rows.map((row) => orders[row.original.id]);
 
    // Each filter and page keeps its own scroll position.
-   const listKey = `pending-orders-${currentFilters.requiredDocumentType}-${pageIndex}`;
+   const listKey = `pending-orders-${documentType}-${pageIndex}`;
    const scrollerRef = useRef<HTMLDivElement>(null);
 
    const recordAndFollow = useRecordAndFollow({
@@ -219,29 +130,27 @@ export function OrdersList() {
    });
    const recordShortcut = useRecordShortcut({
       scrollerRef,
-      orders: isFetching ? [] : ordersOfCurrentPage,
+      orders: ordersOfCurrentPage,
       onRecord: recordAndFollow,
    });
 
-   const idsOfCurrentPage = [
-      ...new Set(ordersOfCurrentPage.map((order) => order.id)),
-   ];
-   const selectedOrders = ordersOfCurrentPage.filter(
-      (order) => order.isSelected,
-   );
-   const selectedOrdersIds = selectedOrders.map((order) => order.id);
-   const isSelectedAll = selectedOrders.length === ordersOfCurrentPage.length;
-
-   const selectAllHandler = () => {
-      if (isSelectedAll) {
-         unselectMany(selectedOrdersIds);
-      } else {
-         selectMany(idsOfCurrentPage);
+   const numberFollowingOrders = (id: OrderModel['id'], value: number) => {
+      for (const next of followingFiscalNumbers(filteredOrders, id, value)) {
+         setDraft(next.id, { fiscalNumber: next.fiscalNumber });
       }
    };
 
+   const idsOfCurrentPage = ordersOfCurrentPage.map((order) => order.id);
+   const selectedOrders = ordersOfCurrentPage.filter(
+      (order) => order.isSelected,
+   );
+   const isSelectedAll =
+      selectedOrders.length > 0 &&
+      selectedOrders.length === ordersOfCurrentPage.length;
+   const toggleAll = () => setSelected(idsOfCurrentPage, !isSelectedAll);
+
    const readySelectedIds = selectedOrders
-      .filter((order) => getOrderStage(order, offers) === 'ready')
+      .filter((order) => getOrderStage(order) === 'ready')
       .map((order) => order.id);
 
    return (
@@ -249,21 +158,16 @@ export function OrdersList() {
          <Toolbar className="gap-4">
             {/* Equal sides centre the search when there is room for it. */}
             <ToolbarGroup className="flex-1">
-               <div
-                  className="flex items-center gap-3 cursor-pointer"
-                  onClick={selectAllHandler}
-               >
+               <label className="flex items-center gap-3 cursor-pointer">
                   <Checkbox
                      checked={isSelectedAll}
+                     onCheckedChange={toggleAll}
                      className="cursor-pointer"
                   />
                   <span className="select-none text-muted-foreground text-sm whitespace-nowrap">
-                     Select all{' '}
-                     {filtredOrdersIds.length && !selectedOrders.length
-                        ? `(${filtredOrdersIds.length})`
-                        : null}
+                     Select page
                   </span>
-               </div>
+               </label>
                {selectedOrders.length ? (
                   <>
                      <Separator
@@ -281,7 +185,7 @@ export function OrdersList() {
                         size={'sm'}
                         variant={'ghost'}
                         className="cursor-pointer"
-                        onClick={() => fulfillOrders(readySelectedIds)}
+                        onClick={() => void recordOrders(readySelectedIds)}
                         disabled={!readySelectedIds.length}
                      >
                         <ReceiptIcon /> Record selected
@@ -301,7 +205,13 @@ export function OrdersList() {
                />
             </ToolbarGroup>
             <ToolbarGroup className="flex-1 justify-end">
-               <RequiredDocumentTypeFilter counts={documentTypeCounts} />
+               <RequiredDocumentTypeFilter 
+                  counts={{
+                     ALL: allOrders.length,
+                     RECEIPT: allOrders.length - invoiceCount,
+                     INVOICE: invoiceCount,
+                  }}
+               />
                <span className="text-muted-foreground text-sm whitespace-nowrap tabular-nums">
                   {recordedCount}/{activeOrders.length} recorded
                </span>
@@ -314,8 +224,8 @@ export function OrdersList() {
                         className="cursor-pointer"
                         aria-label="Refresh orders"
                         aria-busy={isPulling}
-                        disabled={isPulling || !areOffersLoaded}
-                        onClick={refreshOrders}
+                        disabled={isPulling}
+                        onClick={pull}
                      >
                         <ArrowsClockwiseIcon
                            className={cn(isPulling && 'animate-spin')}
@@ -324,15 +234,44 @@ export function OrdersList() {
                   </TooltipTrigger>
                   <TooltipContent>Refresh orders</TooltipContent>
                </Tooltip>
-               <GroupOrdersActions orderIds={selectedOrdersIds} />
+               <GroupOrdersActions 
+                  orderIds={selectedOrders.map((order) => order.id)}
+               />
             </ToolbarGroup>
          </Toolbar>
+         {failedChannels.length ? (
+            <div
+               role="alert"
+               className="flex shrink-0 items-start gap-2 border-b border-destructive/40 bg-destructive/5 px-6 py-2 text-sm"
+            >
+               <WarningIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
+               <ul>
+                  {failedChannels.map(({ channel, error }) => (
+                     <li key={channel}>
+                        {channel}: new orders couldn’t be loaded. {error}
+                     </li>
+                  ))}
+               </ul>
+            </div>
+         ) : null}
          <CachedScrollWrapper
             ref={scrollerRef}
             cacheKey={listKey}
             className="overflow-y-scroll min-h-0 flex-1"
          >
-            {isFetching ? (
+            {orderIds === null && !isPulling ? (
+               <Empty className="w-full">
+                  <EmptyHeader>
+                     <EmptyMedia variant="icon">
+                        <WarningIcon />
+                     </EmptyMedia>
+                     <EmptyTitle>Couldn’t load orders</EmptyTitle>
+                     <EmptyDescription>
+                        Use the refresh button above to try again.
+                     </EmptyDescription>
+                  </EmptyHeader>
+               </Empty>
+            ) : orderIds === null ? (
                <Empty className="w-full">
                   <EmptyHeader>
                      <EmptyMedia variant="icon">
@@ -342,21 +281,20 @@ export function OrdersList() {
                         Loading orders...
                      </EmptyTitle>
                      <EmptyDescription>
-                        Please wait while orders are being fetched from
-                        connected providers. Do not refresh the page.
+                        Automata is getting the orders of your sales channels.
                      </EmptyDescription>
                   </EmptyHeader>
                </Empty>
-            ) : fetched && isEmpty ? (
+            ) : !allOrders.length ? (
                <Empty className="w-full">
                   <EmptyHeader>
                      <EmptyMedia variant="icon">
                         <SmileyIcon />
                      </EmptyMedia>
-                     <EmptyTitle>Orders are completed. Congrats! 🎉</EmptyTitle>
+                     <EmptyTitle>No orders to record</EmptyTitle>
                      <EmptyDescription>
-                        All pending orders were processed and fulfilled. Use the
-                        refresh button above to check for new ones.
+                        New orders are checked for every few minutes. Use the
+                        refresh button above to check now.
                      </EmptyDescription>
                   </EmptyHeader>
                </Empty>
@@ -369,18 +307,15 @@ export function OrdersList() {
                      >
                         <Order
                            id={order.id}
+                           isSelectable
                            onRecord={() => recordAndFollow(order.id)}
                            recordShortcut={{
                               key: RECORD_SHORTCUT,
                               active: recordShortcut.targetId === order.id,
                            }}
-                           onChangeFiscalNumber={(value) => {
-                              if (!value) {
-                                 return;
-                              }
-
-                              generateBulkFiscalNumber(order.id, String(value));
-                           }}
+                           onFiscalNumberSet={(value) =>
+                              numberFollowingOrders(order.id, value)
+                           }
                         />
                      </div>
                   ))}
@@ -393,7 +328,7 @@ export function OrdersList() {
                      </EmptyMedia>
                      <EmptyTitle>No orders found</EmptyTitle>
                      <EmptyDescription>
-                        Unfortunatly, no orders matched filters.
+                        No orders match the search and filters.
                      </EmptyDescription>
                   </EmptyHeader>
                </Empty>

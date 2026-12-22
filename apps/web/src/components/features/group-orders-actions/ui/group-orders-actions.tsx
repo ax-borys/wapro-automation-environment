@@ -9,9 +9,9 @@ import {
    DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import type { OrderModel } from '@/entities/order';
-import { useCancelOrders, useOrdersStore } from '@/entities/order';
+import { useOrderChanges, useOrdersStore } from '@/entities/order';
 import { ProhibitIcon } from '@phosphor-icons/react/dist/ssr';
-import { isCancellable } from '@wae/kernel';
+import { canMoveOrder } from '@wae/kernel';
 import { EllipsisVerticalIcon } from 'lucide-react';
 import { useShallow } from 'zustand/shallow';
 
@@ -26,9 +26,9 @@ export function GroupOrdersActions({
       ),
    );
 
-   const cancelOrders = useCancelOrders();
+   const { cancel } = useOrderChanges();
    const cancellableOrders = orders.filter(({ original }) =>
-      isCancellable(original),
+      canMoveOrder(original, 'cancel'),
    );
    const atLeastOneIsCancellable = cancellableOrders.length > 0;
 
@@ -36,13 +36,14 @@ export function GroupOrdersActions({
       <DropdownMenu>
          <DropdownMenuTrigger asChild>
             <Button
+               aria-label="Actions for selected orders"
                variant={'ghost'}
                className="focus-visible:outline-none focus-visible:ring-0 border-0"
             >
                <EllipsisVerticalIcon />
             </Button>
          </DropdownMenuTrigger>
-         <DropdownMenuContent onChange={() => {}} className="min-w-40">
+         <DropdownMenuContent className="min-w-40">
             <DropdownMenuGroup>
                <DropdownMenuLabel className="flex items-center gap-1">
                   Actions
@@ -54,11 +55,7 @@ export function GroupOrdersActions({
                   disabled={!atLeastOneIsCancellable}
                   variant={atLeastOneIsCancellable ? 'destructive' : 'default'}
                   onSelect={() =>
-                     cancelOrders(
-                        orders
-                           .filter(({ original }) => isCancellable(original))
-                           .map((order) => order.id),
-                     )
+                     void cancel(cancellableOrders.map((order) => order.id))
                   }
                >
                   <ProhibitIcon />

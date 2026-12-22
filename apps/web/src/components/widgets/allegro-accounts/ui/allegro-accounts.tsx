@@ -17,6 +17,7 @@ import {
    EmptyTitle,
 } from '@/components/ui/empty';
 import { ItemGroup } from '@/components/ui/item';
+import { PageSection } from '@/components/ui/page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAllegroAccounts } from '@/entities/allegro-account';
 import type { AllegroAccountsController } from '@/entities/allegro-account';
@@ -54,28 +55,21 @@ export function AllegroAccounts() {
    ).length;
 
    return (
-      <div className="flex-1 min-h-0 overflow-y-auto">
-         <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-8">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-               <div className="flex min-w-64 flex-1 flex-col gap-1">
-                  <h1 className="text-xl font-semibold tracking-tight">
-                     Allegro accounts
-                  </h1>
-                  <span className="text-sm text-muted-foreground">
-                     Seller accounts whose orders Automata pulls. Access is
-                     approved on Allegro, so Automata never sees a password.
-                  </span>
-               </div>
-               {list.length ? (
+      <>
+         <PageSection
+            title="Allegro accounts"
+            description="Seller accounts whose orders Automata pulls. Access is approved on Allegro, so Automata never sees a password."
+            action={
+               list.length ? (
                   <Button
                      className="shrink-0"
                      onClick={() => openConnect(null)}
                   >
                      <PlusIcon /> Connect account
                   </Button>
-               ) : null}
-            </div>
-
+               ) : null
+            }
+         >
             {needAttention ? (
                <div
                   role="alert"
@@ -89,8 +83,8 @@ export function AllegroAccounts() {
                            : `${needAttention} accounts need reconnecting`}
                      </span>
                      <span className="text-muted-foreground">
-                        Pending orders can’t be loaded until every account is
-                        connected again.
+                        New orders of these accounts aren’t loaded until they
+                        are connected again.
                      </span>
                   </div>
                </div>
@@ -103,7 +97,7 @@ export function AllegroAccounts() {
                onReconnect={reconnect}
                onDisconnect={setToDisconnect}
             />
-         </div>
+         </PageSection>
 
          <ConnectAllegroAccountDialog
             controller={controller}
@@ -116,7 +110,7 @@ export function AllegroAccounts() {
             onOpenChange={(open) => !open && setToDisconnect(null)}
             onDisconnect={controller.disconnect}
          />
-      </div>
+      </>
    );
 }
 

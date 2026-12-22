@@ -41,9 +41,7 @@ export function useDataTable<TData extends RowData>(
    );
 
    const [sorting, setSorting] = useState<SortingState>(
-      options?.initialSortingState
-         ? options.initialSortingState
-         : [{ id: 'title', desc: false }],
+      options?.initialSortingState ?? [],
    );
 
    const [pagination, setPagination] = useState<PaginationState>({

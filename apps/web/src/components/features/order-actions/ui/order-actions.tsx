@@ -1,82 +1,222 @@
+'use client';
+
+import type { FullOrder } from '@wae/contract';
+import { CHANNEL_FULFILLMENT_STATUSES } from '@wae/contract';
+import { canMoveOrder, canRefund } from '@wae/kernel';
+import {
+   ArrowCounterClockwiseIcon,
+   ArrowsClockwiseIcon,
+   CashRegisterIcon,
+   HandCoinsIcon,
+   HandshakeIcon,
+   InvoiceIcon,
+   KeyReturnIcon,
+   ProhibitIcon,
+   ReceiptIcon,
+   TruckIcon,
+} from '@phosphor-icons/react';
+import { EllipsisVerticalIcon } from 'lucide-react';
+import { useState } from 'react';
+import { RefundOrderDialog } from '@/components/features/refund-order';
+import { ReturnItemsDialog } from '@/components/features/return-items';
+import { UpdateFiscalNumber } from '@/components/features/update-fiscal-number';
 import { Button } from '@/components/ui/button';
 import {
    DropdownMenu,
    DropdownMenuContent,
-   DropdownMenuGroup,
-   DropdownMenuTrigger,
-   DropdownMenuLabel,
    DropdownMenuItem,
+   DropdownMenuRadioGroup,
+   DropdownMenuRadioItem,
    DropdownMenuSeparator,
+   DropdownMenuSub,
+   DropdownMenuSubContent,
+   DropdownMenuSubTrigger,
+   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { OrderModel } from '@/entities/order';
+import { shippingLabel } from '@/components/ui/order-card';
 import {
-   useCancelOrders,
-   useChangeRequiredDocumentType,
+   canChangeShipping,
+   canMarkDelivered,
+   returnablePositions,
+   useOrderChanges,
    useOrdersStore,
 } from '@/entities/order';
-import { InvoiceIcon, ReceiptIcon } from '@phosphor-icons/react';
-import { ProhibitIcon } from '@phosphor-icons/react/dist/ssr';
-import { isCancellable } from '@wae/kernel';
-import { EllipsisVerticalIcon } from 'lucide-react';
 
-export function OrderActions({ orderId }: { orderId: OrderModel['id'] }) {
-   const { requiredDocumentType, original } = useOrdersStore(
-      (s) => s.orders[orderId],
-   );
-   const cancelOrders = useCancelOrders();
-   const changeRequiredDocumentType = useChangeRequiredDocumentType(orderId);
+type OpenDialog = 'refund' | 'returns' | 'fiscal-number';
+
+/** Everything staff can do with an order now; the rest isn't shown. */
+export function OrderActions({ orderId }: { orderId: FullOrder['id'] }) {
+   const order = useOrdersStore((s) => s.orders[orderId].original);
+   const isRecording = useOrdersStore((s) => s.orders[orderId].isRecording);
+   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+   const closeDialog = () => setDialog(null);
 
    return (
-      <DropdownMenu>
-         <DropdownMenuTrigger asChild>
-            <Button
-               variant={'ghost'}
-               className="focus-visible:outline-none focus-visible:ring-0 border-0"
-            >
-               <EllipsisVerticalIcon />
-            </Button>
-         </DropdownMenuTrigger>
-         <DropdownMenuContent onChange={() => {}} className="min-w-40">
-            <DropdownMenuGroup>
-               <DropdownMenuLabel className="flex items-center gap-1">
-                  Actions
-               </DropdownMenuLabel>
-               {requiredDocumentType === 'INVOICE' ? (
-                  <DropdownMenuItem
-                     disabled={
-                        original.status === 'FULFILLED' ||
-                        original.status === 'CANCELLED'
-                     }
-                     onSelect={() => changeRequiredDocumentType('RECEIPT')}
-                  >
-                     <ReceiptIcon />
-                     Require receipt
-                  </DropdownMenuItem>
-               ) : (
-                  <DropdownMenuItem
-                     disabled={
-                        original.status === 'FULFILLED' ||
-                        original.status === 'CANCELLED'
-                     }
-                     onSelect={() => changeRequiredDocumentType('INVOICE')}
-                  >
-                     <InvoiceIcon />
-                     Require invoice
-                  </DropdownMenuItem>
-               )}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-               <DropdownMenuItem
-                  disabled={!isCancellable(original)}
-                  variant={isCancellable(original) ? 'destructive' : 'default'}
-                  onSelect={() => cancelOrders([orderId])}
+      <>
+         <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+               <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Order actions"
+                  disabled={isRecording}
                >
-                  <ProhibitIcon />
-                  Cancel
-               </DropdownMenuItem>
-            </DropdownMenuGroup>
-         </DropdownMenuContent>
-      </DropdownMenu>
+                  <EllipsisVerticalIcon />
+               </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+               <DocumentItems order={order} onOpen={setDialog} />
+               <ShippingItems order={order} />
+               <MoneyItems order={order} onOpen={setDialog} />
+               <DropdownMenuSeparator />
+               <StatusItems order={order} />
+            </DropdownMenuContent>
+         </DropdownMenu>
+         {dialog === 'refund' ? (
+            <RefundOrderDialog order={order} onClosed={closeDialog} />
+         ) : null}
+         {dialog === 'returns' ? (
+            <ReturnItemsDialog order={order} onClosed={closeDialog} />
+         ) : null}
+         {dialog === 'fiscal-number' && order.receipt ? (
+            <UpdateFiscalNumber
+               receiptId={order.receipt.id}
+               onClosed={closeDialog}
+            />
+         ) : null}
+      </>
+   );
+}
+
+type ItemsProps = { order: FullOrder; onOpen: (dialog: OpenDialog) => void };
+
+function DocumentItems({ order, onOpen }: ItemsProps) {
+   const { setDocumentType } = useOrderChanges();
+
+   if (order.receipt) {
+      return (
+         <DropdownMenuItem onSelect={() => onOpen('fiscal-number')}>
+            <CashRegisterIcon /> Change fiscal number…
+         </DropdownMenuItem>
+      );
+   }
+
+   if (order.status !== 'PENDING') {
+      return null;
+   }
+
+   const other =
+      order.requiredDocumentType === 'INVOICE' ? 'RECEIPT' : 'INVOICE';
+
+   return (
+      <DropdownMenuItem
+         onSelect={() =>
+            void setDocumentType({
+               orderId: order.id,
+               requiredDocumentType: other,
+            })
+         }
+      >
+         {other === 'RECEIPT' ? <ReceiptIcon /> : <InvoiceIcon />}
+         Issue {other === 'RECEIPT' ? 'a receipt' : 'an invoice'} instead
+      </DropdownMenuItem>
+   );
+}
+
+function ShippingItems({ order }: { order: FullOrder }) {
+   const { setShippingStatus, setDelivered } = useOrderChanges();
+   const isDelivered = Boolean(order.fulfillment?.deliveredAt);
+
+   return (
+      <>
+         {canChangeShipping(order) ? (
+            <DropdownMenuSub>
+               <DropdownMenuSubTrigger>
+                  <TruckIcon /> Shipping status
+               </DropdownMenuSubTrigger>
+               <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup value={order.fulfillment?.status}>
+                     {CHANNEL_FULFILLMENT_STATUSES.map((status) => (
+                        <DropdownMenuRadioItem
+                           key={status}
+                           value={status}
+                           onSelect={() =>
+                              void setShippingStatus({
+                                 orderId: order.id,
+                                 status,
+                              })
+                           }
+                        >
+                           {shippingLabel(status)}
+                        </DropdownMenuRadioItem>
+                     ))}
+                  </DropdownMenuRadioGroup>
+               </DropdownMenuSubContent>
+            </DropdownMenuSub>
+         ) : null}
+         {isDelivered || canMarkDelivered(order) ? (
+            <DropdownMenuItem
+               onSelect={() =>
+                  void setDelivered({
+                     orderId: order.id,
+                     delivered: !isDelivered,
+                  })
+               }
+            >
+               <HandshakeIcon />
+               {isDelivered ? 'Not delivered by hand' : 'Delivered by hand'}
+            </DropdownMenuItem>
+         ) : null}
+      </>
+   );
+}
+
+function MoneyItems({ order, onOpen }: ItemsProps) {
+   const hasReturns = order.positions.some((p) => p.returns.length > 0);
+
+   return (
+      <>
+         {canRefund(order) ? (
+            <DropdownMenuItem onSelect={() => onOpen('refund')}>
+               <HandCoinsIcon /> Refund…
+            </DropdownMenuItem>
+         ) : null}
+         {hasReturns || returnablePositions(order).length ? (
+            <DropdownMenuItem onSelect={() => onOpen('returns')}>
+               <KeyReturnIcon /> Returned items…
+            </DropdownMenuItem>
+         ) : null}
+      </>
+   );
+}
+
+function StatusItems({ order }: { order: FullOrder }) {
+   const { cancel, restore, setTracked } = useOrderChanges();
+   const isTracked = order.trackedOrder !== null;
+
+   return (
+      <>
+         <DropdownMenuItem
+            onSelect={() =>
+               void setTracked({ orderId: order.id, tracked: !isTracked })
+            }
+         >
+            <ArrowsClockwiseIcon />
+            {isTracked ? 'Stop checking for changes' : 'Check for changes'}
+         </DropdownMenuItem>
+         {canMoveOrder(order, 'cancel') ? (
+            <DropdownMenuItem
+               variant="destructive"
+               onSelect={() => void cancel([order.id])}
+            >
+               <ProhibitIcon /> Cancel order
+            </DropdownMenuItem>
+         ) : null}
+         {canMoveOrder(order, 'restore') ? (
+            <DropdownMenuItem onSelect={() => void restore([order.id])}>
+               <ArrowCounterClockwiseIcon /> Restore order
+            </DropdownMenuItem>
+         ) : null}
+      </>
    );
 }

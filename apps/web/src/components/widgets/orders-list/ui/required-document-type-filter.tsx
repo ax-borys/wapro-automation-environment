@@ -1,8 +1,6 @@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { OrdersListFilters } from '../model/store';
+import type { DocumentTypeFilter } from '../model/store';
 import { useOrdersListStore } from '../model/store';
-
-type DocumentTypeFilter = OrdersListFilters['requiredDocumentType'];
 
 const items = [
    { label: 'All', value: 'ALL' },
@@ -19,19 +17,15 @@ export function RequiredDocumentTypeFilter({
 }: {
    counts: Record<DocumentTypeFilter, number>;
 }) {
-   const setRequiredDocumentTypeFilter = useOrdersListStore(
-      (s) => s.setRequiredDocumentTypeFilter,
-   );
-   const requiredDocumentType = useOrdersListStore(
-      (s) => s.filters.requiredDocumentType,
-   );
+   const setDocumentType = useOrdersListStore((s) => s.setDocumentType);
+   const documentType = useOrdersListStore((s) => s.documentType);
 
    return (
       <Tabs
-         value={requiredDocumentType}
+         value={documentType}
          onValueChange={(value) => {
             if (isDocumentTypeFilter(value)) {
-               setRequiredDocumentTypeFilter(value);
+               setDocumentType(value);
             }
          }}
       >

@@ -1,259 +1,165 @@
 'use client';
-import { UpdateFiscalNumber } from '@/components/features/update-fiscal-number';
-import { InvoiceNumberBadge, ReceiptNumberBadge } from '@/components/ui/badges';
-import { Button } from '@/components/ui/button';
-import type { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
-import {
-   DropdownMenu,
-   DropdownMenuContent,
-   DropdownMenuGroup,
-   DropdownMenuItem,
-   DropdownMenuLabel,
-   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-   BadgeFiskalNumber,
-   BadgePaid,
-   BadgePickup,
-} from '@/components/ui/receipt-card';
-import type { OrderModel } from '@/entities/order';
-import { formatFullname } from '@/entities/order';
+
 import {
    ArrowSquareOutIcon,
    CaretDownIcon,
    CaretRightIcon,
-   CashRegisterIcon,
-   PenIcon,
 } from '@phosphor-icons/react';
 import { createColumnHelper } from '@tanstack/react-table';
-import type { Order } from '@wae/contract';
-import currency from 'currency.js';
-import { EllipsisVerticalIcon } from 'lucide-react';
-import Link from 'next/link';
-import { useState } from 'react';
-import type { ComponentProps } from 'react';
+import { formatGrosze } from '@wae/lib';
+import { format } from 'date-fns';
+import { OrderActions } from '@/components/features/order-actions';
+import { Button } from '@/components/ui/button';
+import { CopyValue } from '@/components/ui/copy-value';
+import type { DataTableFeatures } from '@/components/ui/data-table/data-table-features';
+import { OrderCardStageBadge, shippingLabel } from '@/components/ui/order-card';
+import type { OrderModel } from '@/entities/order';
+import { formatFullname, getOrderStage, orderUrl } from '@/entities/order';
 
-export type OrderData = OrderModel;
+const columnHelper = createColumnHelper<DataTableFeatures, OrderModel>();
 
-const columnHelper = createColumnHelper<DataTableFeatures, OrderData>();
+const refundedOf = ({ original }: OrderModel) =>
+   original.refunds.reduce((sum, r) => sum + r.amount, 0);
 
 export const columns = columnHelper.columns([
    columnHelper.display({
       id: 'expand',
-      cell: ({ row: r }) => {
-         const isExpanded = r.getIsExpanded();
+      enableHiding: false,
+      cell: ({ row }) => {
+         const isExpanded = row.getIsExpanded();
 
          return (
-            <Button variant={'ghost'} onClick={r.getToggleExpandedHandler()}>
+            <Button
+               variant="ghost"
+               size="icon"
+               aria-label="Order details"
+               aria-expanded={isExpanded}
+               onClick={row.getToggleExpandedHandler()}
+            >
                {isExpanded ? <CaretDownIcon /> : <CaretRightIcon />}
             </Button>
          );
       },
       size: 36,
-      minSize: 36,
-      maxSize: 36,
-   }),
-   columnHelper.accessor('original.preparedAt', {
-      id: 'preparedAt',
-      enableHiding: true,
-      sortFn: 'datetime',
    }),
    columnHelper.accessor(
-      (r) =>
-         formatFullname(
-            r?.original.recipient.firstName,
-            r?.original.recipient.lastName,
-            r?.original.recipient.companyName,
-         ),
+      ({ original }) => original.recordedAt ?? original.cancelledAt,
       {
-         id: 'recipient full name',
-         header: () => <div className="w-30">Recipient</div>,
-         cell: ({ row: r }) => {
-            const value = r.getValue<string>('recipient full name');
+         id: 'finished',
+         header: 'Finished',
+         sortFn: 'datetime',
+         cell: ({ row: { original: order } }) => {
+            const date = order.original.recordedAt ?? order.original.cancelledAt;
 
-            return <div className="w-50 max-w-50 overflow-x-auto">{value}</div>;
+            return date ? format(date, 'd MMM, HH:mm') : null;
+         },
+         size: 110,
+      },
+   ),
+   columnHelper.accessor(
+      ({ original }) =>
+         formatFullname(original.fulfillment?.recipient ?? original.buyer),
+      {
+         id: 'recipient',
+         header: 'Recipient',
+         cell: ({ getValue }) => (
+            <div className="max-w-56 truncate" title={getValue()}>
+               {getValue()}
+            </div>
+         ),
+         size: 220,
+      },
+   ),
+   columnHelper.accessor((order) => getOrderStage(order), {
+      id: 'status',
+      header: 'Status',
+      cell: ({ getValue }) => <OrderCardStageBadge stage={getValue()} />,
+      size: 140,
+   }),
+   columnHelper.accessor(
+      ({ original: { fulfillment } }) =>
+         fulfillment ? shippingLabel(fulfillment.status) : '',
+      { id: 'shipping', header: 'Shipping', size: 130 },
+   ),
+   columnHelper.accessor(
+      ({ original }) => original.receipt?.number ?? original.invoice?.number,
+      {
+         id: 'number',
+         header: 'Document',
+         cell: ({ row: { original: order } }) => {
+            const { receipt, invoice } = order.original;
+            const number = receipt?.number ?? invoice?.number;
+
+            return number ? (
+               <CopyValue
+                  label={receipt ? 'Receipt' : 'Invoice'}
+                  value={number}
+               />
+            ) : (
+               '—'
+            );
          },
          size: 200,
       },
    ),
-   columnHelper.accessor('original.customer.externalId', {
-      header: () => <div className="text-left">Buyer</div>,
-      cell: ({ row: r }) => {
-         const value = r.getValue<string>('original_customer_externalId');
+   columnHelper.accessor(({ original }) => original.receipt?.fiscalNumber, {
+      id: 'fiscal number',
+      header: 'Fiscal number',
+      cell: ({ getValue }) => {
+         const value = getValue();
 
-         return <div className="text-left">{value}</div>;
+         return value ? <CopyValue label="No." value={value} /> : '—';
       },
-      size: 600,
+      size: 140,
    }),
-   columnHelper.accessor('original.packages', {
-      header: () => <div className="text-center">Packages</div>,
-      cell: ({ row: r }) => {
-         const value = r.getValue<number>('original_packages');
-
-         return <div className="text-center">{value}</div>;
-      },
-      size: 100,
-   }),
-   columnHelper.accessor(
-      (r) => r.receipt.original?.number ?? r.invoice.original?.number ?? '---',
-      {
-         header: () => <div className="text-center">Number</div>,
-         id: 'number',
-         cell: ({ row: r }) => {
-            const receiptNumber = r.original.receipt.original?.number;
-            const invoiceNumber = r.original.invoice.original?.number;
-
-            return (
-               <div className="text-center">
-                  {receiptNumber ? (
-                     <ReceiptNumberBadge value={receiptNumber} />
-                  ) : (
-                     <InvoiceNumberBadge value={invoiceNumber ?? 'N/D'} />
-                  )}
-               </div>
-            );
-         },
-         size: 150,
-      },
-   ),
-   columnHelper.accessor('receipt.original.fiscalNumber', {
-      header: () => <div className="text-center">Fiscal number</div>,
-      cell: ({ row: r }) => {
-         const fiscalNumber = r.getValue<string | undefined>(
-            'receipt_original_fiscalNumber',
-         );
+   columnHelper.accessor(({ original }) => original.total, {
+      id: 'total',
+      header: () => <div className="text-right">Total</div>,
+      cell: ({ row: { original: order } }) => {
+         const refunded = refundedOf(order);
 
          return (
-            <div className="text-center">
-               {fiscalNumber ? (
-                  <BadgeFiskalNumber value={fiscalNumber} />
-               ) : (
-                  '---'
-               )}
+            <div className="text-right font-medium tabular-nums">
+               {formatGrosze(order.original.total)}
+               {refunded ? (
+                  <div className="text-xs font-normal text-muted-foreground">
+                     {formatGrosze(refunded)} refunded
+                  </div>
+               ) : null}
             </div>
          );
       },
-      size: 150,
+      size: 130,
    }),
-   columnHelper.accessor('original.paymentMethod', {
-      header: () => <div className="text-center">Payment method</div>,
-      cell: ({ row: r }) => {
-         const value = r.getValue<Order['paymentMethod']>(
-            'original_paymentMethod',
-         );
+   // Hidden from view, but what staff most often search by.
+   columnHelper.accessor(({ original }) => original.externalId, {
+      id: 'order',
+      header: () => null,
+      enableHiding: false,
+      cell: ({ row: { original: order } }) => {
+         const { channel, externalId } = order.original;
+         const href = orderUrl(channel.type, externalId);
 
-         return (
-            <div className="text-center">
-               {value === 'PREPAID' ? <BadgePaid /> : <BadgePickup />}
-            </div>
-         );
-      },
-      size: 150,
-   }),
-   columnHelper.accessor(
-      (r) =>
-         currency(r.original.totalToPay, {
-            decimal: ',',
-            symbol: 'zł',
-            pattern: '# !',
-            separator: ' ',
-            fromCents: true,
-         }).format(),
-      {
-         header: () => <div className="text-right">Total</div>,
-         id: 'totalToPay',
-         cell: ({ row: r }) => {
-            const total = r.getValue<string>('totalToPay');
-
-            return <div className="text-right font-medium">{total}</div>;
-         },
-         size: 600,
-      },
-   ),
-   columnHelper.display({
-      id: 'link',
-      cell: ({ row: r }) => {
-         const value = r.original.original.externalId;
-
-         return (
-            <div className="flex flex-col w-fit">
-               <Button
-                  variant={'ghost'}
-                  className="text-blue-700 dark:text-blue-300"
-                  asChild
+         return href ? (
+            <Button variant="ghost" size="icon" asChild>
+               <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Open the order on the channel"
+                  title={externalId}
                >
-                  <Link
-                     className="underline flex items-center justify-center gap-1"
-                     href={
-                        'https://salescenter.allegro.com/orders?query=' + value
-                     }
-                     target="_blank"
-                     rel="noopener noreferrer"
-                  >
-                     <ArrowSquareOutIcon />
-                  </Link>
-               </Button>
-            </div>
-         );
+                  <ArrowSquareOutIcon />
+               </a>
+            </Button>
+         ) : null;
       },
       size: 36,
-      minSize: 36,
-      maxSize: 36,
    }),
    columnHelper.display({
       id: 'actions',
-      cell: ({ row: r }) => (
-         <OrderActions
-            orderId={r.original.id}
-            hasReceipt={!!r.original.receipt.original}
-         />
-      ),
+      enableHiding: false,
+      cell: ({ row }) => <OrderActions orderId={row.original.id} />,
       size: 40,
-      minSize: 40,
    }),
 ]);
-
-/** Row actions: edit the receipt's fiscal number. A component so it can hold state. */
-function OrderActions({
-   orderId,
-   hasReceipt,
-}: {
-   orderId: ComponentProps<typeof UpdateFiscalNumber>['orderId'];
-   hasReceipt: boolean;
-}) {
-   const [selected, setSelected] = useState<'FISCAL_NUMBER' | null>(null);
-
-   return (
-      <div className="flex flex-col w-full">
-         <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-               <Button variant={'ghost'}>
-                  <EllipsisVerticalIcon />
-               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent onChange={() => {}} className="min-w-40">
-               <DropdownMenuGroup>
-                  <DropdownMenuLabel className="flex items-center gap-1">
-                     <PenIcon />
-                     Edit
-                  </DropdownMenuLabel>
-                  {hasReceipt ? (
-                     <DropdownMenuItem
-                        onSelect={() => setSelected('FISCAL_NUMBER')}
-                     >
-                        <CashRegisterIcon /> Fiscal number
-                     </DropdownMenuItem>
-                  ) : null}
-               </DropdownMenuGroup>
-            </DropdownMenuContent>
-         </DropdownMenu>
-         {selected === 'FISCAL_NUMBER' && hasReceipt ? (
-            <UpdateFiscalNumber
-               orderId={orderId}
-               defaultOpen={true}
-               onClosed={() => setSelected(null)}
-            />
-         ) : null}
-      </div>
-   );
-}

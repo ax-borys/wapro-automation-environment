@@ -11,7 +11,7 @@ const HOUR = 60 * 60 * 1000;
 export const MOCK_OFFERS = Array.from({ length: 12 }, (_, i) => ({
    id: String(10_000_000_000 + i + 1),
    name: `Oferta testowa #${i + 1}`,
-   primaryImage: { url: 'https://placehold.co/128x128' },
+   primaryImage: { url: 'https://placehold.co/128x128.png' },
 }));
 
 // Picked by the order's number, so the same orders always look the same.

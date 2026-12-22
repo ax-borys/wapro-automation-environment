@@ -127,7 +127,7 @@ export const channelOrderSchema = v.pipe(
                externalId: externalIdSchema,
                offerExternalId: externalIdSchema,
                title: v.string(),
-               imgSrc: v.string(),
+               imgSrc: v.nullable(v.string()),
                /** What's left on the channel. 0 = removed. */
                quantity: quantitySchema,
                /** For one piece. */

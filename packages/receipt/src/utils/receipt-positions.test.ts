@@ -103,7 +103,7 @@ describe('receiptPositions()', () => {
 
    it('refuses a receipt for another amount than the order', () => {
       expect(() => receipt(1300, item())).toThrow(
-         'Order order-1 costs 13, but its receipt would be for 12.3.',
+         'Order order-1 costs 13,00 zł, but its receipt would be for 12,30 zł.',
       );
    });
 
