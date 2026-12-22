@@ -1,5 +1,5 @@
 import { CHANNEL_FULFILLMENT_STATUSES } from '@wae/contract';
-import type { Fulfillment, Order, Position, Return } from '@wae/contract';
+import type { Fulfillment, Order, Position } from '@wae/contract';
 
 type FulfillmentStatus = Fulfillment['status'];
 
@@ -18,9 +18,10 @@ export type HandoverFacts = {
 export type ShippingFacts = Pick<Order, 'status'> & {
    fulfillment: Pick<Fulfillment, 'status' | 'deliveredAt'>;
    positions: Array<
-      Pick<Position, 'id' | 'kind' | 'quantity' | 'removedQuantity'> & {
-         returns: Array<Pick<Return, 'quantity'>>;
-      }
+      Pick<
+         Position,
+         'id' | 'kind' | 'quantity' | 'removedQuantity' | 'returnedQuantity'
+      >
    >;
    shipments: Array<{
       positions: Array<Pick<Position, 'id'>>;
@@ -73,7 +74,7 @@ export function shippingStatusOf(facts: ShippingFacts): FulfillmentStatus {
       .filter((p) => handedOverIds.has(p.id))
       .map((p) => ({
          count: p.quantity - p.removedQuantity,
-         returned: p.returns.reduce((sum, r) => sum + r.quantity, 0),
+         returned: p.returnedQuantity,
       }))
       .filter((p) => p.count > 0);
 
@@ -81,7 +82,7 @@ export function shippingStatusOf(facts: ShippingFacts): FulfillmentStatus {
       return 'RETURNED';
    }
 
-   if (products.some((p) => p.returns.length > 0)) {
+   if (products.some((p) => p.returnedQuantity > 0)) {
       return 'PARTIALLY_RETURNED';
    }
 

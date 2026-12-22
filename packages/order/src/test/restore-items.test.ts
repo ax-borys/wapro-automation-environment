@@ -3,9 +3,9 @@ import { newId } from '@wae/lib';
 import { seedChannel } from '@wae/test';
 import {
    cancelOrders,
-   recordReturn,
    restoreItems,
    restoreItemsInputSchema,
+   setReturnedItems,
 } from '../index';
 import * as v from 'valibot';
 import {
@@ -209,10 +209,8 @@ describe('restoreItems()', () => {
       await restore(0, 1);
       const { positions } = await storedOrder();
       await db.transaction((tx) =>
-         recordReturn(tx, {
-            id: newId(),
-            positionId: positions[0].id,
-            quantity: 2,
+         setReturnedItems(tx, {
+            positions: [{ positionId: positions[0].id, quantity: 2 }],
          }),
       );
 

@@ -63,7 +63,6 @@ function ItemsTable({
 
 /** What happened to the position's items, e.g. "1 returned". */
 function notesOf(position: PositionModel): Array<ItemNote> {
-   const returned = position.returns.reduce((sum, r) => sum + r.quantity, 0);
    const notes: Array<[number, string, ItemNote['tone']]> = [
       // A refund of shipped items takes over from here.
       [refundNeededQuantity(position), 'removed by the channel', 'danger'],
@@ -71,7 +70,7 @@ function notesOf(position: PositionModel): Array<ItemNote> {
       [position.removedQuantity, `of ${position.quantity} removed`, 'warning'],
       [position.restoredQuantity, 'restored', 'muted'],
       [position.refundedQuantity, 'refunded', 'muted'],
-      [returned, 'returned', 'muted'],
+      [position.returnedQuantity, 'returned', 'muted'],
    ];
 
    return notes.flatMap(([count, what, tone]) =>

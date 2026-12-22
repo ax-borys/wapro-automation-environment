@@ -23,19 +23,3 @@ export const refundsTable = sqliteTable(
    },
    (t) => [check('refunds_amount', sql`${t.amount} > 0`)],
 );
-
-/** Items that actually came back. */
-export const returnsTable = sqliteTable(
-   'returns',
-   {
-      id: id(),
-      positionId: text('position_id')
-         .notNull()
-         .references(() => positionsTable.id),
-      quantity: int().notNull(),
-      /** Set when a refund created it. */
-      refundId: text('refund_id').references(() => refundsTable.id),
-      ...timestamps(),
-   },
-   (t) => [check('returns_quantity', sql`${t.quantity} >= 1`)],
-);

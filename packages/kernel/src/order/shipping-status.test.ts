@@ -11,7 +11,7 @@ const product = (
    kind: 'PRODUCT',
    quantity,
    removedQuantity: removed,
-   returns: returned ? [{ quantity: returned }] : [],
+   returnedQuantity: returned,
 });
 
 const delivery: ShippingFacts['positions'][number] = {
@@ -19,7 +19,7 @@ const delivery: ShippingFacts['positions'][number] = {
    kind: 'DELIVERY',
    quantity: 1,
    removedQuantity: 0,
-   returns: [],
+   returnedQuantity: 0,
 };
 
 const shipment = (ids: Array<string>, valid = true) => ({

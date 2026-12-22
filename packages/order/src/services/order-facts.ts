@@ -10,7 +10,7 @@ export async function loadOrderFacts(tx: Tx, orderId: string) {
       with: {
          channel: true,
          fulfillment: true,
-         positions: { with: { returns: true } },
+         positions: true,
          payments: true,
          refunds: true,
          shipments: { with: { positions: true, trackingNumbers: true } },

@@ -324,7 +324,8 @@ const TABLES = [
       'id text PK', 'orderId text FK orders', 'kind enum(PRODUCT|DELIVERY)',
       'offerId text FK offers ?', 'deliveryMethodId text FK delivery_methods ?',
       'externalId text ?', 'title text', 'imgSrc text ?', 'quantity int', 'unitPrice int',
-      'removedQuantity int', 'restoredQuantity int', 'sourceQuantity int ?', 'refundedQuantity int', 'createdAt time', 'updatedAt time',
+      'removedQuantity int', 'restoredQuantity int', 'sourceQuantity int ?', 'chargedQuantity int ?',
+      'refundedQuantity int', 'returnedQuantity int', 'createdAt time', 'updatedAt time',
    ], 'orderId + externalId'],
    ['payments', 'money', 2, 1, [
       'id text PK', 'orderId text FK orders', 'externalId text ?',
@@ -335,10 +336,6 @@ const TABLES = [
    ['refunds', 'money', 2, 2, [
       'id text PK', 'orderId text FK orders', 'positionId text FK positions ?',
       'amount int', 'createdAt time', 'updatedAt time',
-   ], null],
-   ['returns', 'money', 2, 3, [
-      'id text PK', 'positionId text FK positions', 'quantity int',
-      'refundId text FK refunds ?', 'createdAt time', 'updatedAt time',
    ], null],
    ['fulfillments', 'shipping', 3, 0, [
       'id text PK', 'orderId text FK orders',
@@ -1462,7 +1459,7 @@ const EVENTS = [
       run(s, p, t, n) {
          if (!t.ask('Has anything been handed over?', handedOver(s), GO_ON, 'Refused: nothing could come back')) return end('refused', 'Refused: nothing was handed over');
          n.returns = p.amount === 'all' || s.returns === 'all' ? 'all' : 'some';
-         return end('applied', 'Return recorded', ['returns rows by position and quantity, based on what actually arrived.', `Shipping: ${shippingOf(n)}.`, shippingOf(n) === 'RETURNED' ? 'No longer tracked.' : 'Tracking doesn\'t change.', 'A later refund keeps this return.']);
+         return end('applied', 'Return recorded', ['The position\'s returnedQuantity, based on what actually arrived.', `Shipping: ${shippingOf(n)}.`, shippingOf(n) === 'RETURNED' ? 'No longer tracked.' : 'Tracking doesn\'t change.', 'A later refund keeps this return.']);
       },
    },
    {
@@ -2048,8 +2045,8 @@ const PKGS = [
          '<code>saveChannelOrders</code>: the one save path for both pulls',
          '<code>settleOrder</code>: order status after refunds, shipping status and dates, the tracked_orders row',
          'Moves: <code>recordOrders</code>, <code>cancelOrders</code>, <code>restoreOrders</code>',
-         'Staff: <code>changeShippingStatus</code>, <code>markTrackingNumbers</code>, <code>setDelivered</code>, <code>refundOrder</code>, <code>recordReturn</code>, <code>undoReturn</code>, <code>restoreItems</code>',
-         'Tracking: <code>ordersToTrack</code>, <code>trackOrder</code>, <code>untrackOrder</code>, <code>dismissFailure</code>',
+         'Staff: <code>changeShippingStatus</code>, <code>markTrackingNumbers</code>, <code>setDelivered</code>, <code>refundOrder</code>, <code>setReturnedItems</code>, <code>restoreItems</code>',
+         'Tracking: <code>ordersToTrack</code>, <code>setTracked</code>, <code>dismissFailure</code>',
          'Push helpers: <code>fulfillmentPushOf</code>, <code>savePushedFulfillment</code>',
          'Reading: <code>getOrders</code>, <code>getWorklist</code>, <code>getFinishedOrders</code>',
          'An input schema for every service (<code>refundOrderInputSchema</code>, …). Every service is safe to repeat',
@@ -2149,7 +2146,7 @@ const PKGS = [
       what: 'Tables (Drizzle + SQLite)',
       role: 'The schema of WAE\'s own database, its relations and its constraints.',
       holds: [
-         'orders, positions, payments, fulfillments, shipments, tracking_numbers, refunds, returns, tracked_orders, import_failures, channels, …',
+         'orders, positions, payments, fulfillments, shipments, tracking_numbers, refunds, tracked_orders, import_failures, channels, …',
          'Check constraints for simple rules, e.g. a PRODUCT position has an offer',
          'Ids without a default: every insert brings its own', '<code>Tx</code>', '<code>@wae/db/schemas</code>: the tables without the client, for the contract',
       ],
@@ -2334,7 +2331,7 @@ const SCENARIOS = [
          {
             title: 'Return or removal',
             actors: ['order', 'sqlite'],
-            calls: [['order', 'sqlite', 'refunds, returns']],
+            calls: [['order', 'sqlite', 'refunds, positions']],
             text: 'Handed-over items are recorded as returned (a return staff recorded earlier is linked instead). Items never handed over get <code>removedQuantity</code>.',
          },
          {

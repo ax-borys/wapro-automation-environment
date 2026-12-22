@@ -1,7 +1,7 @@
 'use client';
 
 import type { FullOrder } from '@wae/contract';
-import { newId } from '@wae/lib';
+import { refundableQuantity } from '@wae/kernel';
 import { useState } from 'react';
 import { KeyReturnIcon } from '@phosphor-icons/react';
 import {
@@ -15,17 +15,11 @@ import {
    AppDialogTitle,
 } from '@/components/ui/app-dialog';
 import { QuantityInput } from '@/components/ui/quantity-input';
-import {
-   maxReturnedQuantity,
-   returnChanges,
-   returnedQuantity,
-   returnPositions,
-   useOrderChanges,
-} from '@/entities/order';
+import { returnPositions, useOrderChanges } from '@/entities/order';
 
 /**
- * How many of each item came back. Lowering a number undoes returns that
- * didn't happen. Nothing is applied until it's saved.
+ * How many of each item came back. Lowering a number takes back what was
+ * recorded by mistake. Nothing is applied until it's saved.
  */
 export function ReturnItemsDialog({
    order,
@@ -34,35 +28,22 @@ export function ReturnItemsDialog({
    order: FullOrder;
    onClosed: () => void;
 }) {
-   const { saveReturns } = useOrderChanges();
-   // The new return's id is made once, so sending it again changes nothing.
-   const [chosen, setChosen] = useState<
-      Record<string, { id: string; quantity: number }>
-   >({});
+   const { setReturnedItems } = useOrderChanges();
+   const [chosen, setChosen] = useState<Record<string, number>>({});
 
    const positions = returnPositions(order);
-   const changes = positions.flatMap((position) => {
-      const line = chosen[position.id];
+   const changed = positions.flatMap(({ id, returnedQuantity }) => {
+      const quantity = chosen[id] ?? returnedQuantity;
 
-      return line
-         ? [
-              {
-                 id: line.id,
-                 positionId: position.id,
-                 ...returnChanges(position, line.quantity),
-              },
-           ]
-         : [];
+      return quantity === returnedQuantity
+         ? []
+         : [{ positionId: id, quantity }];
    });
-   const undone = changes.flatMap((change) => change.undone);
-   const returns = changes.flatMap(({ id, positionId, added }) =>
-      added > 0 ? [{ id, positionId, quantity: added }] : [],
-   );
 
    return (
       <AppDialog
          defaultOpen
-         onSubmit={() => saveReturns({ orderId: order.id, returns, undone })}
+         onSubmit={() => setReturnedItems({ positions: changed })}
          onClosed={onClosed}
       >
          <AppDialogContent className="sm:max-w-xl">
@@ -77,7 +58,7 @@ export function ReturnItemsDialog({
             </AppDialogHeader>
             <ul className="flex max-h-[50vh] flex-col divide-y overflow-y-auto">
                {positions.map((position) => {
-                  const recorded = returnedQuantity(position);
+                  const recorded = position.returnedQuantity;
 
                   return (
                      <li
@@ -99,15 +80,12 @@ export function ReturnItemsDialog({
                         </div>
                         <QuantityInput
                            label={`Returned items of ${position.title}`}
-                           value={chosen[position.id]?.quantity ?? recorded}
-                           max={maxReturnedQuantity(position)}
+                           value={chosen[position.id] ?? recorded}
+                           max={refundableQuantity(position)}
                            onChange={(quantity) =>
                               setChosen((all) => ({
                                  ...all,
-                                 [position.id]: {
-                                    id: all[position.id]?.id ?? newId(),
-                                    quantity,
-                                 },
+                                 [position.id]: quantity,
                               }))
                            }
                         />
@@ -117,7 +95,7 @@ export function ReturnItemsDialog({
             </ul>
             <AppDialogFooter>
                <AppDialogCancel />
-               <AppDialogSubmit disabled={!returns.length && !undone.length} />
+               <AppDialogSubmit disabled={changed.length === 0} />
             </AppDialogFooter>
          </AppDialogContent>
       </AppDialog>

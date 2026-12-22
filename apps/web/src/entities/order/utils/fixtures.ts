@@ -35,7 +35,7 @@ export const item = (
    sourceQuantity: 2,
    chargedQuantity: null,
    refundedQuantity: 0,
-   returns: [],
+   returnedQuantity: 0,
    deliveryMethod: null,
    offer: {
       id: `offer-${id}`,

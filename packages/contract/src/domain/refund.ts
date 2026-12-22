@@ -1,4 +1,4 @@
-import { refundsTable, returnsTable } from '@wae/db/schemas';
+import { refundsTable } from '@wae/db/schemas';
 import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
 import type * as v from 'valibot';
 import { countSchema } from './count';
@@ -11,14 +11,5 @@ export const refundInputSchema = createInsertSchema(refundsTable, {
    amount: countSchema,
 });
 
-/** Items that came back. */
-export const returnSchema = createSelectSchema(returnsTable);
-export const returnInputSchema = createInsertSchema(returnsTable, {
-   id: idSchema,
-   quantity: countSchema,
-});
-
 export type Refund = v.InferOutput<typeof refundSchema>;
 export type RefundInput = v.InferInput<typeof refundInputSchema>;
-export type Return = v.InferOutput<typeof returnSchema>;
-export type ReturnInput = v.InferInput<typeof returnInputSchema>;

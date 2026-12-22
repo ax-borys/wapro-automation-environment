@@ -3,7 +3,6 @@ import {
    db,
    fulfillmentsTable,
    ordersTable,
-   returnsTable,
    trackingNumbersTable,
 } from '@wae/db';
 import { isRefundNeeded } from '@wae/kernel';
@@ -14,11 +13,10 @@ import {
    cancelOrders,
    changeRequiredDocumentType,
    dismissFailure,
-   recordReturn,
    restoreOrders,
    saveChannelOrdersInputSchema,
    setDelivered,
-   undoReturn,
+   setReturnedItems,
 } from '../index';
 import {
    T0,
@@ -317,11 +315,12 @@ describe('saveChannelOrders(), shipments', () => {
 
    it('keeps a number that disappears once its items came back', async () => {
       await pull(channelOrder({ shipments: [parcel()] }));
-      const [returned] = (await storedOrder()).positions;
-      const id = newId();
-      await db.transaction((tx) =>
-         recordReturn(tx, { id, positionId: returned.id, quantity: 1 }),
-      );
+      const [{ id: positionId }] = (await storedOrder()).positions;
+      const setReturned = (quantity: number) =>
+         db.transaction((tx) =>
+            setReturnedItems(tx, { positions: [{ positionId, quantity }] }),
+         );
+      await setReturned(1);
       const gone = channelOrder({ sourceUpdatedAt: later(1), shipments: [] });
       await pull(gone);
 
@@ -331,7 +330,7 @@ describe('saveChannelOrders(), shipments', () => {
       });
 
       // The return was a mistake, so the number's disappearing counts.
-      await db.transaction((tx) => undoReturn(tx, { returnId: id }));
+      await setReturned(0);
       await pull(gone);
 
       expect(await storedOrder()).toMatchObject({
@@ -587,17 +586,16 @@ describe('saveChannelOrders(), after recording', () => {
       });
       expect(isRefundNeeded(order)).toBe(true);
 
-      const { id: returnId } = await db.transaction(async (tx) => {
-         await refund(tx, {
+      const [{ id: positionId }] = order.positions;
+      await db.transaction((tx) =>
+         refund(tx, {
             id: newId(),
             orderId: order.id,
-            positionId: order.positions[0].id,
+            positionId,
             amount: 1800,
             quantity: 1,
-         });
-         const [saved] = await tx.select().from(returnsTable);
-         return saved;
-      });
+         }),
+      );
       await pull(oneMugLeft());
       const refunded = await storedOrder();
 
@@ -609,7 +607,9 @@ describe('saveChannelOrders(), after recording', () => {
       expect(isRefundNeeded(refunded)).toBe(false);
 
       // The mug never came back: the refund stays, and isn't asked for again.
-      await db.transaction((tx) => undoReturn(tx, { returnId }));
+      await db.transaction((tx) =>
+         setReturnedItems(tx, { positions: [{ positionId, quantity: 0 }] }),
+      );
       await pull(oneMugLeft());
       const undone = await storedOrder();
 
@@ -668,7 +668,7 @@ describe('saveChannelOrders(), after recording', () => {
       // Nothing is on its way, so there's nothing to come back.
       expect(refunded.positions[0]).toMatchObject({
          removedQuantity: 1,
-         returns: [],
+         returnedQuantity: 0,
       });
       expect(isRefundNeeded(refunded)).toBe(false);
    });

@@ -13,7 +13,7 @@ import { ordersTable } from './orders';
 import { paymentsTable } from './payments';
 import { positionsTable } from './positions';
 import { productsTable } from './products';
-import { refundsTable, returnsTable } from './refunds';
+import { refundsTable } from './refunds';
 import {
    shipmentPositionsTable,
    shipmentsTable,
@@ -38,7 +38,6 @@ const tables = {
    productsTable,
    receiptsTable,
    refundsTable,
-   returnsTable,
    shipmentPositionsTable,
    shipmentsTable,
    trackedOrdersTable,
@@ -108,7 +107,6 @@ export const relations = defineRelations(tables, (r) => ({
          to: r.deliveryMethodsTable.id,
       }),
       refunds: r.many.refundsTable(),
-      returns: r.many.returnsTable(),
    },
    shipmentsTable: {
       order: r.one.ordersTable({
@@ -139,17 +137,6 @@ export const relations = defineRelations(tables, (r) => ({
       position: r.one.positionsTable({
          from: r.refundsTable.positionId,
          to: r.positionsTable.id,
-      }),
-   },
-   returnsTable: {
-      position: r.one.positionsTable({
-         from: r.returnsTable.positionId,
-         to: r.positionsTable.id,
-         optional: false,
-      }),
-      refund: r.one.refundsTable({
-         from: r.returnsTable.refundId,
-         to: r.refundsTable.id,
       }),
    },
    trackedOrdersTable: {

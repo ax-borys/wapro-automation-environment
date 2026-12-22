@@ -9,12 +9,11 @@ import {
    fulfillmentPushOf,
    markTrackingNumbers,
    ordersToTrack,
-   recordReturn,
    refundOrder,
    restoreOrders,
    savePushedFulfillment,
    setDelivered,
-   undoReturn,
+   setReturnedItems,
 } from '../index';
 import {
    channelOrder,
@@ -129,9 +128,7 @@ describe('tracking numbers', () => {
 
    it('refuses once the items came back', async () => {
       const { mug, numberIds } = await savedOrder();
-      await run((tx) =>
-         recordReturn(tx, { id: newId(), positionId: mug.id, quantity: 1 }),
-      );
+      await setReturned(mug.id, 1);
 
       await expect(
          run((tx) => markTrackingNumbers(tx, { ids: numberIds, marked: true })),
@@ -200,6 +197,11 @@ describe('delivered without a shipment', () => {
    });
 });
 
+const setReturned = (positionId: string, quantity: number) =>
+   run((tx) =>
+      setReturnedItems(tx, { positions: [{ positionId, quantity }] }),
+   );
+
 /** Five shipped mugs, recorded. */
 const fiveMugs = async () => {
    const [first] = channelOrder().positions;
@@ -214,13 +216,7 @@ const fiveMugs = async () => {
 
    return {
       giveBack: (quantity: number) =>
-         run((tx) =>
-            recordReturn(tx, {
-               id: newId(),
-               positionId: positions[0].id,
-               quantity,
-            }),
-         ),
+         setReturned(positions[0].id, quantity),
       refund: (quantity: number) =>
          run((tx) =>
             refund(tx, {
@@ -234,9 +230,8 @@ const fiveMugs = async () => {
    };
 };
 
-const mugReturns = async () => (await storedOrder()).positions[0].returns;
 const returnedMugs = async () =>
-   (await mugReturns()).reduce((sum, r) => sum + r.quantity, 0);
+   (await storedOrder()).positions[0].returnedQuantity;
 
 describe('refunds', () => {
    it('refuses an order that is not recorded', async () => {
@@ -269,11 +264,7 @@ describe('refunds', () => {
       expect(await storedOrder()).toMatchObject({
          status: 'PARTIALLY_REFUNDED',
          fulfillment: { status: 'PARTIALLY_RETURNED' },
-         positions: [
-            { returns: [{ quantity: 1, refundId: expect.any(String) }] },
-            {},
-            {},
-         ],
+         positions: [{ returnedQuantity: 1 }, {}, {}],
       });
    });
 
@@ -290,7 +281,7 @@ describe('refunds', () => {
       );
 
       expect(await storedOrder()).toMatchObject({
-         positions: [{}, { removedQuantity: 1, returns: [] }, {}],
+         positions: [{}, { removedQuantity: 1, returnedQuantity: 0 }, {}],
       });
    });
 
@@ -345,9 +336,6 @@ describe('refunds', () => {
    it('returns its own items after staff lowered an earlier return', async () => {
       const { giveBack, refund } = await fiveMugs();
       await refund(3);
-      const [{ id }] = await mugReturns();
-      // What the dialog sends for "2 instead of 3".
-      await run((tx) => undoReturn(tx, { returnId: id }));
       await giveBack(2);
       await refund(2);
 
@@ -399,24 +387,31 @@ describe('refunds', () => {
 });
 
 describe('returns', () => {
-   it('can be undone', async () => {
+   it('are a total, so they can be repeated and undone', async () => {
       const { mug } = await savedOrder();
-      const saved = await run((tx) =>
-         recordReturn(tx, { id: newId(), positionId: mug.id, quantity: 2 }),
-      );
-      await run((tx) => undoReturn(tx, { returnId: saved.id }));
+      await setReturned(mug.id, 2);
+      await setReturned(mug.id, 2);
+      expect(await returnedMugs()).toBe(2);
 
+      await setReturned(mug.id, 1);
+      expect(await returnedMugs()).toBe(1);
+      expect(await shipping()).toBe('PARTIALLY_RETURNED');
+
+      await setReturned(mug.id, 0);
       expect(await shipping()).toBe('SHIPPED');
    });
 
-   it('refuses more items than can come back', async () => {
+   it('refuse more items than can come back', async () => {
       const { mug } = await savedOrder();
 
-      await expect(
-         run((tx) =>
-            recordReturn(tx, { id: newId(), positionId: mug.id, quantity: 3 }),
-         ),
-      ).rejects.toThrow('At most 2');
+      await expect(setReturned(mug.id, 3)).rejects.toThrow('At most 2');
+   });
+
+   it('refuse items never handed over, and the delivery', async () => {
+      const { mug, delivery } = await savedOrder(false);
+
+      await expect(setReturned(mug.id, 1)).rejects.toThrow('never handed over');
+      await expect(setReturned(delivery.id, 1)).rejects.toThrow('Only items');
    });
 });
 
@@ -523,29 +518,6 @@ describe('repeating a call', () => {
 
       expect(refunds).toHaveLength(2);
       expect(refunds[0].createdAt).toEqual(refunds[1].createdAt);
-   });
-
-   it('gives the saved return, and refuses other data', async () => {
-      const { mug } = await savedOrder();
-      const input = { id: newId(), positionId: mug.id, quantity: 1 };
-      const first = await run((tx) => recordReturn(tx, input));
-
-      expect(await run((tx) => recordReturn(tx, input))).toEqual(first);
-      expect((await storedOrder()).positions[0].returns).toHaveLength(1);
-      await expect(
-         run((tx) => recordReturn(tx, { ...input, quantity: 2 })),
-      ).rejects.toMatchObject({ code: 'CONFLICT' });
-   });
-
-   it('undoes a return once', async () => {
-      const { mug } = await savedOrder();
-      const { id } = await run((tx) =>
-         recordReturn(tx, { id: newId(), positionId: mug.id, quantity: 1 }),
-      );
-
-      await run((tx) => undoReturn(tx, { returnId: id }));
-      await run((tx) => undoReturn(tx, { returnId: id }));
-      expect(await shipping()).toBe('SHIPPED');
    });
 
    it('keeps the first mark, also once the order is cancelled', async () => {

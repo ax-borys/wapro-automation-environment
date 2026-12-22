@@ -40,7 +40,7 @@ describe('quantities', () => {
       const position = {
          quantity: 5,
          removedQuantity: 1,
-         returns: [{ quantity: 1 }, { quantity: 2 }],
+         returnedQuantity: 3,
       };
 
       expect(refundableQuantity(position)).toBe(4);

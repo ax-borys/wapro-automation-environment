@@ -303,36 +303,32 @@ describe('staff changes', () => {
       await order.delivered.$put({ json: { orderId: id, delivered: true } });
 
       const [{ positions }] = await worklist();
-      const back = (quantity: number) => ({
-         id: newId(),
-         positionId: positions[0].id,
-         quantity,
-      });
-      const first = back(1);
-      const returned = await order.returns.$post({
-         json: { orderId: id, returns: [first], undone: [] },
-      });
+      const [mug] = positions;
+      const setReturned = (quantity: number) =>
+         order['returned-items'].$put({
+            json: { positions: [{ positionId: mug.id, quantity }] },
+         });
 
-      expect((await returned.json()).data).toMatchObject([
+      expect((await (await setReturned(1)).json()).data).toMatchObject([
          { fulfillment: { status: 'PARTIALLY_RETURNED' } },
       ]);
 
-      // One of the two fails, so the first return isn't undone either.
-      const refused = await order.returns.$post({
-         json: { orderId: id, returns: [back(999)], undone: [first.id] },
+      // One of the two fails, so the first one isn't saved either.
+      const refused = await order['returned-items'].$put({
+         json: {
+            positions: [
+               { positionId: mug.id, quantity: 0 },
+               { positionId: mug.id, quantity: 999 },
+            ],
+         },
       });
       const [kept] = await worklist();
 
       expect(refused.status).toBe(422);
-      expect(kept.positions.flatMap((p) => p.returns)).toMatchObject([
-         { id: first.id },
-      ]);
-
-      const undone = await order.returns.$post({
-         json: { orderId: id, returns: [], undone: [first.id] },
+      expect(kept.positions.find((p) => p.id === mug.id)).toMatchObject({
+         returnedQuantity: 1,
       });
-
-      expect((await undone.json()).data).toMatchObject([
+      expect((await (await setReturned(0)).json()).data).toMatchObject([
          { fulfillment: { status: 'DELIVERED' } },
       ]);
    });

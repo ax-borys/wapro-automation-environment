@@ -12,7 +12,7 @@ Status: built. An interactive view of the tables and the flow: `orders-explorer.
 - Statuses that follow from facts are calculated, not set: shipping from shipments, returns and removals; refunded from refunds.
 - Nothing is deleted: it gets a status, a mark or a date. That includes shipments, tracking numbers and positions.
 - The app generates all ids (UUIDv7, `newId()` from `@wae/lib`) before inserting; the tables have no default. No autoincrement, no `clientTag`.
-- Every service is safe to repeat. The same data gives the saved result and changes nothing; different data is a conflict. Refunds and returns bring their id from the caller, because two equal ones can both be real.
+- Every service is safe to repeat. The same data gives the saved result and changes nothing; different data is a conflict. Refunds bring their id from the caller, because two equal ones can both be real. Restored and returned items are sent as a total, so they need no id.
 - Money is an integer in grosze.
 
 ```
@@ -214,7 +214,7 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 
 - **Not recorded yet, shipped or not:** the items are removed: not in `total` and not on the receipt, unless staff restore them before recording.
 - **Recorded, no shipment and not delivered:** WAE refunds the items by itself and removes them, with the delivery when no items are left.
-- **Recorded, with a shipment (valid or not) or delivered:** WAE changes nothing but shows **"Refund needed"**, and staff confirm it with a normal refund. Items handed over are recorded as returned (staff can undo that), the others are removed.
+- **Recorded, with a shipment (valid or not) or delivered:** WAE changes nothing but shows **"Refund needed"**, and staff confirm it with a normal refund. Items handed over are recorded as returned (staff can lower that), the others are removed.
 
 `SHIPPED` still means a valid tracking number; it doesn't decide this.
 
@@ -280,7 +280,7 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 | **restore**: `CANCELLED` → `PENDING` | Staff, always. The channel within its window, if it cancelled the order | | `cancelledAt` and `cancelledBy` cleared |
 | **refund** | Staff, later also the channel | `RECORDED` or `PARTIALLY_REFUNDED` | See "Refunds and returns" |
 
-- One function changes the status and rejects every other move. Repeating a move the order already made changes nothing and returns the order, so creating a document checks for an existing one itself. It updates only if the status is still the one it read, so of two simultaneous calls only one records an order.
+- One function changes the status and rejects every other move. `moveBlocker()` in `@wae/kernel` says what keeps an order from a move, for the services and the web app. Repeating a move the order already made changes nothing, so creating a document checks for an existing one itself. Transactions run one at a time, so of two simultaneous calls only one records an order.
 - `REFUNDED` is final. A correction document in WAPRO is future work.
 - A shipped or delivered order can't be cancelled: staff mark its shipments, or clear the delivery, first.
 - **A returned order can be recorded.** The receipt may already be printed, or still has to be declared. Then it's refunded.
@@ -337,7 +337,7 @@ Calculated by one function after every change, first matching row wins:
 
 ## Refunds and returns
 
-Both point to positions and are independent of each other and of shipments. Staff enter what actually happened.
+Both belong to positions and are independent of each other and of shipments. Staff enter what actually happened.
 
 - **`refunds` is the only place for money given back.** Payments only record money coming in.
 - **`refunds`:** money given back. `positionId` = an item or a delivery; empty = compensation.
@@ -345,8 +345,8 @@ Both point to positions and are independent of each other and of shipments. Staf
   - An item refund is at most the price of the items it refunds (`quantity` × `unitPrice`), so its amount and its quantity can't contradict each other.
   - Compensation doesn't change the order status.
   - The order status: item and delivery refunds add up to `total` → `REFUNDED`; any refund of an item or delivery → `PARTIALLY_REFUNDED`.
-- **`returns`:** items that came back, by position and quantity.
-- **Refunding an item that was handed over** also records it as returned. Staff can undo that return.
+- **`returnedQuantity`:** how many items of a position came back, refunded or not. Staff set the total (`setReturnedItems()`), so repeating it changes nothing and a lower number undoes it.
+- **Refunding an item that was handed over** also records it as returned. Staff can lower that number.
 - **Refunding an item that wasn't handed over** removes it (`removedQuantity`), as a cancellation would.
 - Staff may record a return before the refund. The refund then keeps it.
 
@@ -367,13 +367,12 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 |---|---|---|
 | `channels` | `type`, `externalId` (the account), `name`, `syncCursor?`, `lastSyncedAt?`, `disabledAt?`, `cancellationWindow` (`1d`), `retryWindow` (`3d`), `shippingWindow` (`3d`) | `type` + `externalId` |
 | `orders` | see below | `channelId` + `externalId` |
-| `positions` | `orderId`, `kind` (`PRODUCT`, `DELIVERY`), `offerId?`, `deliveryMethodId?`, `externalId?`, `title`, `imgSrc?`, `quantity`, `unitPrice`, `removedQuantity`, `restoredQuantity`, `sourceQuantity?`, `chargedQuantity?`, `refundedQuantity` | `orderId` + `externalId` |
+| `positions` | `orderId`, `kind` (`PRODUCT`, `DELIVERY`), `offerId?`, `deliveryMethodId?`, `externalId?`, `title`, `imgSrc?`, `quantity`, `unitPrice`, `removedQuantity`, `restoredQuantity`, `sourceQuantity?`, `chargedQuantity?`, `refundedQuantity`, `returnedQuantity` | `orderId` + `externalId` |
 | `payments` | `orderId`, `externalId?`, `status`, `amount`, `paidAt?`, `cancelledAt?` | `orderId` + `externalId` |
 | `fulfillments` | `orderId`, `status`, `channelStatus?`, `recipientId`, `deliveryMethodId`, `pickupPointId?`, `packages`, `shippedAt?`, `deliveredAt?`, `returnedAt?`, `cancelledAt?` | `orderId` |
 | `shipments` | `orderId`, `externalId?` | `orderId` + `externalId` |
 | `shipment_positions` | `shipmentId`, `positionId` | both |
 | `tracking_numbers` | `shipmentId`, `number`, `carrier`, `source` (`CHANNEL`, `STAFF`), `onChannel`, `markedAt?`, `markedBy?` (`CHANNEL`, `STAFF`) | `shipmentId` + `number` |
-| `returns` | `positionId`, `quantity`, `refundId?` (set when a refund created it) | |
 | `refunds` | `orderId`, `positionId?` (empty = compensation), `amount` | |
 | `contacts` | `firstName?`, `lastName?`, `companyName?`, `email?`, `phoneNumber?`, `addressId?` | |
 | `pickup_points` | `externalId?`, `name?`, `description?`, `addressId` | |
@@ -424,7 +423,7 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 
 1. Schema: new tables, app-generated ids, no `clientTag`; the matching types in `@wae/contract`. Done.
 2. Core: status rules, `ChannelOrder` validation, saving. Done, reworked in step 3.
-3. Core for this model: schema changes (delivery positions, shipments, tracking numbers, refunds, returns, tracked orders, channel settings), the shipping calculation, `saveChannelOrders`, `chunkRanges`, refunds and returns. Done, with the `contract`, `lib` and `kernel` packages.
+3. Core for this model: schema changes (delivery positions, shipments, tracking numbers, refunds, tracked orders, channel settings), the shipping calculation, `saveChannelOrders`, `chunkRanges`, refunds and returns. Done, with the `contract`, `lib` and `kernel` packages.
 4. Allegro adapter: `pullNewOrders`, `trackOrders`, a mock `pushFulfillment`, offers by `channelId`. Done.
 5. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery positions. Done.
 6. API and web app: text ids, delivery method mapping, failures, shipments, refunds and returns ("Refund needed", with the delivery offered), channel settings. Done.

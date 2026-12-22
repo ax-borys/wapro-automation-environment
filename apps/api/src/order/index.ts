@@ -27,6 +27,8 @@ import {
    restoreOrdersInputSchema,
    setDelivered,
    setDeliveredInputSchema,
+   setReturnedItems,
+   setReturnedItemsInputSchema,
    setTracked,
    setTrackedInputSchema,
 } from '@wae/order';
@@ -43,7 +45,6 @@ import {
 import { pushShipping } from '../sync/push-shipping';
 import { syncChannels } from '../sync/sync-channels';
 import { recordInputSchema, recordWithDocuments } from './record';
-import { returnsInputSchema, saveReturns } from './refunds';
 
 type OrderService<TInput> = (tx: Tx, input: TInput) => Promise<Array<string>>;
 
@@ -138,8 +139,8 @@ export const order = new Hono()
    .post('/refunds', json(refundOrderInputSchema), async (c) =>
       c.json(ok(await change(refundOrder, c.req.valid('json')))),
    )
-   .post('/returns', json(returnsInputSchema), async (c) =>
-      c.json(ok(await change(saveReturns, c.req.valid('json')))),
+   .put('/returned-items', json(setReturnedItemsInputSchema), async (c) =>
+      c.json(ok(await change(setReturnedItems, c.req.valid('json')))),
    )
    .put('/tracked', json(setTrackedInputSchema), async (c) =>
       c.json(ok(await change(setTracked, c.req.valid('json')))),

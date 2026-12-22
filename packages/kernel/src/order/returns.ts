@@ -1,4 +1,4 @@
-import type { Position, Return } from '@wae/contract';
+import type { Position } from '@wae/contract';
 import type { ShippingFacts } from './shipping-status';
 import { isValidShipment } from './shipping-status';
 
@@ -31,7 +31,5 @@ export const orderTotalOf = (
 
 /** Items that may still come back: not removed, not returned. */
 export const returnableQuantity = (
-   position: CountedPosition & { returns: Array<Pick<Return, 'quantity'>> },
-) =>
-   refundableQuantity(position) -
-   position.returns.reduce((sum, r) => sum + r.quantity, 0);
+   position: CountedPosition & Pick<Position, 'returnedQuantity'>,
+) => refundableQuantity(position) - position.returnedQuantity;

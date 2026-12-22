@@ -47,10 +47,9 @@ export async function restoreItems(
       );
    }
 
-   const returned = position.returns.reduce((sum, r) => sum + r.quantity, 0);
    const removedQuantity = removed - input.quantity;
 
-   if (position.quantity - removedQuantity < returned) {
+   if (position.quantity - removedQuantity < position.returnedQuantity) {
       throw businessRuleViolation(
          'Some of these items came back. Undo their return first.',
       );

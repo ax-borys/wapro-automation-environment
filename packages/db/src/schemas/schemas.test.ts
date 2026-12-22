@@ -19,7 +19,6 @@ import {
    positionsTable,
    receiptsTable,
    refundsTable,
-   returnsTable,
    shipmentPositionsTable,
    shipmentsTable,
    trackedOrdersTable,
@@ -109,7 +108,7 @@ describe('schemas', () => {
          newId(),
          newId(),
       ];
-      const [shipmentId, refundId] = [newId(), newId()];
+      const shipmentId = newId();
 
       await db.insert(addressesTable).values({
          id: addressId,
@@ -175,16 +174,13 @@ describe('schemas', () => {
       });
       await db.insert(refundsTable).values([
          {
-            id: refundId,
+            id: newId(),
             orderId: order.id,
             positionId: productId,
             amount: 1800,
          },
          { id: newId(), orderId: order.id, amount: 500 },
       ]);
-      await db
-         .insert(returnsTable)
-         .values({ id: newId(), positionId: productId, quantity: 1, refundId });
       await db.insert(trackedOrdersTable).values({
          id: newId(),
          channelId,
@@ -215,7 +211,6 @@ describe('schemas', () => {
                   with: {
                      offer: { with: { items: true } },
                      deliveryMethod: true,
-                     returns: true,
                   },
                },
                shipments: { with: { positions: true, trackingNumbers: true } },
@@ -247,13 +242,12 @@ describe('schemas', () => {
                removedQuantity: 0,
                offer: { title: 'Mug', items: [] },
                deliveryMethod: null,
-               returns: [{ quantity: 1, refundId }],
+               returnedQuantity: 0,
             },
             {
                kind: 'DELIVERY',
                offer: null,
                deliveryMethod: { name: 'Locker' },
-               returns: [],
             },
          ],
          shipments: [

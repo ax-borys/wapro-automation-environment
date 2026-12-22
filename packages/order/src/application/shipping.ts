@@ -68,7 +68,7 @@ export async function markTrackingNumbers(
       where: { id: { in: ids } },
       with: {
          shipment: {
-            with: { order: true, positions: { with: { returns: true } } },
+            with: { order: true, positions: true },
          },
       },
    });
@@ -95,7 +95,7 @@ export async function markTrackingNumbers(
          );
       }
 
-      if (shipment.positions.some((p) => p.returns.length > 0)) {
+      if (shipment.positions.some((p) => p.returnedQuantity > 0)) {
          throw businessRuleViolation(
             `Can't change ${number}: its items have been returned.`,
          );

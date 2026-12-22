@@ -7,7 +7,6 @@ import { itemSchema } from './item';
 import { moneySchema } from './money';
 import { offerSchema } from './offer';
 import { productSchema } from './product';
-import { returnSchema } from './refund';
 import { idSchema } from './id';
 
 export const positionSchema = createSelectSchema(positionsTable);
@@ -23,7 +22,7 @@ export type PositionInput = v.InferInput<typeof positionInputSchema>;
 
 /**
  * A position with what it points to: a PRODUCT has its offer and the offer's
- * products, a DELIVERY its delivery method. Also the items that came back.
+ * products, a DELIVERY its delivery method.
  */
 export const fullPositionSchema = v.object({
    ...positionSchema.entries,
@@ -42,8 +41,6 @@ export const fullPositionSchema = v.object({
          product: v.nullable(productSchema),
       }),
    ),
-   /** Items of this position that came back. */
-   returns: v.array(returnSchema),
 });
 
 export type FullPosition = v.InferOutput<typeof fullPositionSchema>;

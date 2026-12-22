@@ -36,7 +36,7 @@ export async function saveShipments(
       .where(eq(positionsTable.orderId, order.id));
    const stored = await tx.query.shipmentsTable.findMany({
       where: { orderId: order.id },
-      with: { trackingNumbers: true, positions: { with: { returns: true } } },
+      with: { trackingNumbers: true, positions: true },
    });
    const isCancelled = order.status === 'CANCELLED';
    const channelMark = { markedAt: new Date(), markedBy: 'CHANNEL' } as const;
@@ -110,7 +110,7 @@ export async function saveShipments(
    }
 
    const gone = stored
-      .filter((s) => s.positions.every((p) => p.returns.length === 0))
+      .filter((s) => s.positions.every((p) => p.returnedQuantity === 0))
       .flatMap((s) => s.trackingNumbers)
       .filter(
          (n) => n.source === 'CHANNEL' && n.onChannel && !stillThere.has(n.id),

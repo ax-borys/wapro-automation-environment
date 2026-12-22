@@ -33,7 +33,7 @@ export const canMarkTrackingNumbers = (
 
    return (
       order.status !== 'CANCELLED' &&
-      !order.positions.some((p) => ids.has(p.id) && p.returns.length > 0)
+      !order.positions.some((p) => ids.has(p.id) && p.returnedQuantity > 0)
    );
 };
 
@@ -42,7 +42,7 @@ export const returnPositions = (order: FullOrder): Array<PositionModel> =>
    order.positions.filter(
       (position) =>
          position.kind === 'PRODUCT' &&
-         (position.returns.length > 0 ||
+         (position.returnedQuantity > 0 ||
             (isPositionHandedOver(order, position.id) &&
                returnableQuantity(position) > 0)),
    );

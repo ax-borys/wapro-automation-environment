@@ -39,6 +39,8 @@ export const positionsTable = sqliteTable(
       chargedQuantity: int('charged_quantity'),
       /** Refunded items the buyer had been sent; the others are removed. */
       refundedQuantity: int('refunded_quantity').notNull().default(0),
+      /** Items that came back, refunded or not. */
+      returnedQuantity: int('returned_quantity').notNull().default(0),
       ...timestamps(),
    },
    (t) => [
@@ -64,6 +66,10 @@ export const positionsTable = sqliteTable(
       check(
          'positions_refunded_quantity',
          sql`${t.refundedQuantity} BETWEEN 0 AND ${t.quantity}`,
+      ),
+      check(
+         'positions_returned_quantity',
+         sql`${t.returnedQuantity} BETWEEN 0 AND ${t.quantity}`,
       ),
    ],
 );

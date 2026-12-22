@@ -7,7 +7,6 @@ export const fullOrderRelations = {
       with: {
          offer: { with: { items: { with: { product: true } } } },
          deliveryMethod: { with: { product: true } },
-         returns: true,
       },
    },
    payments: true,
