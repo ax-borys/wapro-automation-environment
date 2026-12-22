@@ -125,7 +125,9 @@ export const order = new Hono()
          ),
    )
    .put('/shipping-status', json(changeShippingStatusInputSchema), async (c) =>
-      c.json(ok(await changeAndPush(changeShippingStatus, c.req.valid('json')))),
+      c.json(
+         ok(await changeAndPush(changeShippingStatus, c.req.valid('json'))),
+      ),
    )
    .put('/tracking-numbers', json(markTrackingNumbersInputSchema), async (c) =>
       c.json(ok(await changeAndPush(markTrackingNumbers, c.req.valid('json')))),

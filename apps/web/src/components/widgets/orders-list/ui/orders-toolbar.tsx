@@ -96,8 +96,8 @@ export function OrdersToolbar({
                      className="h-4 translate-y-2"
                   />
                   <Button
-                     size={'sm'}
-                     variant={'ghost'}
+                     size="sm"
+                     variant="ghost"
                      className="cursor-pointer"
                      onClick={() => void recordOrders(readySelectedIds)}
                      disabled={!readySelectedIds.length}
@@ -113,10 +113,7 @@ export function OrdersToolbar({
             ) : null}
          </ToolbarGroup>
          <ToolbarGroup className="min-w-0">
-            <ToolbarSearchbar
-               value={search}
-               onSearch={onSearch}
-            />
+            <ToolbarSearchbar value={search} onSearch={onSearch} />
          </ToolbarGroup>
          <ToolbarGroup className="flex-1 justify-end">
             <RequiredDocumentTypeFilter

@@ -11,8 +11,6 @@ const orderIdsSchema = v.pipe(v.array(idSchema), v.nonEmpty());
 
 type OrderIds = v.InferOutput<typeof orderIdsSchema>;
 
-// Like every service that changes orders, these return the orders' ids.
-
 export const recordOrdersInputSchema = orderIdsSchema;
 
 /**

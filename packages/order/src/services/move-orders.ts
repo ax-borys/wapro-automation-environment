@@ -101,7 +101,10 @@ export async function markCancelled(
    ids: Array<string>,
    cancelledBy: NonNullable<Order['cancelledBy']>,
 ): Promise<Array<string>> {
-   await moveOrders(tx, ids, 'cancel', { cancelledAt: new Date(), cancelledBy });
+   await moveOrders(tx, ids, 'cancel', {
+      cancelledAt: new Date(),
+      cancelledBy,
+   });
 
    return uniqueIds(ids);
 }

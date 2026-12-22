@@ -25,7 +25,11 @@ export type OrderStage =
 
 type StageOrder = Pick<OrderModel, 'original' | 'draft' | 'isRecording'>;
 
-function pendingStage({ original, draft, isRecording }: StageOrder): OrderStage {
+function pendingStage({
+   original,
+   draft,
+   isRecording,
+}: StageOrder): OrderStage {
    if (isRecording) {
       return 'recording';
    }
@@ -35,6 +39,7 @@ function pendingStage({ original, draft, isRecording }: StageOrder): OrderStage 
    if (blocker) {
       return blocker;
    }
+
    if (original.positions.some(isMissingProduct)) {
       return 'unlinked';
    }
