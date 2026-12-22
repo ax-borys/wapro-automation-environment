@@ -1,24 +1,32 @@
-import { CheckIcon, PackageIcon, XIcon } from '@phosphor-icons/react';
+import { PackageIcon } from '@phosphor-icons/react';
 import { isValidShipment } from '@wae/kernel';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { CopyValue } from '@/components/ui/copy-value';
+import type React from 'react';
+import type { OrderModel, ShipmentModel, TrackingNumber } from '@/entities/order';
+import { cn } from '@/lib/utils';
+import { Badge } from '../badge';
+import { CopyValue } from '../copy-value';
 import {
    Item,
    ItemActions,
    ItemContent,
    ItemGroup,
    ItemMedia,
-} from '@/components/ui/item';
-import type { OrderModel, ShipmentModel } from '@/entities/order';
-import { canMarkTrackingNumbers, useOrderChanges } from '@/entities/order';
-import { cn } from '@/lib/utils';
+} from '../item';
 
-type Order = OrderModel['original'];
-type TrackingNumber = ShipmentModel['trackingNumbers'][number];
+/** What staff can do with a number, e.g. mark it invalid. */
+type RenderAction = (
+   number: TrackingNumber,
+   shipment: ShipmentModel,
+) => React.ReactNode;
 
 /** The order's parcels. One without a valid number doesn't count as shipped. */
-export function OrderParcels({ order }: { order: Order }) {
+export function OrderCardParcels({
+   order,
+   renderAction,
+}: {
+   order: OrderModel['original'];
+   renderAction?: RenderAction;
+}) {
    if (!order.shipments.length) {
       return null;
    }
@@ -26,21 +34,24 @@ export function OrderParcels({ order }: { order: Order }) {
    return (
       <ItemGroup className="gap-2">
          {order.shipments.map((shipment) => (
-            <Parcel key={shipment.id} order={order} shipment={shipment} />
+            <Parcel
+               key={shipment.id}
+               shipment={shipment}
+               renderAction={renderAction}
+            />
          ))}
       </ItemGroup>
    );
 }
 
 function Parcel({
-   order,
    shipment,
+   renderAction,
 }: {
-   order: Order;
    shipment: ShipmentModel;
+   renderAction?: RenderAction;
 }) {
    const isValid = isValidShipment(shipment);
-   const canMark = canMarkTrackingNumbers(order, shipment);
    const contents = shipment.positions.map((p) => p.title).join(', ');
 
    return (
@@ -53,7 +64,7 @@ function Parcel({
                <TrackingNumberRow
                   key={number.id}
                   number={number}
-                  canMark={canMark}
+                  action={renderAction?.(number, shipment)}
                />
             ))}
             {contents ? (
@@ -66,7 +77,7 @@ function Parcel({
             ) : null}
          </ItemContent>
          {isValid ? null : (
-            <ItemActions>
+            <ItemActions className="h-6">
                <Badge variant="destructive">Not shipped</Badge>
             </ItemActions>
          )}
@@ -76,16 +87,15 @@ function Parcel({
 
 function TrackingNumberRow({
    number,
-   canMark,
+   action,
 }: {
    number: TrackingNumber;
-   canMark: boolean;
+   action: React.ReactNode;
 }) {
-   const { markTrackingNumbers } = useOrderChanges();
    const isMarked = number.markedAt !== null;
 
    return (
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 min-h-6">
          <CopyValue
             label={number.carrier}
             value={number.number}
@@ -98,22 +108,7 @@ function TrackingNumberRow({
                   : 'marked invalid'}
             </span>
          ) : null}
-         {canMark ? (
-            <Button
-               size="xs"
-               variant="ghost"
-               className="ml-auto text-muted-foreground"
-               onClick={() =>
-                  void markTrackingNumbers({
-                     ids: [number.id],
-                     marked: !isMarked,
-                  })
-               }
-            >
-               {isMarked ? <CheckIcon /> : <XIcon />}
-               {isMarked ? 'Mark valid' : 'Mark invalid'}
-            </Button>
-         ) : null}
+         {action}
       </div>
    );
 }

@@ -25,6 +25,41 @@ export default defineConfig({
       'no-console': 'off',
    },
    overrides: [
+      // The web app's layers: widgets → features → ui. Widgets don't share
+      // code with each other; what they share belongs in a lower layer.
+      {
+         files: ['apps/web/src/components/{widgets,features}/**'],
+         rules: {
+            'no-restricted-imports': [
+               'error',
+               {
+                  patterns: [
+                     {
+                        group: ['@/components/widgets/*'],
+                        message:
+                           'Move what is shared to components/ui or components/features.',
+                     },
+                  ],
+               },
+            ],
+         },
+      },
+      {
+         files: ['apps/web/src/components/ui/**'],
+         rules: {
+            'no-restricted-imports': [
+               'error',
+               {
+                  patterns: [
+                     {
+                        group: ['@/components/{widgets,features}/*'],
+                        message: 'Take it through a prop instead.',
+                     },
+                  ],
+               },
+            ],
+         },
+      },
       // React's hook rules only apply to the web app; elsewhere `use*` names
       // (e.g. the useTestDb test helper) are plain functions.
       {

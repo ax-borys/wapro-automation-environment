@@ -3,7 +3,7 @@
 import { format } from 'date-fns';
 import { useCallback } from 'react';
 import { ArrowSquareOutIcon } from '@phosphor-icons/react';
-import { Order } from '@/components/widgets/order';
+import { DismissFailure } from '@/components/features/dismiss-failure';
 import { Button } from '@/components/ui/button';
 import {
    Item,
@@ -20,17 +20,15 @@ import {
    fetchAttention,
    getOrderStage,
    orderUrl,
-   useDismissFailure,
    useLoadOrders,
    useOrdersStore,
-   useRecordOrders,
 } from '@/entities/order';
 import { useLoaded } from '@/hooks/use-loaded';
+import { OrderToRefund } from './order-to-refund';
 
 /** Orders the usual flow stopped at: staff have to decide. */
 export function OrdersAttention() {
    const loadOrders = useLoadOrders();
-   const dismissFailure = useDismissFailure();
    const { data, reload } = useLoaded(
       useCallback(async () => {
          const { toRefund, failures } = await fetchAttention();
@@ -38,12 +36,6 @@ export function OrdersAttention() {
          return { ids: await loadOrders(async () => toRefund), failures };
       }, [loadOrders]),
    );
-
-   const dismiss = async (id: string) => {
-      if (await dismissFailure(id)) {
-         await reload();
-      }
-   };
 
    return (
       <Page className="max-w-6xl">
@@ -64,7 +56,7 @@ export function OrdersAttention() {
             {data ? (
                <Failures
                   failures={data.failures}
-                  onDismiss={(id) => void dismiss(id)}
+                  onDismissed={() => void reload()}
                />
             ) : (
                <Skeleton className="h-24" />
@@ -84,7 +76,6 @@ function Nothing({ children }: { children: string }) {
 
 function OrdersToRefund({ ids }: { ids: Array<OrderModel['id']> }) {
    const orders = useOrdersStore((s) => s.orders);
-   const recordOrders = useRecordOrders();
    // A refund recorded here takes the order off the list.
    const open = ids.filter(
       (id) => getOrderStage(orders[id]) === 'refund-needed',
@@ -93,7 +84,7 @@ function OrdersToRefund({ ids }: { ids: Array<OrderModel['id']> }) {
    return open.length ? (
       <div className="flex flex-col gap-4">
          {open.map((id) => (
-            <Order key={id} id={id} onRecord={() => void recordOrders([id])} />
+            <OrderToRefund key={id} order={orders[id]} />
          ))}
       </div>
    ) : (
@@ -103,10 +94,10 @@ function OrdersToRefund({ ids }: { ids: Array<OrderModel['id']> }) {
 
 function Failures({
    failures,
-   onDismiss,
+   onDismissed,
 }: {
    failures: Array<OpenFailure>;
-   onDismiss: (id: string) => void;
+   onDismissed: () => void;
 }) {
    if (!failures.length) {
       return <Nothing>Every order was saved.</Nothing>;
@@ -149,13 +140,9 @@ function Failures({
                            </a>
                         </Button>
                      ) : null}
-                     <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onDismiss(id)}
-                     >
+                     <DismissFailure failureId={id} onDismissed={onDismissed}>
                         {orderId ? 'Use our copy' : 'Dismiss'}
-                     </Button>
+                     </DismissFailure>
                   </ItemActions>
                </Item>
             );

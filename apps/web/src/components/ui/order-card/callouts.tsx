@@ -1,0 +1,102 @@
+import { InfoIcon, WarningIcon } from '@phosphor-icons/react';
+import { isRefundNeeded } from '@wae/kernel';
+import { format } from 'date-fns';
+import type React from 'react';
+import type { OrderModel } from '@/entities/order';
+import { cn } from '@/lib/utils';
+import {
+   Item,
+   ItemActions,
+   ItemContent,
+   ItemDescription,
+   ItemMedia,
+   ItemTitle,
+} from '../item';
+
+const calloutTones = {
+   danger: {
+      Icon: WarningIcon,
+      className:
+         'border-destructive/40 bg-destructive/5 [&_[data-slot=item-media]]:text-destructive',
+   },
+   info: {
+      Icon: InfoIcon,
+      className: 'border-border bg-muted/50',
+   },
+} as const;
+
+/** Something staff should know or decide about the order. */
+function Callout({
+   tone,
+   title,
+   children,
+   action,
+}: {
+   tone: keyof typeof calloutTones;
+   title: string;
+   children: React.ReactNode;
+   action?: React.ReactNode;
+}) {
+   const { Icon, className } = calloutTones[tone];
+
+   return (
+      <Item
+         size="sm"
+         role={tone === 'danger' ? 'alert' : undefined}
+         className={cn('items-start', className)}
+      >
+         <ItemMedia variant="icon">
+            <Icon />
+         </ItemMedia>
+         <ItemContent className="min-w-0">
+            <ItemTitle>{title}</ItemTitle>
+            <ItemDescription className="line-clamp-none wrap-break-word">
+               {children}
+            </ItemDescription>
+         </ItemContent>
+         {action ? <ItemActions>{action}</ItemActions> : null}
+      </Item>
+   );
+}
+
+/** What staff should know or decide about the order. */
+export function OrderCardCallouts({
+   order,
+   renderFailureAction,
+}: {
+   order: OrderModel['original'];
+   /** What staff can do about a change that couldn't be saved. */
+   renderFailureAction?: (
+      failure: NonNullable<OrderModel['original']['importFailure']>,
+   ) => React.ReactNode;
+}) {
+   const { importFailure } = order;
+
+   return (
+      <>
+         {importFailure && !importFailure.dismissedAt ? (
+            <Callout
+               tone="danger"
+               title="The channel’s last change isn’t here"
+               action={renderFailureAction?.(importFailure)}
+            >
+               <span className="block">Reason: {importFailure.reason}</span>
+               Automata keeps trying. Compare the order with the channel before
+               you use this copy.
+            </Callout>
+         ) : null}
+         {isRefundNeeded(order) ? (
+            <Callout tone="danger" title="Refund needed">
+               The channel removed items after the parcel was created. Check
+               whether the buyer got the money back, then record the refund.
+            </Callout>
+         ) : null}
+         {order.status === 'CANCELLED' && order.cancelledAt ? (
+            <Callout tone="info" title="Cancelled">
+               {order.cancelledBy === 'CHANNEL' ? 'By the channel' : 'By staff'}{' '}
+               on {format(order.cancelledAt, 'd MMM, HH:mm')}.
+            </Callout>
+         ) : null}
+      </>
+   );
+}

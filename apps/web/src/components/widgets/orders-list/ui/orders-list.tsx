@@ -19,7 +19,6 @@ import {
 } from '@/entities/order';
 import { useEffect, useMemo, useRef } from 'react';
 import { CachedScrollWrapper } from '@/components/ui/cached-scroll-wrapper';
-import { Order } from '@/components/widgets/order';
 import { useOrdersListStore } from '../model/store';
 import { usePullOrders } from '../model/use-pull-orders';
 import { useRecordAndFollow } from '../model/use-record-and-follow';
@@ -27,6 +26,7 @@ import {
    RECORD_SHORTCUT,
    useRecordShortcut,
 } from '../model/use-record-shortcut';
+import { PendingOrder } from './pending-order';
 import { RequiredDocumentTypeFilter } from './required-document-type-filter';
 import { useDataTable } from '@/hooks/use-data-table';
 import { columns } from './columns';
@@ -305,9 +305,8 @@ export function OrdersList() {
                         key={order.id}
                         {...recordShortcut.getOrderProps(order.id)}
                      >
-                        <Order
+                        <PendingOrder
                            id={order.id}
-                           isSelectable
                            onRecord={() => recordAndFollow(order.id)}
                            recordShortcut={{
                               key: RECORD_SHORTCUT,

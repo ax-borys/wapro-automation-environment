@@ -16,3 +16,4 @@ export type OrderModel = {
 
 export type PositionModel = FullOrder['positions'][number];
 export type ShipmentModel = FullOrder['shipments'][number];
+export type TrackingNumber = ShipmentModel['trackingNumbers'][number];

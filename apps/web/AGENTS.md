@@ -7,9 +7,9 @@ Next.js dashboard for the WAE back office. Project-wide rules live in the root `
 ## Layout (`src/`)
 
 - `app` – Next.js routes
-- `components/ui` – shadcn/ui primitives plus the project's own UI components (e.g. `order-card`, `toolbar`, `app-dialog`, `copy-value`)
+- `components/ui` – shadcn/ui primitives plus the project's own UI components (e.g. `order-card`, `toolbar`, `app-dialog`, `copy-value`); never import features or widgets, take their buttons through props
 - `components/features` – single user actions (e.g. `set-fiscal-number`, `edit-offer`, `order-actions`)
-- `components/widgets` – page sections composed from features and UI (e.g. `orders-list`)
+- `components/widgets` – page sections composed from features and UI (e.g. `orders-list`); never import another widget
 - `entities` – client state (zustand) and domain helpers per entity (`order`, `offer`, …)
 - `hooks`, `lib` – shared hooks and utils
 

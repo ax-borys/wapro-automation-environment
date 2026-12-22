@@ -1,17 +1,12 @@
 import { HandCoinsIcon } from '@phosphor-icons/react';
 import { formatGrosze } from '@wae/lib';
 import { format } from 'date-fns';
-import {
-   Item,
-   ItemContent,
-   ItemGroup,
-   ItemMedia,
-} from '@/components/ui/item';
 import type { OrderModel } from '@/entities/order';
 import { groupRefunds } from '@/entities/order';
+import { Item, ItemContent, ItemGroup, ItemMedia } from '../item';
 
 /** The money given back, one box for what was refunded together. */
-export function OrderRefunds({ order }: { order: OrderModel['original'] }) {
+export function OrderCardRefunds({ order }: { order: OrderModel['original'] }) {
    if (!order.refunds.length) {
       return null;
    }

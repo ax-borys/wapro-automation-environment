@@ -21,7 +21,7 @@ import {
    useLoadOrders,
    useOrdersStore,
 } from '@/entities/order';
-import { OrderDetails } from '@/components/widgets/order';
+import { FinishedOrder } from './finished-order';
 
 /** Orders recorded or cancelled within the chosen days. */
 export function OrdersDataTable() {
@@ -116,9 +116,7 @@ export function OrdersDataTable() {
                <DataTable
                   table={table}
                   expandedRender={(row) => (
-                     <div className="flex flex-col gap-4 px-6 py-4 whitespace-normal">
-                        <OrderDetails order={row.original.original} />
-                     </div>
+                     <FinishedOrder order={row.original.original} />
                   )}
                />
             </div>
