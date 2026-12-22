@@ -7,7 +7,7 @@ import {
    conflict,
    invalidReference,
 } from '@wae/error';
-import { newId } from '@wae/lib';
+import { isUnique, newId } from '@wae/lib';
 import type { ReceiptInput } from '@wae/wapro';
 import { recordReceipts } from '@wae/wapro';
 import { inArray } from 'drizzle-orm';
@@ -26,9 +26,6 @@ export const createReceiptInputSchema = v.object({
    orderId: idSchema,
    fiscalNumber: fiscalNumberSchema,
 });
-
-const isUnique = <T>(values: Array<T>) =>
-   new Set(values).size === values.length;
 
 export const createReceiptsInputSchema = v.pipe(
    v.array(createReceiptInputSchema),

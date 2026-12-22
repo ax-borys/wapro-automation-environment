@@ -9,6 +9,7 @@
    },
    "dependencies": {
       "@wae/db": "workspace:*",
+      "@wae/lib": "workspace:*",
       "drizzle-orm": "1.0.0-rc.4",
       "valibot": "^1.4.2"
    },

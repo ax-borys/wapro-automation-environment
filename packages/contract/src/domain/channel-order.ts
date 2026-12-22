@@ -1,3 +1,4 @@
+import { isUnique } from '@wae/lib';
 import {
    CHANNEL_FULFILLMENT_STATUSES,
    DOCUMENT_TYPES,
@@ -35,9 +36,6 @@ const isNamed = (contact: {
    Boolean(contact.firstName && contact.lastName);
 
 const NOT_NAMED = 'Needs a full name or a company name';
-
-const isUnique = (values: Array<unknown>) =>
-   new Set(values).size === values.length;
 
 /** The parcels, with what each carries. */
 const shipmentsSchema = v.pipe(
