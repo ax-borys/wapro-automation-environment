@@ -4,7 +4,6 @@ import { seedChannel } from '@wae/test';
 import {
    cancelOrders,
    recordReturn,
-   refundOrder,
    restoreItems,
    restoreItemsInputSchema,
 } from '../index';
@@ -15,6 +14,7 @@ import {
    mug,
    parcel,
    record,
+   refund,
    save,
    spoon,
    storedOrder,
@@ -148,7 +148,7 @@ describe('restoreItems()', () => {
       const { id, positions } = await storedOrder();
       await record(id);
       await db.transaction((tx) =>
-         refundOrder(tx, {
+         refund(tx, {
             id: newId(),
             orderId: id,
             positionId: positions[0].id,

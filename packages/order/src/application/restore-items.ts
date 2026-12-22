@@ -23,12 +23,12 @@ export const restoreItemsInputSchema = v.object({
 export async function restoreItems(
    tx: Tx,
    input: v.InferOutput<typeof restoreItemsInputSchema>,
-): Promise<void> {
+): Promise<Array<string>> {
    const order = await orderOfPosition(tx, input.positionId);
    const position = order.positions.find((p) => p.id === input.positionId);
 
    if (!position || position.restoredQuantity === input.quantity) {
-      return;
+      return [order.id];
    }
 
    if (order.status !== 'PENDING') {
@@ -62,4 +62,6 @@ export async function restoreItems(
       .where(eq(positionsTable.id, position.id));
    await saveOrderTotal(tx, order.id);
    await settleOrder(tx, order.id);
+
+   return [order.id];
 }

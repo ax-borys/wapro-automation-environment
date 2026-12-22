@@ -21,7 +21,7 @@ export const changeShippingStatusInputSchema = v.object({
 export async function changeShippingStatus(
    tx: Tx,
    input: v.InferOutput<typeof changeShippingStatusInputSchema>,
-): Promise<void> {
+): Promise<Array<string>> {
    const order = await loadOrderFacts(tx, input.orderId);
 
    if (
@@ -43,6 +43,8 @@ export async function changeShippingStatus(
       .set({ status: input.status })
       .where(eq(fulfillmentsTable.id, order.fulfillment.id));
    await settleOrder(tx, order.id);
+
+   return [order.id];
 }
 
 export const markTrackingNumbersInputSchema = v.object({
@@ -53,9 +55,9 @@ export const markTrackingNumbersInputSchema = v.object({
 
 /**
  * Staff mark tracking numbers invalid, or valid again. Marking a shipment =
- * marking all its numbers. Returns the ids of the numbers' orders, for the
- * caller to tell their channels (fulfillmentPushOf): also when nothing
- * changed, because telling them may be what failed the last time.
+ * marking all its numbers. The caller then tells the orders' channels
+ * (fulfillmentPushOf): also when nothing changed, because telling them may be
+ * what failed the last time.
  */
 export async function markTrackingNumbers(
    tx: Tx,
@@ -136,7 +138,7 @@ export const setDeliveredInputSchema = v.object({
 export async function setDelivered(
    tx: Tx,
    input: v.InferOutput<typeof setDeliveredInputSchema>,
-): Promise<void> {
+): Promise<Array<string>> {
    const order = await loadOrderFacts(tx, input.orderId);
    const { fulfillment } = order;
 
@@ -145,7 +147,7 @@ export async function setDelivered(
    }
 
    if (input.delivered === (fulfillment.deliveredAt !== null)) {
-      return;
+      return [order.id];
    }
 
    if (input.delivered && order.status === 'CANCELLED') {
@@ -165,4 +167,6 @@ export async function setDelivered(
       .set({ deliveredAt: input.delivered ? new Date() : null })
       .where(eq(fulfillmentsTable.id, fulfillment.id));
    await settleOrder(tx, order.id);
+
+   return [order.id];
 }

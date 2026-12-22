@@ -15,7 +15,6 @@ import {
    changeRequiredDocumentType,
    dismissFailure,
    recordReturn,
-   refundOrder,
    restoreOrders,
    saveChannelOrdersInputSchema,
    setDelivered,
@@ -31,6 +30,7 @@ import {
    numbersOf,
    parcel,
    record,
+   refund,
    save,
    spoon,
    storedOrder,
@@ -548,7 +548,7 @@ describe('saveChannelOrders(), after recording', () => {
          [order.positions[1], 1],
       ] as const) {
          await db.transaction((tx) =>
-            refundOrder(tx, {
+            refund(tx, {
                id: newId(),
                orderId: order.id,
                positionId: position.id,
@@ -588,7 +588,7 @@ describe('saveChannelOrders(), after recording', () => {
       expect(isRefundNeeded(order)).toBe(true);
 
       const { id: returnId } = await db.transaction(async (tx) => {
-         await refundOrder(tx, {
+         await refund(tx, {
             id: newId(),
             orderId: order.id,
             positionId: order.positions[0].id,
@@ -655,7 +655,7 @@ describe('saveChannelOrders(), after recording', () => {
       expect(isRefundNeeded(order)).toBe(true);
 
       await db.transaction((tx) =>
-         refundOrder(tx, {
+         refund(tx, {
             id: newId(),
             orderId: order.id,
             positionId: order.positions[0].id,

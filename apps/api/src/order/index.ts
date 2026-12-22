@@ -1,4 +1,3 @@
-import { idSchema } from '@wae/contract';
 import type { FullOrder } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { db } from '@wae/db';
@@ -20,25 +19,22 @@ import {
    getWorklistInputSchema,
    markTrackingNumbers,
    markTrackingNumbersInputSchema,
-   recordReturn,
    refundOrder,
+   refundOrderInputSchema,
    restoreItems,
    restoreItemsInputSchema,
    restoreOrders,
    restoreOrdersInputSchema,
    setDelivered,
    setDeliveredInputSchema,
-   trackOrder,
-   trackOrderInputSchema,
-   undoReturn,
-   untrackOrder,
+   setTracked,
+   setTrackedInputSchema,
 } from '@wae/order';
 import {
    updateFiscalNumber,
    updateFiscalNumberInputSchema,
 } from '@wae/receipt';
 import { Hono } from 'hono';
-import * as v from 'valibot';
 import { ok } from '../helpers/ok';
 import {
    valibotJsonMiddleware as json,
@@ -47,23 +43,26 @@ import {
 import { pushShipping } from '../sync/push-shipping';
 import { syncChannels } from '../sync/sync-channels';
 import { recordInputSchema, recordWithDocuments } from './record';
-import { refundsInputSchema, returnsInputSchema } from './refunds';
+import { returnsInputSchema, saveReturns } from './refunds';
 
-/** The order an item belongs to, which the answer returns as it is now. */
-const ofOrder = { orderId: idSchema };
+type OrderService<TInput> = (tx: Tx, input: TInput) => Promise<Array<string>>;
 
-/** Runs a change, then loads the orders it returned the ids of. */
-async function change(
-   run: (tx: Tx) => Promise<Array<string>>,
+/** Runs a service that changes orders, then loads the ones it changed. */
+async function change<TInput>(
+   service: OrderService<TInput>,
+   input: TInput,
 ): Promise<Array<FullOrder>> {
-   const ids = await db.transaction(run);
+   const ids = await db.transaction((tx) => service(tx, input));
 
    return db.transaction((tx) => getOrders(tx, ids));
 }
 
 /** Like change(), and tells the orders' channels. */
-async function changeAndPush(run: (tx: Tx) => Promise<Array<string>>) {
-   const orders = await change(run);
+async function changeAndPush<TInput>(
+   service: OrderService<TInput>,
+   input: TInput,
+): Promise<Array<FullOrder>> {
+   const orders = await change(service, input);
 
    await pushShipping(orders);
 
@@ -101,145 +100,49 @@ export const order = new Hono()
    .put('/fiscal-number', json(updateFiscalNumberInputSchema), async (c) =>
       c.json(
          ok(
-            await change(async (tx) => [
-               (await updateFiscalNumber(tx, c.req.valid('json'))).orderId,
-            ]),
+            await change(
+               async (tx, input) => [
+                  (await updateFiscalNumber(tx, input)).orderId,
+               ],
+               c.req.valid('json'),
+            ),
          ),
       ),
    )
    .post('/cancel', json(cancelOrdersInputSchema), async (c) =>
-      c.json(
-         ok(
-            await changeAndPush((tx) => cancelOrders(tx, c.req.valid('json'))),
-         ),
-      ),
+      c.json(ok(await changeAndPush(cancelOrders, c.req.valid('json')))),
    )
    .post('/restore', json(restoreOrdersInputSchema), async (c) =>
-      c.json(
-         ok(
-            await changeAndPush((tx) => restoreOrders(tx, c.req.valid('json'))),
-         ),
-      ),
+      c.json(ok(await changeAndPush(restoreOrders, c.req.valid('json')))),
    )
    .put(
       '/document-type',
       json(changeRequiredDocumentTypeInputSchema),
       async (c) =>
          c.json(
-            ok(
-               await change(async (tx) => [
-                  (await changeRequiredDocumentType(tx, c.req.valid('json')))
-                     .id,
-               ]),
-            ),
+            ok(await change(changeRequiredDocumentType, c.req.valid('json'))),
          ),
    )
-   .put(
-      '/shipping-status',
-      json(changeShippingStatusInputSchema),
-      async (c) => {
-         const input = c.req.valid('json');
-
-         return c.json(
-            ok(
-               await changeAndPush(async (tx) => {
-                  await changeShippingStatus(tx, input);
-                  return [input.orderId];
-               }),
-            ),
-         );
-      },
+   .put('/shipping-status', json(changeShippingStatusInputSchema), async (c) =>
+      c.json(ok(await changeAndPush(changeShippingStatus, c.req.valid('json')))),
    )
-   .put(
-      '/tracking-numbers',
-      json(markTrackingNumbersInputSchema),
-      async (c) =>
-         c.json(
-            ok(
-               await changeAndPush((tx) =>
-                  markTrackingNumbers(tx, c.req.valid('json')),
-               ),
-            ),
-         ),
+   .put('/tracking-numbers', json(markTrackingNumbersInputSchema), async (c) =>
+      c.json(ok(await changeAndPush(markTrackingNumbers, c.req.valid('json')))),
    )
-   .put('/delivered', json(setDeliveredInputSchema), async (c) => {
-      const input = c.req.valid('json');
-
-      return c.json(
-         ok(
-            await changeAndPush(async (tx) => {
-               await setDelivered(tx, input);
-               return [input.orderId];
-            }),
-         ),
-      );
-   })
-   .put(
-      '/restored-items',
-      json(v.object({ ...restoreItemsInputSchema.entries, ...ofOrder })),
-      async (c) => {
-         const { orderId, ...input } = c.req.valid('json');
-
-         return c.json(
-            ok(
-               await changeAndPush(async (tx) => {
-                  await restoreItems(tx, input);
-                  return [orderId];
-               }),
-            ),
-         );
-      },
+   .put('/delivered', json(setDeliveredInputSchema), async (c) =>
+      c.json(ok(await changeAndPush(setDelivered, c.req.valid('json')))),
    )
-   .post('/refunds', json(refundsInputSchema), async (c) => {
-      const { orderId, refunds } = c.req.valid('json');
-
-      return c.json(
-         ok(
-            await change(async (tx) => {
-               for (const refund of refunds) {
-                  await refundOrder(tx, { ...refund, orderId });
-               }
-
-               return [orderId];
-            }),
-         ),
-      );
-   })
-   .post('/returns', json(returnsInputSchema), async (c) => {
-      const { orderId, undone, returns } = c.req.valid('json');
-
-      return c.json(
-         ok(
-            await change(async (tx) => {
-               // First, so that the same items can be recorded anew.
-               for (const returnId of undone) {
-                  await undoReturn(tx, { returnId });
-               }
-
-               for (const line of returns) {
-                  await recordReturn(tx, line);
-               }
-
-               return [orderId];
-            }),
-         ),
-      );
-   })
-   .put(
-      '/tracked',
-      json(v.object({ ...trackOrderInputSchema.entries, tracked: v.boolean() })),
-      async (c) => {
-         const { tracked, ...input } = c.req.valid('json');
-
-         return c.json(
-            ok(
-               await change(async (tx) => {
-                  await (tracked ? trackOrder : untrackOrder)(tx, input);
-                  return [input.orderId];
-               }),
-            ),
-         );
-      },
+   .put('/restored-items', json(restoreItemsInputSchema), async (c) =>
+      c.json(ok(await changeAndPush(restoreItems, c.req.valid('json')))),
+   )
+   .post('/refunds', json(refundOrderInputSchema), async (c) =>
+      c.json(ok(await change(refundOrder, c.req.valid('json')))),
+   )
+   .post('/returns', json(returnsInputSchema), async (c) =>
+      c.json(ok(await change(saveReturns, c.req.valid('json')))),
+   )
+   .put('/tracked', json(setTrackedInputSchema), async (c) =>
+      c.json(ok(await change(setTracked, c.req.valid('json')))),
    )
    .post('/failures/dismiss', json(dismissFailureInputSchema), async (c) => {
       await db.transaction((tx) => dismissFailure(tx, c.req.valid('json')));

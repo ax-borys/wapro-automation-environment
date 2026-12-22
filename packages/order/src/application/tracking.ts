@@ -1,4 +1,4 @@
-import { importFailuresTable, ordersTable, trackedOrdersTable } from '@wae/db';
+import { importFailuresTable, trackedOrdersTable } from '@wae/db';
 import { RECORDED_STATUSES } from '@wae/contract';
 import { invalidReference } from '@wae/error';
 import type { TrackOrdersInput } from '@wae/contract';
@@ -7,8 +7,7 @@ import { idSchema } from '@wae/contract';
 import { newId } from '@wae/lib';
 import { and, eq, lt } from 'drizzle-orm';
 import * as v from 'valibot';
-import type { OrderIdInput } from '../utils/schemas';
-import { orderIdInputSchema } from '../utils/schemas';
+import { loadOrderFacts } from '../services/order-facts';
 
 export const ordersToTrackInputSchema = v.object({ channelId: idSchema });
 
@@ -44,61 +43,49 @@ export async function ordersToTrack(
    };
 }
 
-async function findOrder(tx: Tx, orderId: string) {
-   const [order] = await tx
-      .select()
-      .from(ordersTable)
-      .where(eq(ordersTable.id, orderId));
-
-   if (!order) {
-      throw invalidReference(`There is no order with such id: #${orderId}`);
-   }
-
-   return order;
-}
-
-export const trackOrderInputSchema = orderIdInputSchema;
+export const setTrackedInputSchema = v.object({
+   orderId: idSchema,
+   tracked: v.boolean(),
+});
 
 /**
- * Staff force fetching the order again, with no end. Any later change to the
- * order applies the usual rules to the row again.
+ * Staff force fetching the order again, with no end, or stop it. Any later
+ * change to the order applies the usual rules to the row again.
  */
-export async function trackOrder(tx: Tx, { orderId }: OrderIdInput) {
-   const order = await findOrder(tx, orderId);
-   const values = {
+export async function setTracked(
+   tx: Tx,
+   { orderId, tracked }: v.InferOutput<typeof setTrackedInputSchema>,
+): Promise<Array<string>> {
+   const { channelId, externalId, sourceUpdatedAt } = await loadOrderFacts(
+      tx,
       orderId,
-      sourceUpdatedAt: order.sourceUpdatedAt,
-      until: null,
-   };
+   );
 
-   await tx
-      .insert(trackedOrdersTable)
-      .values({
-         id: newId(),
-         ...values,
-         channelId: order.channelId,
-         externalId: order.externalId,
-      })
-      .onConflictDoUpdate({
-         target: [trackedOrdersTable.channelId, trackedOrdersTable.externalId],
-         set: values,
-      });
-}
+   if (tracked) {
+      const values = { orderId, sourceUpdatedAt, until: null };
 
-export const untrackOrderInputSchema = orderIdInputSchema;
+      await tx
+         .insert(trackedOrdersTable)
+         .values({ id: newId(), ...values, channelId, externalId })
+         .onConflictDoUpdate({
+            target: [
+               trackedOrdersTable.channelId,
+               trackedOrdersTable.externalId,
+            ],
+            set: values,
+         });
+   } else {
+      await tx
+         .delete(trackedOrdersTable)
+         .where(
+            and(
+               eq(trackedOrdersTable.channelId, channelId),
+               eq(trackedOrdersTable.externalId, externalId),
+            ),
+         );
+   }
 
-/** Staff stop fetching the order. A later change may add it back. */
-export async function untrackOrder(tx: Tx, { orderId }: OrderIdInput) {
-   const order = await findOrder(tx, orderId);
-
-   await tx
-      .delete(trackedOrdersTable)
-      .where(
-         and(
-            eq(trackedOrdersTable.channelId, order.channelId),
-            eq(trackedOrdersTable.externalId, order.externalId),
-         ),
-      );
+   return [orderId];
 }
 
 export const dismissFailureInputSchema = v.object({ failureId: idSchema });

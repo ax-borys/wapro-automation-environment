@@ -5,14 +5,17 @@ import {
    trackedOrdersTable,
 } from '@wae/db';
 import { parseChannelOrders } from '@wae/kernel';
+import type { Tx } from '@wae/db';
 import type { ChannelOrder, FullOrder } from '@wae/contract';
 import * as v from 'valibot';
 import {
    getOrders,
    recordOrders,
+   refundOrder,
    saveChannelOrders,
    saveChannelOrdersInputSchema,
 } from '../index';
+import type { refundOrderInputSchema } from '../index';
 
 export const address = {
    street: 'Testowa 1',
@@ -141,6 +144,14 @@ export const withoutUpdatedAt = (order: FullOrder): string =>
 
 export const record = (id: string) =>
    db.transaction((tx) => recordOrders(tx, [id]));
+
+type OrderRefund = v.InferOutput<typeof refundOrderInputSchema>;
+
+/** One refund, saved by itself. */
+export const refund = (
+   tx: Tx,
+   { orderId, ...one }: { orderId: string } & OrderRefund['refunds'][number],
+) => refundOrder(tx, { orderId, refunds: [one] });
 
 export const trackedRows = () => db.select().from(trackedOrdersTable);
 export const failureRows = () => db.select().from(importFailuresTable);

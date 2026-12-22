@@ -21,6 +21,7 @@ import {
    later,
    parcel,
    record,
+   refund,
    save,
    storedOrder,
    trackedRows,
@@ -222,7 +223,7 @@ const fiveMugs = async () => {
          ),
       refund: (quantity: number) =>
          run((tx) =>
-            refundOrder(tx, {
+            refund(tx, {
                id: newId(),
                orderId: id,
                positionId: positions[0].id,
@@ -243,7 +244,7 @@ describe('refunds', () => {
 
       await expect(
          run((tx) =>
-            refundOrder(tx, {
+            refund(tx, {
                id: newId(),
                orderId: order.id,
                positionId: delivery.id,
@@ -256,7 +257,7 @@ describe('refunds', () => {
    it('records shipped items as returned', async () => {
       const { order, mug } = await recordedOrder();
       await run((tx) =>
-         refundOrder(tx, {
+         refund(tx, {
             id: newId(),
             orderId: order.id,
             positionId: mug.id,
@@ -279,7 +280,7 @@ describe('refunds', () => {
    it('removes items that were not handed over', async () => {
       const { order, spoon } = await recordedOrder(false);
       await run((tx) =>
-         refundOrder(tx, {
+         refund(tx, {
             id: newId(),
             orderId: order.id,
             positionId: spoon.id,
@@ -308,9 +309,9 @@ describe('refunds', () => {
       await record(order.id);
       await run((tx) => setDelivered(tx, { orderId: order.id, delivered: true }));
 
-      const refund = (amount: number) =>
+      const refundMug = (amount: number) =>
          run((tx) =>
-            refundOrder(tx, {
+            refund(tx, {
                id: newId(),
                orderId: order.id,
                positionId: mug.id,
@@ -319,9 +320,9 @@ describe('refunds', () => {
             }),
          );
 
-      await refund(1800);
+      await refundMug(1800);
 
-      await expect(refund(1)).rejects.toThrow('at most 0,00');
+      await expect(refundMug(1)).rejects.toThrow('at most 0,00');
       expect((await storedOrder()).positions[0]).toMatchObject({
          quantity: 2,
          chargedQuantity: 1,
@@ -357,7 +358,7 @@ describe('refunds', () => {
       const { order } = await recordedOrder();
       const compensate = (amount: number) =>
          run((tx) =>
-            refundOrder(tx, {
+            refund(tx, {
                id: newId(),
                orderId: order.id,
                positionId: null,
@@ -379,7 +380,7 @@ describe('refunds', () => {
          [delivery, 999, undefined],
       ] as const) {
          await run((tx) =>
-            refundOrder(tx, {
+            refund(tx, {
                id: newId(),
                orderId: order.id,
                positionId: position.id,
@@ -481,13 +482,13 @@ describe('repeating a call', () => {
          amount: 1800,
          quantity: 1,
       };
-      const first = await run((tx) => refundOrder(tx, input));
+      await run((tx) => refund(tx, input));
       const after = withoutUpdatedAt(await storedOrder());
 
-      expect(await run((tx) => refundOrder(tx, input))).toEqual(first);
+      await run((tx) => refund(tx, input));
       expect(withoutUpdatedAt(await storedOrder())).toBe(after);
       await expect(
-         run((tx) => refundOrder(tx, { ...input, amount: 1 })),
+         run((tx) => refund(tx, { ...input, amount: 1 })),
       ).rejects.toMatchObject({ code: 'CONFLICT' });
    });
 
@@ -500,11 +501,28 @@ describe('repeating a call', () => {
          amount: 3600,
          quantity: 2,
       };
-      await run((tx) => refundOrder(tx, input));
+      await run((tx) => refund(tx, input));
 
-      await expect(
-         run((tx) => refundOrder(tx, input)),
-      ).resolves.toMatchObject({ id: input.id });
+      await run((tx) => refund(tx, input));
+
+      expect((await storedOrder()).refunds).toMatchObject([{ id: input.id }]);
+   });
+
+   it('saves refunds of one call together, with one date', async () => {
+      const { order, mug, delivery } = await recordedOrder();
+      await run((tx) =>
+         refundOrder(tx, {
+            orderId: order.id,
+            refunds: [
+               { id: newId(), positionId: mug.id, amount: 3600, quantity: 2 },
+               { id: newId(), positionId: delivery.id, amount: 999 },
+            ],
+         }),
+      );
+      const { refunds } = await storedOrder();
+
+      expect(refunds).toHaveLength(2);
+      expect(refunds[0].createdAt).toEqual(refunds[1].createdAt);
    });
 
    it('gives the saved return, and refuses other data', async () => {
@@ -565,7 +583,7 @@ describe('repeating a call', () => {
       await change('INVOICE');
       await record(order.id);
 
-      await expect(change('INVOICE')).resolves.toMatchObject({ id: order.id });
+      await expect(change('INVOICE')).resolves.toEqual([order.id]);
       await expect(change('RECEIPT')).rejects.toThrow("Can't change");
    });
 });

@@ -1,4 +1,3 @@
-import type { Order } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { orderSchema } from '@wae/contract';
 import * as v from 'valibot';
@@ -15,7 +14,7 @@ export const changeRequiredDocumentTypeInputSchema = v.object({
 export async function changeRequiredDocumentType(
    tx: Tx,
    input: v.InferOutput<typeof changeRequiredDocumentTypeInputSchema>,
-): Promise<Order> {
+): Promise<Array<string>> {
    const { orderId, requiredDocumentType } = input;
    const [order] = await tx
       .select()
@@ -30,7 +29,7 @@ export async function changeRequiredDocumentType(
       order.requiredDocumentType === requiredDocumentType &&
       order.documentTypeSetByStaff
    ) {
-      return order;
+      return [orderId];
    }
 
    if (order.status !== 'PENDING') {
@@ -39,11 +38,10 @@ export async function changeRequiredDocumentType(
       );
    }
 
-   const [updatedOrder] = await tx
+   await tx
       .update(ordersTable)
       .set({ requiredDocumentType, documentTypeSetByStaff: true })
-      .where(eq(ordersTable.id, orderId))
-      .returning();
+      .where(eq(ordersTable.id, orderId));
 
-   return updatedOrder;
+   return [orderId];
 }

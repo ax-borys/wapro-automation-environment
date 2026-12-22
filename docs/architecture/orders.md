@@ -220,7 +220,7 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 
 **The delivery:** when the channel removed **all** items, the form for confirming the refund also offers the delivery, ticked by default, unless it's refunded already or was free. Staff untick it to refund the items only.
 
-- **Items and delivery:** one `refunds` row per removed position and one for the delivery (a `refundOrder()` each), in one transaction → `REFUNDED`.
+- **Items and delivery:** one `refunds` row per removed position and one for the delivery with the same date, in one transaction → `REFUNDED`.
 - **Items only** → `PARTIALLY_REFUNDED`, even if every item came back and shipping is `RETURNED`: the order status is about money, shipping is about items. Staff can refund the delivery later.
 - When only some items were removed, the delivery isn't offered. Staff can refund it as usual.
 - An automatic refund (no shipment, not delivered) includes the delivery when that pull removes the last items → `REFUNDED`. If staff refunded the items themselves and kept the delivery, WAE leaves it alone.

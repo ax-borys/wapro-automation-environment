@@ -81,11 +81,8 @@ export const orderChanges = {
       ask(order['tracking-numbers'].$put({ json }), ordersSchema),
    setDelivered: (json: { orderId: string; delivered: boolean }) =>
       ask(order.delivered.$put({ json }), ordersSchema),
-   restoreItems: (json: {
-      orderId: string;
-      positionId: string;
-      quantity: number;
-   }) => ask(order['restored-items'].$put({ json }), ordersSchema),
+   restoreItems: (json: { positionId: string; quantity: number }) =>
+      ask(order['restored-items'].$put({ json }), ordersSchema),
    refund: (json: Json<typeof order.refunds.$post>) =>
       ask(order.refunds.$post({ json }), ordersSchema),
    saveReturns: (json: Json<typeof order.returns.$post>) =>

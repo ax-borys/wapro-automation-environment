@@ -20,11 +20,9 @@ import { useOrderChanges } from '@/entities/order';
 
 /** Keeps items in the order that the channel removed. */
 export function RestoreItems({
-   orderId,
    position,
    max,
 }: {
-   orderId: string;
    position: PositionModel;
    /** How many items the channel removed. */
    max: number;
@@ -39,7 +37,7 @@ export function RestoreItems({
       <AppDialog
          onOpenChange={(open) => open && setQuantity(suggested)}
          onSubmit={() =>
-            restoreItems({ orderId, positionId: position.id, quantity })
+            restoreItems({ positionId: position.id, quantity })
          }
       >
          <AppDialogTrigger asChild>
