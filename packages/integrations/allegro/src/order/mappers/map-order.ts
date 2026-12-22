@@ -1,22 +1,23 @@
 import type { ChannelOffer, ChannelOrder } from '@wae/contract';
 import currency from 'currency.js';
-import type { RawOrder } from '../types';
+import type { RawOrder, RawShipment } from '../types';
 
 type RawPayment = NonNullable<RawOrder['payment']>;
 
 /** What the web app shows for an offer Allegro no longer returns. */
 const NO_IMAGE = 'https://placehold.co/128x128';
 
+/** null = WAE decides these itself, from parcels, returns and cancellations. */
 const FULFILLMENT_STATUSES = {
    NEW: 'PENDING',
    PROCESSING: 'PREPARING',
    SUSPENDED: 'SUSPENDED',
    READY_FOR_SHIPMENT: 'READY',
    READY_FOR_PICKUP: 'READY',
-   SENT: 'SHIPPED',
-   PICKED_UP: 'DELIVERED',
-   RETURNED: 'RETURNED',
-   CANCELLED: 'CANCELLED',
+   SENT: null,
+   PICKED_UP: null,
+   RETURNED: null,
+   CANCELLED: null,
 } satisfies Record<
    RawOrder['fulfillment']['status'],
    ChannelOrder['fulfillmentStatus']
@@ -113,8 +114,6 @@ function mapPayment(
       externalId: payment.id,
       status: paid ? 'PAID' : unpaidStatus,
       amount: paid ?? expectedAmount,
-      // Allegro doesn't send refunds with an order.
-      refundedAmount: 0,
       paidAt: paid ? toDate(payment.finishedAt) : null,
    };
 }
@@ -134,6 +133,35 @@ const isPostpaid = (order: RawOrder) =>
    order.payment?.type === 'CASH_ON_DELIVERY' ||
    order.payment?.type === 'EXTENDED_TERM';
 
+/**
+ * One shipment per parcel. Allegro lists its items without quantities, and may
+ * list one the order no longer has.
+ */
+const mapShipments = (
+   { lineItems }: RawOrder,
+   shipments: Array<RawShipment>,
+): ChannelOrder['shipments'] =>
+   shipments.map((shipment) => {
+      const ids = lineItems.map(({ id }) => id);
+      const held = new Set(shipment.lineItems.map(({ id }) => id));
+
+      return {
+         externalId: shipment.id,
+         trackingNumbers: shipment.waybill
+            ? [
+                 {
+                    number: shipment.waybill,
+                    carrier:
+                       shipment.carrierName ?? shipment.carrierId ?? 'OTHER',
+                 },
+              ]
+            : [],
+         positionExternalIds: held.size
+            ? ids.filter((id) => held.has(id))
+            : ids,
+      };
+   });
+
 /** When the first item was bought. */
 function mapPlacedAt({ lineItems }: RawOrder): Date | null {
    const times = lineItems.flatMap(({ boughtAt }) =>
@@ -150,16 +178,16 @@ function mapPlacedAt({ lineItems }: RawOrder): Date | null {
  */
 export function mapOrder(
    order: RawOrder,
+   shipments: Array<RawShipment>,
    offers: ReadonlyMap<string, ChannelOffer>,
 ) {
-   const updatedAt = new Date(order.updatedAt);
-
    return {
       externalId: order.id,
       placedAt: mapPlacedAt(order),
-      sourceUpdatedAt: updatedAt,
-      // Allegro doesn't say when. The core only uses the first one it sees.
-      cancelledAt: isCancelled(order) ? updatedAt : null,
+      sourceUpdatedAt: new Date(order.updatedAt),
+      // Allegro doesn't say when, so it's when we saw it. The core keeps the
+      // first one.
+      cancelledAt: isCancelled(order) ? new Date() : null,
       paymentType: isPostpaid(order) ? 'POSTPAID' : 'PREPAID',
       buyer: mapBuyer(order),
       recipient: mapRecipient(order),
@@ -172,6 +200,7 @@ export function mapOrder(
          quantity,
          unitPrice: toGrosze(price),
       })),
+      shipments: mapShipments(order, shipments),
       payments: mapPayments(order),
       fulfillmentStatus: FULFILLMENT_STATUSES[order.fulfillment.status],
       requiredDocumentType: order.invoice?.required ? 'INVOICE' : 'RECEIPT',

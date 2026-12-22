@@ -1,6 +1,6 @@
 # Order architecture
 
-Status: agreed design. Built: steps 1 and 2. Step 3 in progress. The old step 3 code on the branch (Allegro adapter) follows an earlier version of this design and is reworked in step 4. An interactive view of the tables and the flow: `orders-explorer.html`. Branch: `refactor/channel-independent-core`.
+Status: agreed design. Built: steps 1 to 4. An interactive view of the tables and the flow: `orders-explorer.html`. Branch: `refactor/channel-independent-core`.
 
 ## Principles
 
@@ -62,7 +62,7 @@ type ChannelFulfillmentStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SUSPENDED';
 
 ### pullNewOrders
 
-- Uses a cursor on the channel's own date. It always moves forward: every order it passes is imported, failed, or not ready yet (and comes back once it's ready, because its date changes).
+- Uses a cursor on the channel's own date. Each pull starts 10 minutes before it, because a channel may show a change later than its date says; saving an order twice is harmless. The cursor always moves forward: every order it passes is imported, failed, or not ready yet (and comes back once it's ready, because its date changes).
 - Returns orders that are ready to be processed, whatever their shipping status. An order whose shipping is already cancelled is imported as cancelled. Orders that aren't ready aren't imported.
 - Also returns orders WAE already has, when their date moved past the cursor. They go through the same save as tracked orders.
 
@@ -93,7 +93,7 @@ The list of channel orders to fetch again. How a row got there doesn't matter: t
 ### pushFulfillment
 
 - Called when staff change the shipping status, mark tracking numbers, cancel an order (`CANCELLED`) or restore one (the status before shipping again). WAE saves the change whether or not the channel accepts it.
-- For now a mock for Allegro: it changes nothing and returns the channel's old status.
+- For now it tells Allegro nothing and returns `null`: WAE keeps the status it last saw there.
 
 ### Allegro
 
@@ -101,9 +101,9 @@ One adapter per account: `createAllegroAdapter(accountName)`.
 
 - **Ready:** the order's `status` is `READY_FOR_PROCESSING`.
 - **Date for the cursor and the ranges:** Allegro's `updatedAt`. It changes only with the order's `status`, never with `fulfillment.status` or seller notes. Allegro can filter on it (`updatedAt.gte`, `updatedAt.lte`).
-- **Cancelled:** the order's `status` is `CANCELLED` (final on Allegro), or `fulfillment.status` is `CANCELLED` (can be taken back). Either way, the adapter reports the order as cancelled. Allegro gives no date, so `cancelledAt` is when the adapter saw it. A cancelled order that was never imported and fails the checks is left out: usually the buyer never chose a delivery.
+- **Cancelled:** the order's `status` is `CANCELLED` (final on Allegro), or `fulfillment.status` is `CANCELLED` (can be taken back). Either way, the adapter reports the order as cancelled. Allegro gives no date, so `cancelledAt` is when the adapter saw it.
 - **Shipping status:** `NEW` → `PENDING`, `PROCESSING` → `PREPARING`, `READY_FOR_SHIPMENT` and `READY_FOR_PICKUP` → `READY`, `SUSPENDED` → `SUSPENDED`. `SENT`, `PICKED_UP` and `RETURNED` are ignored: WAE decides those from tracking numbers and returns.
-- **Shipments:** one per Allegro tracking number (`/order/checkout-forms/{id}/shipments`), holding the items Allegro lists for it. Allegro lists items without quantities, so a shipment holds whole positions.
+- **Shipments:** one per Allegro tracking number (`/order/checkout-forms/{id}/shipments`), holding the items Allegro lists for it. Allegro lists items without quantities, so a shipment holds whole positions. Orders whose `shipmentSummary` says `NONE` aren't asked for. If an order's parcels can't be read, the order fails: without them WAE would think they were removed.
 - Pages are fetched by date, not by offset, so an order changing between two pages can't make us skip another one.
 - `placedAt` is the earliest `lineItems.boughtAt`.
 - A guest (`buyer.guest`) has no `buyerExternalId`. For others it's the login, because that's what staff see.
@@ -247,6 +247,8 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 
 - **An order fails a check:** skip it, save the rest, and show it with its reason in `import_failures`. A saved order with a failure that isn't dismissed can't be recorded, because WAE's copy is outdated.
 - A failure is fetched again while it's in `tracked_orders` (the retry window).
+- **A cancelled order that was never in WAE and fails the checks is ignored:** usually the buyer never chose a delivery. The adapter marks such a failure as `cancelled`, and the core decides, because only it knows its orders.
+- **A dismissed failure stays dismissed** until the order changes on the channel after the dismissal.
 - **Staff dismiss a failure:** it's removed from `tracked_orders`, and a saved order can be recorded again. Dismissing means "WAE's copy is good enough", e.g. for an order that always fails because of Allegro's paid extras.
 - **Seen again** (a later pull meets it, whether it was dismissed or its window ran out): it goes through the same flow. Passes → saved and its failure deleted. Fails → back on the list, window restarted.
 
@@ -417,7 +419,7 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 1. Schema: new tables, app-generated ids, no `clientTag`; the matching types in `@wae/contract`. Done.
 2. Core: status rules, `ChannelOrder` validation, saving. Done, reworked in step 3.
 3. Core for this model: schema changes (delivery positions, shipments, tracking numbers, refunds, returns, tracked orders, channel settings), the shipping calculation, `saveChannelOrders`, `chunkRanges`, refunds and returns. Done, with the `contract`, `lib` and `kernel` packages.
-4. Allegro adapter: `pullNewOrders`, `trackOrders`, a mock `pushFulfillment`, offers by `channelId`. Much of the current step 3 code is reused.
+4. Allegro adapter: `pullNewOrders`, `trackOrders`, a mock `pushFulfillment`, offers by `channelId`. Done.
 5. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery positions.
 6. API and web app: text ids, delivery method mapping, failures, shipments, refunds and returns ("Refund needed", with the delivery offered), channel settings.
 7. Data migration, once the tables stop changing. No migration files before that.

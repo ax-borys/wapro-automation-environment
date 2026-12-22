@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { bearer, jsonResponse, mockFetch } from '@wae/test';
 import { AllegroError } from '../error';
 import type { User } from '../store/store';
-import type { RawOrder } from '../order/types';
+import type { RawOrder, RawShipment } from '../order/types';
 
 export const TEST_CONFIG = {
    clientId: 'client-id',
@@ -67,7 +67,7 @@ export function rawOrder(
    {
       offerIds = ['offer-1'],
       status = 'READY_FOR_PROCESSING',
-      fulfillmentStatus = 'SENT',
+      fulfillmentStatus = 'NEW',
       updatedAt = '2026-12-01T10:00:00.000Z',
       buyerLogin = `login-${id}`,
       buyerNote = null,
@@ -118,7 +118,7 @@ export function rawOrder(
          boughtAt: '2026-11-30T10:00:00.000Z',
       })),
       status,
-      fulfillment: { status: fulfillmentStatus },
+      fulfillment: { status: fulfillmentStatus, shipmentSummary: null },
       delivery: {
          address: {
             firstName: 'Jan',
@@ -142,6 +142,17 @@ export function rawOrder(
       updatedAt,
    };
 }
+
+export const rawShipment = (
+   id: string,
+   lineItemIds: Array<string> = [],
+): RawShipment => ({
+   id,
+   waybill: `waybill-${id}`,
+   carrierId: 'INPOST',
+   carrierName: null,
+   lineItems: lineItemIds.map((lineItemId) => ({ id: lineItemId })),
+});
 
 export const ordersPage = (
    orders: Array<unknown>,
@@ -183,6 +194,8 @@ export type FakeAccount = {
    token: string;
    orders: Array<FakeOrder>;
    offers: Array<string>;
+   /** By order id. An Error's message is answered as Allegro's refusal. */
+   shipments?: Record<string, Array<RawShipment> | Error>;
 };
 
 /**
@@ -207,6 +220,7 @@ export function fakeAllegro(accounts: Record<string, FakeAccount>) {
 
       if (url.pathname === '/order/checkout-forms') {
          const gte = url.searchParams.get('updatedAt.gte');
+         const lte = url.searchParams.get('updatedAt.lte');
          const statuses = url.searchParams.getAll('status');
          const offset = Number(url.searchParams.get('offset'));
          const limit = Number(url.searchParams.get('limit'));
@@ -214,11 +228,24 @@ export function fakeAllegro(accounts: Record<string, FakeAccount>) {
             .filter(
                (order) =>
                   (!gte || order.updatedAt >= gte) &&
+                  (!lte || order.updatedAt <= lte) &&
                   (!statuses.length || statuses.includes(order.status)),
             )
             .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
 
          return ordersPage(found.slice(offset, offset + limit), found.length);
+      }
+
+      const [, orderId] =
+         /^\/order\/checkout-forms\/([^/]+)\/shipments$/.exec(url.pathname) ??
+         [];
+
+      if (orderId) {
+         const shipments = account.shipments?.[orderId] ?? [];
+
+         return shipments instanceof Error
+            ? jsonResponse({ errors: [{ message: shipments.message }] }, 429)
+            : jsonResponse({ shipments });
       }
 
       if (url.pathname === '/sale/offers') {
@@ -231,10 +258,13 @@ export function fakeAllegro(accounts: Record<string, FakeAccount>) {
       return jsonResponse({ errors: [] }, 404);
    });
 
-   const ordersRequests = () =>
-      requests.filter(({ request }) =>
-         request.url.includes('/order/checkout-forms'),
-      );
+   const requestsTo = (isWanted: (pathname: string) => boolean) =>
+      requests.filter(({ request }) => isWanted(new URL(request.url).pathname));
 
-   return { fetchMock, requests, ordersRequests };
+   const ordersRequests = () =>
+      requestsTo((pathname) => pathname === '/order/checkout-forms');
+   const shipmentsRequests = () =>
+      requestsTo((pathname) => pathname.endsWith('/shipments'));
+
+   return { fetchMock, requests, ordersRequests, shipmentsRequests };
 }

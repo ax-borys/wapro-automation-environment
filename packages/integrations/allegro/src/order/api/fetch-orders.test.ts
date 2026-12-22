@@ -47,6 +47,15 @@ describe('fetchOrders', () => {
       expect(request.headers.get('User-Agent')).toBe('wae-test/1.0');
    });
 
+   it('ends at the given date', async () => {
+      const { requests } = mockFetch(() => ordersPage([]));
+
+      await fetchOrders(auth, { ...options, updatedUntil: new Date(at(5)) });
+
+      const { searchParams } = new URL(requests[0].request.url);
+      expect(searchParams.get('updatedAt.lte')).toBe(at(5));
+   });
+
    it('starts each page at the date the last one ended with', async () => {
       const pages = [orders(2, 0), orders(2, 1), orders(1, 2)];
       const { requests } = mockFetch(() => ordersPage(pages.shift()!));

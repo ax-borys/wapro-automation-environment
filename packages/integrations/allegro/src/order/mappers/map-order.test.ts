@@ -2,7 +2,8 @@ import { parseChannelOrders } from '@wae/kernel';
 import { describe, expect, it } from 'vitest';
 import * as v from 'valibot';
 import type { RawOrderOverrides } from '../../testing';
-import { rawOrder } from '../../testing';
+import { rawOrder, rawShipment } from '../../testing';
+import type { RawShipment } from '../types';
 import { rawOrderSchema } from '../schema';
 import { mapOrder } from './map-order';
 
@@ -11,16 +12,23 @@ const price = (amount: string) => ({ amount, currency: 'PLN' });
 const base = rawOrder('order-1');
 
 /** The same steps as a real pull: check what Allegro sent, map it, check it. */
-const map = (overrides: RawOrderOverrides = {}) =>
+const map = (
+   overrides: RawOrderOverrides = {},
+   shipments: Array<RawShipment> = [],
+) =>
    parseChannelOrders([
       mapOrder(
          v.parse(rawOrderSchema, { ...base, ...overrides }),
+         shipments,
          new Map([[mug.externalId, mug]]),
       ),
    ]);
 
-const mapped = (overrides?: RawOrderOverrides) => {
-   const { orders, failures } = map(overrides);
+const mapped = (
+   overrides?: RawOrderOverrides,
+   shipments?: Array<RawShipment>,
+) => {
+   const { orders, failures } = map(overrides, shipments);
    expect(failures).toEqual([]);
 
    return orders[0];
@@ -80,16 +88,16 @@ describe('mapOrder()', () => {
                unitPrice: 10_000,
             },
          ],
+         shipments: [],
          payments: [
             {
                externalId: 'payment-order-1',
                status: 'PAID',
                amount: 10_000,
-               refundedAmount: 0,
                paidAt: new Date('2026-11-30T10:05:00.000Z'),
             },
          ],
-         fulfillmentStatus: 'SHIPPED',
+         fulfillmentStatus: 'PENDING',
          requiredDocumentType: 'RECEIPT',
          total: 10_000,
          buyerNote: null,
@@ -184,7 +192,7 @@ describe('mapOrder()', () => {
          payment: { ...base.payment, paidAmount: null },
       });
 
-      expect(order.cancelledAt).toEqual(new Date(base.updatedAt));
+      expect(order.cancelledAt).toBeInstanceOf(Date);
       expect(order.payments).toMatchObject([{ status: 'CANCELLED' }]);
    });
 
@@ -222,6 +230,73 @@ describe('mapOrder()', () => {
       expect(reason({ summary: { totalToPay: price('120.00') } })).toBe(
          'Total must equal positions plus delivery',
       );
+   });
+});
+
+describe('shipping status', () => {
+   it.each([
+      ['NEW', 'PENDING'],
+      ['PROCESSING', 'PREPARING'],
+      ['READY_FOR_SHIPMENT', 'READY'],
+      ['READY_FOR_PICKUP', 'READY'],
+      ['SUSPENDED', 'SUSPENDED'],
+      // WAE decides these itself.
+      ['SENT', null],
+      ['PICKED_UP', null],
+      ['RETURNED', null],
+      ['CANCELLED', null],
+   ])('maps %s to %s', (status, expected) => {
+      expect(mapped({ fulfillment: { status } }).fulfillmentStatus).toBe(
+         expected,
+      );
+   });
+});
+
+describe('parcels', () => {
+   const twoItems = rawOrder('order-1', { offerIds: ['offer-1', 'offer-2'] });
+   const [first, second] = twoItems.lineItems.map(({ id }) => id);
+   const parcels = (...shipments: Array<RawShipment>) =>
+      mapped(twoItems, shipments).shipments;
+
+   it('maps each parcel with the items Allegro lists', () => {
+      expect(
+         parcels(rawShipment('a', [first]), rawShipment('b', [second])),
+      ).toEqual([
+         {
+            externalId: 'a',
+            trackingNumbers: [{ number: 'waybill-a', carrier: 'INPOST' }],
+            positionExternalIds: [first],
+         },
+         {
+            externalId: 'b',
+            trackingNumbers: [{ number: 'waybill-b', carrier: 'INPOST' }],
+            positionExternalIds: [second],
+         },
+      ]);
+   });
+
+   it('puts every item in a parcel without a list', () => {
+      expect(parcels(rawShipment('a'))).toMatchObject([
+         { positionExternalIds: [first, second] },
+      ]);
+   });
+
+   it('leaves out items the order no longer has', () => {
+      expect(parcels(rawShipment('a', [first, 'gone']))).toMatchObject([
+         { positionExternalIds: [first] },
+      ]);
+   });
+
+   it('names a carrier Allegro does not know', () => {
+      const shipment = {
+         ...rawShipment('a'),
+         carrierId: 'OTHER',
+         carrierName: 'Pan Tomek',
+      };
+
+      expect(parcels(shipment)[0].trackingNumbers).toMatchObject([
+         { carrier: 'Pan Tomek' },
+      ]);
    });
 });
 

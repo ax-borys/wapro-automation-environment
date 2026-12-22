@@ -89,8 +89,15 @@ export const rawOrderSchema = v.object({
             ]),
             'NEW',
          ),
+         shipmentSummary: v.nullish(
+            v.object({
+               /** How many of the items have a tracking number. */
+               lineItemsSent: v.nullish(v.picklist(['NONE', 'SOME', 'ALL']), null),
+            }),
+            null,
+         ),
       }),
-      { status: 'NEW' },
+      { status: 'NEW', shipmentSummary: null },
    ),
 
    delivery: v.nullish(
@@ -158,4 +165,22 @@ export const ordersPageSchema = v.object({
    ),
    count: v.number(),
    totalCount: v.number(),
+});
+
+/** The order's parcels: GET /order/checkout-forms/{id}/shipments. */
+export const orderShipmentsSchema = v.object({
+   shipments: v.nullish(
+      v.array(
+         v.object({
+            id: v.string(),
+            waybill: optionalText,
+            carrierId: optionalText,
+            /** Only for the carrier OTHER. */
+            carrierName: optionalText,
+            /** Missing or empty = every item of the order. */
+            lineItems: v.nullish(v.array(v.object({ id: v.string() })), []),
+         }),
+      ),
+      [],
+   ),
 });

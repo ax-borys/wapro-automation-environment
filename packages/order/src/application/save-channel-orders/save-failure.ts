@@ -34,6 +34,12 @@ export async function saveFailure(
       .select()
       .from(trackedOrdersTable)
       .where(isOwnRow);
+
+   // Pulls overlap, so they bring back what staff have already dismissed.
+   if (existing?.dismissedAt && sourceUpdatedAt <= existing.dismissedAt) {
+      return;
+   }
+
    const now = new Date();
    const restarts = !existing || existing.dismissedAt !== null || !tracked;
 
@@ -97,3 +103,20 @@ export const clearFailure = (tx: Tx, channelId: string, externalId: string) =>
             eq(importFailuresTable.externalId, externalId),
          ),
       );
+
+/** The same, for an order that isn't in WAE: it's no longer fetched either. */
+export async function forgetFailure(
+   tx: Tx,
+   channelId: string,
+   externalId: string,
+): Promise<void> {
+   await clearFailure(tx, channelId, externalId);
+   await tx
+      .delete(trackedOrdersTable)
+      .where(
+         and(
+            eq(trackedOrdersTable.channelId, channelId),
+            eq(trackedOrdersTable.externalId, externalId),
+         ),
+      );
+}

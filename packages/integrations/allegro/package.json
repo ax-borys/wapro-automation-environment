@@ -11,6 +11,10 @@
       "./testing": {
          "types": "./dist/testing/index.d.ts",
          "import": "./dist/testing/index.mjs"
+      },
+      "./mock": {
+         "types": "./dist/mock/index.d.ts",
+         "import": "./dist/mock/index.mjs"
       }
    },
    "type": "module",
@@ -21,17 +25,12 @@
    "dependencies": {
       "@types/jsonwebtoken": "^9.0.10",
       "@wae/contract": "workspace:*",
-      "@wae/db": "workspace:*",
       "@wae/error": "workspace:*",
       "@wae/kernel": "workspace:*",
       "@wae/lib": "workspace:*",
       "currency.js": "^2.0.4",
-      "drizzle-orm": "1.0.0-rc.4",
-      "error": "^10.4.0",
       "immer": "^11.1.18",
       "jsonwebtoken": "^9.0.3",
-      "jwt": "^0.2.0",
-      "nanoid": "^6.0.1",
       "valibot": "^1.4.2",
       "zustand": "^5.0.15"
    },

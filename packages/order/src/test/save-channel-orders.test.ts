@@ -13,6 +13,7 @@ import * as v from 'valibot';
 import {
    cancelOrders,
    changeRequiredDocumentType,
+   dismissFailure,
    refundOrder,
    restoreOrders,
    saveChannelOrdersInputSchema,
@@ -704,8 +705,12 @@ const broken = (minutes = 0) => ({
    total: 1,
 });
 
-describe('saveChannelOrders(), failures', () => {
+const dismiss = async () => {
+   const [{ id }] = await failureRows();
+   await db.transaction((tx) => dismissFailure(tx, { failureId: id }));
+};
 
+describe('saveChannelOrders(), failures', () => {
    it('keeps a new order that fails on the list, and tracks it', async () => {
       await pull(broken(), { ...channelOrder({ externalId: 'order-2' }) });
 
@@ -741,6 +746,45 @@ describe('saveChannelOrders(), failures', () => {
 
       expect(await failureRows()).toEqual([]);
       expect((await storedOrder()).trackedOrder?.until).toBeNull();
+   });
+
+   it('leaves a dismissed failure alone until the order changes', async () => {
+      await pull(broken());
+      await dismiss();
+      await pull(broken());
+
+      expect(await failureRows()).toMatchObject([
+         { dismissedAt: expect.any(Date) },
+      ]);
+      expect(await trackedRows()).toEqual([]);
+
+      const inAnHour = new Date(Date.now() + 60 * 60 * 1000);
+      await pull({ ...broken(), sourceUpdatedAt: inAnHour });
+
+      expect(await failureRows()).toMatchObject([{ dismissedAt: null }]);
+      expect(await trackedRows()).toHaveLength(1);
+   });
+
+   it('ignores a cancelled order it never had', async () => {
+      await pull({ ...broken(), cancelledAt: T0 });
+
+      expect(await failureRows()).toEqual([]);
+      expect(await trackedRows()).toEqual([]);
+   });
+
+   it('forgets a failed order once it is cancelled', async () => {
+      await pull(broken());
+      await pull({ ...broken(1), cancelledAt: T0 });
+
+      expect(await failureRows()).toEqual([]);
+      expect(await trackedRows()).toEqual([]);
+   });
+
+   it('reports a saved order that fails while cancelled', async () => {
+      await pull(channelOrder());
+      await pull({ ...broken(1), cancelledAt: T0 });
+
+      expect(await failureRows()).toMatchObject([{ externalId: 'order-1' }]);
    });
 
    it('blocks recording a saved order while its update fails', async () => {

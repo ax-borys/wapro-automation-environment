@@ -2,17 +2,16 @@ import * as v from 'valibot';
 import { fetchWithValidation } from '../../core';
 import { ordersPageSchema } from '../schema';
 import type { RawOrder, UncheckedOrder } from '../types';
+import type { AuthOptions } from './headers';
+import { allegroHeaders } from './headers';
 
 export type FetchOrdersOptions = {
    statuses: Array<RawOrder['status']>;
    updatedSince: Date;
+   /** Default: no end. */
+   updatedUntil?: Date;
    /** Allegro allows up to 100. */
    pageSize?: number;
-};
-
-export type AuthOptions = {
-   userAgent: string;
-   accessToken: string;
 };
 
 async function fetchPage(
@@ -24,12 +23,7 @@ async function fetchPage(
       v.any(),
       `https://api.allegro.pl/order/checkout-forms?${params.toString()}`,
       {
-         headers: {
-            Authorization: `Bearer ${auth.accessToken}`,
-            Accept: 'application/vnd.allegro.public.v1+json',
-            'Content-Type': 'application/vnd.allegro.public.v1+json',
-            'User-Agent': auth.userAgent,
-         },
+         headers: allegroHeaders(auth),
       },
       'Failed to obtain orders.',
    );
@@ -38,7 +32,7 @@ async function fetchPage(
 }
 
 /**
- * All orders updated since the given date, each once, oldest change first.
+ * All orders updated between the given dates, each once, oldest change first.
  *
  * Each page starts at the date the last one ended with, not at an offset: when
  * an order changes in the meantime it moves to the end, all others move up one
@@ -47,7 +41,7 @@ async function fetchPage(
  */
 export async function fetchOrders(
    auth: AuthOptions,
-   { statuses, updatedSince, pageSize = 100 }: FetchOrdersOptions,
+   { statuses, updatedSince, updatedUntil, pageSize = 100 }: FetchOrdersOptions,
 ): Promise<Array<UncheckedOrder>> {
    const orders = new Map<string, UncheckedOrder>();
    let since = updatedSince.toISOString();
@@ -59,6 +53,9 @@ export async function fetchOrders(
          new URLSearchParams([
             ['sort', 'updatedAt'],
             ['updatedAt.gte', since],
+            ...(updatedUntil
+               ? [['updatedAt.lte', updatedUntil.toISOString()]]
+               : []),
             ['limit', String(pageSize)],
             ['offset', String(offset)],
             ...statuses.map((status) => ['status', status]),

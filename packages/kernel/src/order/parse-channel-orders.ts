@@ -18,6 +18,7 @@ export const describeIssues = (
 const identifiedSchema = v.object({
    externalId: v.string(),
    sourceUpdatedAt: v.date(),
+   cancelledAt: v.nullish(v.date(), null),
 });
 
 /**
@@ -35,7 +36,7 @@ export function parseChannelOrders(
    const failures: ParsedOrders['failures'] = [];
 
    for (const value of input) {
-      const { externalId, sourceUpdatedAt } = v.parse(
+      const { externalId, sourceUpdatedAt, cancelledAt } = v.parse(
          identifiedSchema,
          value,
       );
@@ -62,6 +63,7 @@ export function parseChannelOrders(
       failures.push({
          externalId,
          sourceUpdatedAt,
+         cancelled: cancelledAt !== null,
          reason: describeIssues(issues),
       });
    }

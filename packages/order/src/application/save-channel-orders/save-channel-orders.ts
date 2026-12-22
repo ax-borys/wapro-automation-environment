@@ -16,7 +16,7 @@ import { loadOrderFacts } from '../../services/order-facts';
 import { createContact, updateContact } from '../../services/save-contact';
 import { settleOrder } from '../../services/settle-order';
 import { applyChannelCancellation } from './channel-cancellation';
-import { clearFailure, saveFailure } from './save-failure';
+import { clearFailure, forgetFailure, saveFailure } from './save-failure';
 import {
    createFulfillment,
    saveChannelStatus,
@@ -246,6 +246,12 @@ export async function saveChannelOrders(
          (isRecorded(stored.status) ||
             failure.sourceUpdatedAt < stored.sourceUpdatedAt)
       ) {
+         continue;
+      }
+
+      // Usually the buyer never got to choosing a delivery.
+      if (!stored && failure.cancelled) {
+         await forgetFailure(tx, channelId, failure.externalId);
          continue;
       }
 

@@ -29,6 +29,7 @@ describe('parseChannelOrders()', () => {
             {
                externalId: 'order-1',
                sourceUpdatedAt,
+               cancelled: false,
                reason: expect.stringContaining('placedAt'),
             },
          ],

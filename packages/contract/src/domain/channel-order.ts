@@ -217,6 +217,8 @@ export const channelOrderFailureSchema = v.object({
    externalId: externalIdSchema,
    /** The channel's date, for the ranges of trackOrders. */
    sourceUpdatedAt: v.date(),
+   /** Ignored for an order WAE never had: there's nothing to do about it. */
+   cancelled: v.boolean(),
    reason: v.string(),
 });
 
