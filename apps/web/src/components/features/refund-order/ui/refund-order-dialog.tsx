@@ -77,7 +77,8 @@ export function RefundOrderDialog({
                   <RefundRow key={line.id} line={line} onChange={changeLine} />
                ))}
             </ul>
-            <div className="flex items-center justify-between gap-4 text-sm">
+            {/* Room for a two-line problem, so that it moves nothing. */}
+            <div className="flex min-h-10 items-center justify-between gap-4 text-sm">
                {problem ? <FieldError>{problem}</FieldError> : <span />}
                <span className="shrink-0 font-medium tabular-nums">
                   To refund:{' '}

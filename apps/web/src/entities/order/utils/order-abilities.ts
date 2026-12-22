@@ -42,13 +42,14 @@ export const canMarkTrackingNumbers = (
    );
 };
 
-/** Items the buyer has, so they can still come back. */
-export const returnablePositions = (order: FullOrder): Array<PositionModel> =>
+/** Items that came back, or still can because the buyer has them. */
+export const returnPositions = (order: FullOrder): Array<PositionModel> =>
    order.positions.filter(
       (position) =>
          position.kind === 'PRODUCT' &&
-         isPositionHandedOver(order, position.id) &&
-         returnableQuantity(position) > 0,
+         (position.returns.length > 0 ||
+            (isPositionHandedOver(order, position.id) &&
+               returnableQuantity(position) > 0)),
    );
 
 /** Items the channel removed before recording; staff may keep them. */

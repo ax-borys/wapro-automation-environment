@@ -37,7 +37,7 @@ import { shippingLabel } from '@/components/ui/order-card';
 import {
    canChangeShipping,
    canMarkDelivered,
-   returnablePositions,
+   returnPositions,
    useOrderChanges,
    useOrdersStore,
 } from '@/entities/order';
@@ -172,8 +172,6 @@ function ShippingItems({ order }: { order: FullOrder }) {
 }
 
 function MoneyItems({ order, onOpen }: ItemsProps) {
-   const hasReturns = order.positions.some((p) => p.returns.length > 0);
-
    return (
       <>
          {canRefund(order) ? (
@@ -181,7 +179,7 @@ function MoneyItems({ order, onOpen }: ItemsProps) {
                <HandCoinsIcon /> Refund…
             </DropdownMenuItem>
          ) : null}
-         {hasReturns || returnablePositions(order).length ? (
+         {returnPositions(order).length ? (
             <DropdownMenuItem onSelect={() => onOpen('returns')}>
                <KeyReturnIcon /> Returned items…
             </DropdownMenuItem>

@@ -33,7 +33,11 @@ export function QuantityInput({
          >
             <MinusIcon />
          </Button>
-         <output className="min-w-12 text-center text-sm font-medium tabular-nums">
+         <output
+            className="min-w-12 text-center text-sm font-medium tabular-nums"
+            // Room for "max / max", so the buttons stay put while counting.
+            style={{ width: `${String(max).length * 2 + 2}ch` }}
+         >
             {value}
             <span className="text-muted-foreground"> / {max}</span>
          </output>
