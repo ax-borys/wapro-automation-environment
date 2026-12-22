@@ -1,51 +1,40 @@
-import { receiptsTable } from '@wae/db';
+import type { Receipt } from '@wae/contract';
+import { idSchema } from '@wae/contract';
 import type { Tx } from '@wae/db';
-import { receiptInputSchema, receiptSchema } from '@wae/contract';
+import { receiptsTable } from '@wae/db';
+import { invalidReference } from '@wae/error';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
-import { errorOccured } from '../errors';
+import { fiscalNumberSchema } from './create-receipts';
+import { assertFiscalNumberFree } from './fiscal-numbers';
 
 export const updateFiscalNumberInputSchema = v.object({
-   id: v.nonNullish(v.pick(receiptInputSchema, ['id']).entries.id),
-   fiscalNumber: v.pipe(
-      v.pick(receiptInputSchema, ['fiscalNumber']).entries.fiscalNumber,
-      v.minLength(1),
-   ),
+   /** The receipt's id. */
+   id: idSchema,
+   fiscalNumber: fiscalNumberSchema,
 });
 
-const updateFiscalNumberReturnSchema = v.omit(receiptSchema, ['clientTag']);
-
-type UpdateFiscalNumberOutput = v.InferOutput<
-   typeof updateFiscalNumberInputSchema
->;
-
-type UpdateFiscalNumberReturnOutput = v.InferOutput<
-   typeof updateFiscalNumberReturnSchema
->;
-
+/** Corrects a typo. Only here: WAPRO doesn't know the fiscal number. */
 export async function updateFiscalNumber(
    tx: Tx,
-   receiptInput: UpdateFiscalNumberOutput,
-): Promise<UpdateFiscalNumberReturnOutput> {
+   { id, fiscalNumber }: v.InferOutput<typeof updateFiscalNumberInputSchema>,
+): Promise<Receipt> {
    const [receipt] = await tx
       .select()
       .from(receiptsTable)
-      .where(eq(receiptsTable.id, receiptInput.id));
+      .where(eq(receiptsTable.id, id));
 
    if (!receipt) {
-      throw errorOccured(
-         'NOT_FOUND',
-         `Failed to update fiscal number. Receipt with id=${receiptInput.id} was not found.`,
-      );
+      throw invalidReference(`There is no receipt with such id: #${id}`);
    }
 
-   const [newReceipt] = await tx
+   await assertFiscalNumberFree(tx, { orderId: receipt.orderId, fiscalNumber });
+
+   const [updated] = await tx
       .update(receiptsTable)
-      .set({ fiscalNumber: receiptInput.fiscalNumber })
-      .where(eq(receiptsTable.id, receiptInput.id))
+      .set({ fiscalNumber })
+      .where(eq(receiptsTable.id, id))
       .returning();
 
-   v.assert(updateFiscalNumberReturnSchema, newReceipt);
-
-   return newReceipt;
+   return updated;
 }

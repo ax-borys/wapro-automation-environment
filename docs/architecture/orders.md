@@ -1,6 +1,6 @@
 # Order architecture
 
-Status: agreed design. Built: steps 1 to 4. An interactive view of the tables and the flow: `orders-explorer.html`. Branch: `refactor/channel-independent-core`.
+Status: agreed design. Built: steps 1 to 5. An interactive view of the tables and the flow: `orders-explorer.html`. Branch: `refactor/channel-independent-core`.
 
 ## Principles
 
@@ -299,6 +299,8 @@ our database commits
 
 - Every write of ours, except the commit itself, happens before WAPRO commits. An error up to then rolls back both databases.
 - **Known risk:** if the app dies between the two commits, the receipts exist in WAPRO but the orders still look pending. Accepted because the gap is tiny. If it ever matters, store our order id in the receipt's notes in WAPRO (`uwagi` in `MAGSRC_DodajParagon`) and look for it before recording.
+- The WAPRO package saves through a callback, `recordReceipts(receipts, save)`: it commits only after `save` succeeds.
+- **Transactions run one at a time** (a queue in `createDb`), because SQLite has one writer and recording waits for WAPRO. So nothing calls a channel inside a transaction, or opens a transaction inside another.
 - No `RECORDING` status: within one transaction nobody else could see it.
 
 ### Shipping: where are the items?
@@ -338,6 +340,7 @@ Both point to positions and are independent of each other and of shipments. Staf
 - **`refunds` is the only place for money given back.** Payments only record money coming in.
 - **`refunds`:** money given back. `positionId` = an item or a delivery; empty = compensation.
   - **Caps:** all refunds of one position together are at most its amount (`quantity × unitPrice`). All item and delivery refunds together are at most the order's `total`, which leaves out items removed before recording. Compensation is at most what was paid, minus the item and delivery refunds already made. So all refunds together never exceed what the buyer paid; an unpaid cash-on-delivery order leaves no room for compensation.
+  - An item refund is at most the price of the items it refunds (`quantity` × `unitPrice`), so its amount and its quantity can't contradict each other.
   - Compensation doesn't change the order status.
   - The order status: item and delivery refunds add up to `total` → `REFUNDED`; any refund of an item or delivery → `PARTIALLY_REFUNDED`.
 - **`returns`:** items that came back, by position and quantity.
@@ -420,13 +423,12 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 2. Core: status rules, `ChannelOrder` validation, saving. Done, reworked in step 3.
 3. Core for this model: schema changes (delivery positions, shipments, tracking numbers, refunds, returns, tracked orders, channel settings), the shipping calculation, `saveChannelOrders`, `chunkRanges`, refunds and returns. Done, with the `contract`, `lib` and `kernel` packages.
 4. Allegro adapter: `pullNewOrders`, `trackOrders`, a mock `pushFulfillment`, offers by `channelId`. Done.
-5. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery positions.
+5. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery positions. Done.
 6. API and web app: text ids, delivery method mapping, failures, shipments, refunds and returns ("Refund needed", with the delivery offered), channel settings.
 7. Data migration, once the tables stop changing. No migration files before that.
 
 ## Open questions
 
-- SQLite allows one writer at a time. While receipts are being created in WAPRO, every other write fails with "database is locked". Decide in step 5. Suggested: queue our write transactions in the app.
 - How many Allegro accounts are connected in production? Existing orders don't say which one they came from.
 - Can pending orders be imported again instead of migrated? Document type choices made in WAE would be lost.
 - Old Allegro cursors are still in the token file after an upgrade. Use them in step 7 or start from the configured date.

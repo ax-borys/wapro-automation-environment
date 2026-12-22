@@ -206,15 +206,9 @@ importers:
       '@types/mssql':
         specifier: ^12.3.0
         version: 12.3.0(supports-color@7.2.0)
-      '@wae/address':
-        specifier: workspace:*
-        version: link:../../packages/address
       '@wae/allegro':
         specifier: workspace:*
         version: link:../../packages/integrations/allegro
-      '@wae/customer':
-        specifier: workspace:*
-        version: link:../../packages/customer
       '@wae/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -224,6 +218,9 @@ importers:
       '@wae/invoice':
         specifier: workspace:*
         version: link:../../packages/invoice
+      '@wae/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@wae/lib':
         specifier: workspace:*
         version: link:../../packages/lib
@@ -254,9 +251,6 @@ importers:
       mssql:
         specifier: ^12.7.0
         version: 12.7.0(supports-color@7.2.0)
-      nanoid:
-        specifier: ^6.0.1
-        version: 6.0.1
       valibot:
         specifier: ^1.4.2
         version: 1.4.2(typescript@7.0.2)
@@ -398,27 +392,6 @@ importers:
         specifier: ^5
         version: 5.9.3
 
-  packages/address:
-    dependencies:
-      '@wae/contract':
-        specifier: workspace:*
-        version: link:../contract
-      '@wae/db':
-        specifier: workspace:*
-        version: link:../db
-      '@wae/kernel':
-        specifier: workspace:*
-        version: link:../kernel
-      '@wae/lib':
-        specifier: workspace:*
-        version: link:../lib
-      drizzle-orm:
-        specifier: 1.0.0-rc.4
-        version: 1.0.0-rc.4(@libsql/client@0.17.4)(@types/mssql@12.3.0(supports-color@7.2.0))(mssql@12.7.0(supports-color@7.2.0))(valibot@1.4.2(typescript@7.0.2))(zod@4.4.3)
-      valibot:
-        specifier: ^1.4.2
-        version: 1.4.2(typescript@7.0.2)
-
   packages/api-types:
     dependencies:
       '@wae/api':
@@ -430,24 +403,6 @@ importers:
       '@wae/db':
         specifier: workspace:*
         version: link:../db
-      drizzle-orm:
-        specifier: 1.0.0-rc.4
-        version: 1.0.0-rc.4(@libsql/client@0.17.4)(@types/mssql@12.3.0(supports-color@7.2.0))(mssql@12.7.0(supports-color@7.2.0))(valibot@1.4.2(typescript@7.0.2))(zod@4.4.3)
-      valibot:
-        specifier: ^1.4.2
-        version: 1.4.2(typescript@7.0.2)
-
-  packages/customer:
-    dependencies:
-      '@wae/contract':
-        specifier: workspace:*
-        version: link:../contract
-      '@wae/db':
-        specifier: workspace:*
-        version: link:../db
-      '@wae/kernel':
-        specifier: workspace:*
-        version: link:../kernel
       drizzle-orm:
         specifier: 1.0.0-rc.4
         version: 1.0.0-rc.4(@libsql/client@0.17.4)(@types/mssql@12.3.0(supports-color@7.2.0))(mssql@12.7.0(supports-color@7.2.0))(valibot@1.4.2(typescript@7.0.2))(zod@4.4.3)
@@ -577,6 +532,10 @@ importers:
       valibot:
         specifier: ^1.4.2
         version: 1.4.2(typescript@7.0.2)
+    devDependencies:
+      '@wae/test':
+        specifier: workspace:*
+        version: link:../test
 
   packages/kernel:
     dependencies:
@@ -677,12 +636,6 @@ importers:
 
   packages/receipt:
     dependencies:
-      '@hono/valibot-validator':
-        specifier: ^0.6.1
-        version: 0.6.1(hono@4.13.2)(valibot@1.4.2(typescript@7.0.2))
-      '@libsql/client':
-        specifier: ^0.17.4
-        version: 0.17.4
       '@wae/contract':
         specifier: workspace:*
         version: link:../contract
@@ -692,15 +645,15 @@ importers:
       '@wae/error':
         specifier: workspace:*
         version: link:../error
+      '@wae/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@wae/lib':
         specifier: workspace:*
         version: link:../lib
       '@wae/wapro':
         specifier: workspace:*
         version: link:../integrations/wapro
-      currency.js:
-        specifier: ^2.0.4
-        version: 2.0.4
       drizzle-orm:
         specifier: 1.0.0-rc.4
         version: 1.0.0-rc.4(@libsql/client@0.17.4)(@types/mssql@12.3.0(supports-color@7.2.0))(mssql@12.7.0(supports-color@7.2.0))(valibot@1.4.2(typescript@7.0.2))(zod@4.4.3)
@@ -708,15 +661,9 @@ importers:
         specifier: ^1.4.2
         version: 1.4.2(typescript@7.0.2)
     devDependencies:
-      '@types/mssql':
-        specifier: ^12.3.0
-        version: 12.3.0(supports-color@7.2.0)
       '@wae/test':
         specifier: workspace:*
         version: link:../test
-      mssql:
-        specifier: ^12.7.0
-        version: 12.7.0(supports-color@7.2.0)
 
   packages/template:
     dependencies:

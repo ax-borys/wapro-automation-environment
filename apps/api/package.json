@@ -13,13 +13,12 @@
       "@hono/node-server": "^2.1.1",
       "@hono/valibot-validator": "^0.6.1",
       "@types/mssql": "^12.3.0",
-      "@wae/address": "workspace:*",
       "@wae/allegro": "workspace:*",
-      "@wae/lib": "workspace:*",
-      "@wae/customer": "workspace:*",
       "@wae/db": "workspace:*",
       "@wae/error": "workspace:*",
       "@wae/invoice": "workspace:*",
+      "@wae/kernel": "workspace:*",
+      "@wae/lib": "workspace:*",
       "@wae/offer": "workspace:*",
       "@wae/order": "workspace:*",
       "@wae/product": "workspace:*",
@@ -29,7 +28,6 @@
       "drizzle-orm": "1.0.0-rc.4",
       "hono": "^4.13.2",
       "mssql": "^12.7.0",
-      "nanoid": "^6.0.1",
       "valibot": "^1.4.2"
    },
    "devDependencies": {

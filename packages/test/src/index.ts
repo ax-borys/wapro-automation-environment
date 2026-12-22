@@ -5,6 +5,7 @@ export {
    seedContact,
    seedOffer,
    seedOrder,
+   seedProduct,
 } from './db/seed';
 export { bearer, formBody, jsonResponse, mockFetch } from './http';
 export { memoryStorage, type MemoryStorage } from './storage';

@@ -2,8 +2,25 @@ import { resolve } from 'node:path';
 import { drizzle } from 'drizzle-orm/libsql';
 import { relations } from './schemas';
 
-export const createDb = (pathToDbFile: string) =>
-   drizzle('file:' + pathToDbFile, { relations });
+/**
+ * Runs transactions one at a time: SQLite has one writer, and one that waits
+ * for WAPRO would make the others fail with "database is locked". So never
+ * open a transaction inside another one: it would wait forever.
+ */
+export const createDb = (pathToDbFile: string) => {
+   const database = drizzle('file:' + pathToDbFile, { relations });
+   const transaction = database.transaction.bind(database);
+   let last: Promise<unknown> = Promise.resolve();
+
+   database.transaction = (run, config) => {
+      const result = last.then(() => transaction(run, config));
+
+      last = result.catch(() => {});
+      return result;
+   };
+
+   return database;
+};
 
 export type Db = ReturnType<typeof createDb>;
 
@@ -56,4 +73,3 @@ export const db = new Proxy({} as Db, {
 });
 
 export * from './schemas';
-export { createObtainEntities } from './create-obtain-entities';

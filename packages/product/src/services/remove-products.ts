@@ -1,4 +1,4 @@
-import { itemsTable, productsTable } from '@wae/db';
+import { deliveryMethodsTable, itemsTable, productsTable } from '@wae/db';
 import type { Item, Product } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { inArray } from 'drizzle-orm';
@@ -15,6 +15,12 @@ export async function removeProductsById(
       .delete(itemsTable)
       .where(inArray(itemsTable.productId, productIdsInput))
       .returning();
+
+   // Staff have to map the delivery again.
+   await tx
+      .update(deliveryMethodsTable)
+      .set({ productId: null })
+      .where(inArray(deliveryMethodsTable.productId, productIdsInput));
 
    const products = await tx
       .delete(productsTable)

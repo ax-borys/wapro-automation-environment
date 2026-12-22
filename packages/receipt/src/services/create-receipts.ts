@@ -1,209 +1,162 @@
-import type { WaproConfig, Mapping } from '@wae/contract';
+import type { Receipt, WaproConfig } from '@wae/contract';
+import { idSchema } from '@wae/contract';
 import type { Tx } from '@wae/db';
-import {
-   orderWithPositionsWithOfferSchema,
-   receiptSchema,
-} from '@wae/contract';
-import type { RecordReceiptOutput } from '@wae/wapro';
-import { dbWapro, recordReceipt } from '@wae/wapro';
-import * as v from 'valibot';
 import { receiptsTable } from '@wae/db';
-import { createInsertSchema } from 'drizzle-orm/valibot';
-import type { GenerateReceiptInput } from '../schema';
-import { generateReceipts } from './generate-receipts';
-import type { SaveReceiptInput } from './save-receipts';
-import { saveReceiptInputSchema, saveReceipts } from './save-receipts';
-import currency from 'currency.js';
-import { waproErrorOccured } from '../errors';
-import { businessRuleViolation, invalidReference } from '@wae/error';
+import {
+   businessRuleViolation,
+   conflict,
+   invalidReference,
+} from '@wae/error';
+import { newId } from '@wae/lib';
+import type { ReceiptInput } from '@wae/wapro';
+import { recordReceipts } from '@wae/wapro';
+import { inArray } from 'drizzle-orm';
+import * as v from 'valibot';
+import { paymentDeadline } from '../utils/payment-deadline';
+import { receiptPositions } from '../utils/receipt-positions';
+import { assertFiscalNumberFree } from './fiscal-numbers';
 
-const receiptInputSchema = createInsertSchema(receiptsTable);
+export const fiscalNumberSchema = v.pipe(
+   v.string(),
+   v.trim(),
+   v.nonEmpty('Enter a fiscal number.'),
+);
 
 export const createReceiptInputSchema = v.object({
-   ...v.omit(saveReceiptInputSchema, ['number', 'fiscalNumber', 'positions'])
-      .entries,
-   fiscalNumber: v.nonNullish(receiptInputSchema.entries.fiscalNumber),
+   orderId: idSchema,
+   fiscalNumber: fiscalNumberSchema,
 });
+
+const isUnique = <T>(values: Array<T>) =>
+   new Set(values).size === values.length;
 
 export const createReceiptsInputSchema = v.pipe(
    v.array(createReceiptInputSchema),
    v.nonEmpty(),
+   v.check(
+      (receipts) => isUnique(receipts.map((r) => r.orderId)),
+      'An order gets one receipt.',
+   ),
+   v.check(
+      (receipts) => isUnique(receipts.map((r) => r.fiscalNumber)),
+      'Each receipt needs its own fiscal number.',
+   ),
 );
 
-export const createReceiptReturnSchema = receiptSchema;
-
 export type CreateReceiptInput = v.InferOutput<typeof createReceiptInputSchema>;
-export type CreateReceiptReturnOutput = v.InferOutput<
-   typeof createReceiptReturnSchema
->;
 
-export async function createReceipts(
-   tx: Tx,
-   receiptsInput: Array<CreateReceiptInput>,
-   config: WaproConfig,
-): Promise<Array<CreateReceiptReturnOutput>> {
-   const orders = await tx.query.ordersTable.findMany({
+const loadOrders = (tx: Tx, ids: Array<string>) =>
+   tx.query.ordersTable.findMany({
       with: {
          positions: {
             with: {
-               offer: {
-                  with: {
-                     items: {
-                        with: {
-                           product: true,
-                        },
-                     },
-                  },
-               },
+               offer: { with: { items: { with: { product: true } } } },
+               deliveryMethod: { with: { product: true } },
             },
          },
       },
-      where: {
-         id: {
-            in: receiptsInput.map((receipt) => receipt.orderId),
-         },
-      },
+      where: { id: { in: ids } },
    });
 
-   const mappedOrders = new Map(orders.map((order) => [order.id, order]));
+type LoadedOrder = Awaited<ReturnType<typeof loadOrders>>[number];
 
-   // check whether each receipt input has created order
-   for (const receipt of receiptsInput) {
-      const order = mappedOrders.get(receipt.orderId);
+function toWaproReceipt(
+   order: LoadedOrder,
+   config: WaproConfig,
+   now: Date,
+): ReceiptInput {
+   return {
+      ...config,
+      id: order.id,
+      deposit: 0,
+      paymentDeadline: paymentDeadline(order.paymentType, now),
+      paymentFormat: order.paymentType === 'PREPAID' ? 'przedpłata' : 'pobranie',
+      pricingType: 'Brutto',
+      positions: receiptPositions(order),
+   };
+}
+
+/**
+ * Creates the orders' receipts, in WAPRO and here, all or none. Our
+ * transaction commits right after WAPRO's, so make this its last write. An
+ * order that has a receipt with the same fiscal number keeps it.
+ */
+export async function createReceipts(
+   tx: Tx,
+   input: Array<CreateReceiptInput>,
+   config: WaproConfig,
+): Promise<Array<Receipt>> {
+   const saved = await tx
+      .select()
+      .from(receiptsTable)
+      .where(
+         inArray(
+            receiptsTable.orderId,
+            input.map((receipt) => receipt.orderId),
+         ),
+      );
+   const savedByOrder = new Map(saved.map((r) => [r.orderId, r]));
+   const missing: Array<CreateReceiptInput> = [];
+
+   for (const receipt of input) {
+      const existing = savedByOrder.get(receipt.orderId);
+
+      if (!existing) {
+         await assertFiscalNumberFree(tx, receipt);
+         missing.push(receipt);
+      } else if (existing.fiscalNumber !== receipt.fiscalNumber) {
+         throw conflict(
+            `The order already has receipt ${existing.number} with fiscal ` +
+               `number ${existing.fiscalNumber}.`,
+         );
+      }
+   }
+
+   if (!missing.length) {
+      return saved;
+   }
+
+   const orders = new Map(
+      (
+         await loadOrders(
+            tx,
+            missing.map((receipt) => receipt.orderId),
+         )
+      ).map((order) => [order.id, order]),
+   );
+   const now = new Date();
+   const waproReceipts = missing.map(({ orderId }) => {
+      const order = orders.get(orderId);
 
       if (!order) {
-         throw invalidReference(
-            `Order with id=${receipt.orderId} does not exist.`,
-         );
+         throw invalidReference(`There is no order with such id: #${orderId}`);
       }
 
-      // check whether order requires receipt
       if (order.requiredDocumentType !== 'RECEIPT') {
          throw businessRuleViolation(
-            `Order with id=${order.id} and externalId=${order.externalId} does not require receipt.`,
+            `Order ${order.externalId} needs an invoice, not a receipt.`,
          );
       }
-   }
 
-   const taggedReceiptsInput: Array<
-      CreateReceiptInput & { clientTag: string }
-   > = receiptsInput.map((receipt, i) => ({
-      ...receipt,
-      clientTag: String(i),
-   }));
-
-   const generateReceiptsInput: Array<GenerateReceiptInput> =
-      taggedReceiptsInput.map((receipt) => {
-         const order = v.parse(
-            orderWithPositionsWithOfferSchema,
-            mappedOrders.get(receipt.orderId),
-         );
-
-         return {
-            id: Number(receipt.clientTag),
-            paymentMethod: order.paymentMethod,
-            items: order.positions.map((position) => ({
-               offerId: String(position.offer.id),
-               price: currency(position.price, { fromCents: true }).value,
-               quantity: position.quantity,
-            })),
-            total: currency(order.totalToPay, { fromCents: true }).value,
-         };
-      });
-
-   const itemsWithDuplicates = orders.flatMap((order) =>
-      order.positions.flatMap((position) => position.offer.items),
-   );
-
-   // Equal items (same JSON) are counted once.
-   const items = [
-      ...new Map(
-         itemsWithDuplicates.map((item) => [JSON.stringify(item), item]),
-      ).values(),
-   ];
-
-   const generateReceiptsMap: Mapping = {};
-
-   items.forEach((item) => {
-      const record = generateReceiptsMap[item.offerId];
-      const data: Mapping[string]['products'][number] = {
-         quantity: item.quantity,
-         sid: Number(item.product.externalId),
-         vat: `${item.product.tax}`,
-      };
-
-      if (record) {
-         record.products.push(data);
-      } else {
-         generateReceiptsMap[item.offerId] = {
-            offerName: item.product.name,
-            products: [data],
-         };
-      }
+      return toWaproReceipt(order, config, now);
    });
 
-   const generatedReceipts = generateReceipts(
-      generateReceiptsInput,
-      generateReceiptsMap,
-      config,
+   const created = await recordReceipts(waproReceipts, (numbers) =>
+      tx
+         .insert(receiptsTable)
+         .values(
+            missing.map(({ orderId, fiscalNumber }) => {
+               const number = numbers.get(orderId);
+
+               if (!number) {
+                  throw new Error(`WAPRO gave order #${orderId} no receipt.`);
+               }
+
+               return { id: newId(), orderId, number, fiscalNumber };
+            }),
+         )
+         .returning(),
    );
 
-   try {
-      const savedReceipts = await dbWapro.transaction(async (tx2) => {
-         const receiptsInfo: Record<number, RecordReceiptOutput> = {};
-
-         for (const generatedReceipt of generatedReceipts) {
-            const result = await recordReceipt(tx2, generatedReceipt);
-            receiptsInfo[result.id] = result;
-         }
-
-         const saveReceiptsInput: Array<SaveReceiptInput> =
-            taggedReceiptsInput.map((receipt) => {
-               return {
-                  ...receipt,
-                  number: receiptsInfo[Number(receipt.clientTag)].receiptNumber,
-                  positions: v
-                     .parse(
-                        orderWithPositionsWithOfferSchema,
-                        mappedOrders.get(receipt.orderId),
-                     )
-                     .positions.map((position) => ({
-                        offerId: position.offerId,
-                     })),
-               };
-            });
-
-         return await saveReceipts(tx, saveReceiptsInput);
-      });
-
-      return v.parse(v.array(createReceiptReturnSchema), savedReceipts);
-   } catch (error) {
-      const validatedError = v.safeParse(
-         v.object({
-            originalError: v.object({
-               precedingErrors: v.array(
-                  v.object({
-                     originalError: v.object({
-                        info: v.object({
-                           message: v.nullable(v.string()),
-                        }),
-                     }),
-                  }),
-               ),
-            }),
-         }),
-         error,
-      );
-
-      if (validatedError.success) {
-         const msg =
-            validatedError.output.originalError.precedingErrors[0].originalError
-               .info.message || 'Message is not provided.';
-
-         throw waproErrorOccured('CONFLICT', msg);
-      } else {
-         console.error(JSON.stringify(error, null, 2));
-         throw error;
-      }
-   }
+   return [...saved, ...created];
 }

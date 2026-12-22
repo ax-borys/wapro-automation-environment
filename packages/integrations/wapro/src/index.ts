@@ -1,19 +1,15 @@
-export {
-   type CreateReceiptInput as RecordReceiptInput,
-   type ReceiptPosition,
-   type CreateReceiptOutput as RecordReceiptOutput,
+export type {
+   ReceiptInput,
+   ReceiptNumbers,
+   ReceiptPosition,
 } from './services/record-receipts';
 
-export { createReceipt as recordReceipt } from './services/record-receipts';
+// Only 'true' turns it on: Boolean('false') would be true as well.
+export const isWaproMocked =
+   process.env.WAPRO_MOCKING_SERVICE_MODE === 'true';
 
-export * from './services/has-order-with-number';
+export const { getProducts, hasDocumentWithNumber, recordReceipts } =
+   isWaproMocked ? await import('./mock') : await import('./services');
 
-export { closeConnection, type Db as WaproDb } from './db';
-export {
-   db as dbWapro,
-   createDb as createWaproDb,
-   initDb as initWaproDb,
-} from './db';
-
-export { getProducts } from './services/get-products';
+export { closeConnection, initDb as initWaproDb } from './db';
 export { WaproError } from './errors';

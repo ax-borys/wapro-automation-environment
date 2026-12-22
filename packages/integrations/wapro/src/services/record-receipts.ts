@@ -1,13 +1,9 @@
-import type { db } from '../db';
-import { toWaproDate } from '../utils/to-wapro-date';
-import * as v from 'valibot';
 import { errorOccured } from '../errors';
+import { describeWaproError } from '../errors/describe-wapro-error';
+import { db } from '../db';
+import { toWaproDate } from '../utils/to-wapro-date';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-export type CreateReceiptOutput = {
-   receiptNumber: string;
-   id: CreateReceiptInput['id'];
-};
 
 export type ReceiptPosition = {
    productId: number;
@@ -18,8 +14,9 @@ export type ReceiptPosition = {
    discount: 0;
 };
 
-export type CreateReceiptInput = {
-   id: number;
+export type ReceiptInput = {
+   /** Ours, to find the receipt's number by. */
+   id: string;
    companyId: number;
    cashRegisterId: number;
    bankAccountNumber: number;
@@ -33,10 +30,12 @@ export type CreateReceiptInput = {
    positions: Array<ReceiptPosition>;
 };
 
-export async function createReceipt(
+/** The numbers WAPRO gave the receipts, by their ids. */
+export type ReceiptNumbers = ReadonlyMap<ReceiptInput['id'], string>;
+
+async function recordReceipt(
    tx: Tx,
    {
-      id,
       companyId,
       stockId,
       counterPartyId,
@@ -48,16 +47,13 @@ export async function createReceipt(
       paymentDeadline,
       deposit,
       positions,
-   }: CreateReceiptInput,
-): Promise<CreateReceiptOutput> {
-   let result: CreateReceiptOutput | { id: CreateReceiptInput['id'] } = { id };
-
+   }: ReceiptInput,
+): Promise<string> {
    const queryPositions = positions.map((p) => {
       return `(${p.productId},${p.quantity},${p.priceNetto},${p.priceBrutto},'${p.vatCode}', ${p.discount})`;
    });
 
-   try {
-      const receiptInfo = await tx.execute<Array<CreateReceiptOutput>>(`
+   const receiptInfo = await tx.execute<Array<{ receiptNumber: string }>>(`
               DECLARE @poz dbo.TYP_POZYCJE_PARAGONU;
               INSERT INTO @poz (Id_Artykulu, Ilosc, Cena_Netto, Cena_Brutto, Kod_Vat, Rabat)
               VALUES ${queryPositions.join(',')};
@@ -83,37 +79,35 @@ export async function createReceipt(
               SELECT @IdDokH AS handlDocId, @Numer AS receiptNumber;
       `);
 
-      result = {
-         ...result,
-         receiptNumber: receiptInfo.recordset[0].receiptNumber,
-      };
+   return receiptInfo.recordset[0].receiptNumber;
+}
+
+/**
+ * Creates the receipts in WAPRO, all or none, and hands their numbers to
+ * `save` before WAPRO commits: when saving fails, WAPRO rolls back too.
+ */
+export async function recordReceipts<T>(
+   receipts: Array<ReceiptInput>,
+   save: (numbers: ReceiptNumbers) => Promise<T>,
+): Promise<T> {
+   try {
+      return await db.transaction(async (tx) => {
+         const numbers = new Map<string, string>();
+
+         for (const receipt of receipts) {
+            numbers.set(receipt.id, await recordReceipt(tx, receipt));
+         }
+
+         return save(numbers);
+      });
    } catch (error) {
-      console.error(error);
-      const validatedError = v.safeParse(
-         v.object({
-            precedingErrors: v.array(
-               v.object({
-                  originalError: v.object({
-                     info: v.object({
-                        message: v.nullable(v.string()),
-                     }),
-                  }),
-               }),
-            ),
-         }),
-         error,
-      );
+      const message = describeWaproError(error);
 
-      if (validatedError.success) {
-         const msg = validatedError.output.precedingErrors
-            .map((err) => err.originalError.info.message)
-            .join(' <--- ');
-
-         throw errorOccured('CONFLICT', msg);
-      } else {
+      if (message === null) {
          throw error;
       }
-   }
 
-   return result;
+      console.error(error);
+      throw errorOccured('CONFLICT', message);
+   }
 }

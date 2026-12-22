@@ -77,6 +77,15 @@ export async function refundOrder(
       );
    }
 
+   if (
+      position?.kind === 'PRODUCT' &&
+      input.amount > quantity * position.unitPrice
+   ) {
+      throw businessRuleViolation(
+         'The amount is higher than the price of the refunded items.',
+      );
+   }
+
    const [refund] = await tx
       .insert(refundsTable)
       .values({

@@ -8,6 +8,7 @@ const config: ViteUserConfig = mergeConfig(
       test: {
          setupFiles: ['./src/test/setup.ts'],
          projects: [],
+         env: { WAPRO_MOCKING_SERVICE_MODE: 'true' },
       },
    }),
 );

@@ -9,6 +9,7 @@ export default defineConfig({
          'packages/*',
          '!packages/integrations',
          'packages/integrations/allegro',
+         'packages/integrations/wapro',
          'apps/api',
       ],
    },

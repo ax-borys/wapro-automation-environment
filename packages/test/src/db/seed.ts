@@ -5,6 +5,7 @@ import {
    db,
    offersTable,
    ordersTable,
+   productsTable,
 } from '@wae/db';
 import { newId } from '@wae/lib';
 
@@ -12,6 +13,7 @@ type ChannelInsert = typeof channelsTable.$inferInsert;
 type ContactInsert = typeof contactsTable.$inferInsert;
 type OfferInsert = typeof offersTable.$inferInsert;
 type OrderInsert = typeof ordersTable.$inferInsert;
+type ProductInsert = typeof productsTable.$inferInsert;
 
 export async function seedChannel(overrides: Partial<ChannelInsert> = {}) {
    const [channel] = await db
@@ -102,4 +104,21 @@ export async function seedOffer(
       .returning();
 
    return offer;
+}
+
+/** A WAPRO product. */
+export async function seedProduct(overrides: Partial<ProductInsert> = {}) {
+   const [product] = await db
+      .insert(productsTable)
+      .values({
+         id: newId(),
+         externalId: '1',
+         src: 'wapro',
+         name: 'Product #1',
+         tax: 23,
+         ...overrides,
+      })
+      .returning();
+
+   return product;
 }
