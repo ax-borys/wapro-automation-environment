@@ -1,6 +1,10 @@
 import type { Tx } from '@wae/db';
 import { positionsTable, returnsTable } from '@wae/db';
-import { isPositionHandedOver, returnableQuantity } from '@wae/kernel';
+import {
+   isPositionHandedOver,
+   refundableQuantity,
+   returnableQuantity,
+} from '@wae/kernel';
 import { newId } from '@wae/lib';
 import { eq } from 'drizzle-orm';
 import type { OrderFacts } from './order-facts';
@@ -17,7 +21,7 @@ async function returnRefundedItems(
       .update(positionsTable)
       .set({
          refundedQuantity: Math.min(
-            position.quantity,
+            refundableQuantity(position),
             position.refundedQuantity + quantity,
          ),
       })

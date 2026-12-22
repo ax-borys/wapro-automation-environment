@@ -9,11 +9,11 @@ import { formatGrosze } from '@wae/lib';
 
 /**
  * Everything the refund rules follow from. A FullOrder fits. The total is what
- * was charged for items and delivery; positions also count items removed before
- * the order was recorded, which were never charged.
+ * was charged for items and delivery. A position's quantity also counts items
+ * removed before the order was recorded; its chargedQuantity doesn't.
  */
 export type RefundFacts = Pick<Order, 'status' | 'total'> & {
-   positions: Array<Pick<Position, 'id' | 'quantity' | 'unitPrice'>>;
+   positions: Array<Pick<Position, 'id' | 'chargedQuantity' | 'unitPrice'>>;
    payments: Array<Pick<Payment, 'status' | 'amount'>>;
    refunds: Array<Pick<Refund, 'positionId' | 'amount'>>;
 };
@@ -33,8 +33,9 @@ const refundedFor = (facts: RefundFacts, positionId: string) =>
 const refundedForPositions = (facts: RefundFacts) =>
    sum(facts.refunds.filter((r) => r.positionId !== null).map((r) => r.amount));
 
+/** What the buyer was charged; nothing before the order is recorded. */
 const amountOf = (position: RefundFacts['positions'][number]) =>
-   position.quantity * position.unitPrice;
+   (position.chargedQuantity ?? 0) * position.unitPrice;
 
 /** Only a recorded order can be refunded; a pending one is cancelled. */
 export const canRefund = (facts: Pick<Order, 'status'>) =>
@@ -66,7 +67,7 @@ export function compensationLeft(facts: RefundFacts): number {
 
 /**
  * Why the refund can't be saved, or null. The caps:
- * - one position: its amount;
+ * - one position: what was charged for it;
  * - items and delivery together: the order's total;
  * - compensation: what was paid, minus the item and delivery refunds.
  */

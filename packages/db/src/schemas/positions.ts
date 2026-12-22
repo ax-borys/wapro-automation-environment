@@ -35,6 +35,8 @@ export const positionsTable = sqliteTable(
       restoredQuantity: int('restored_quantity').notNull().default(0),
       /** What the channel had left the last time. null = it doesn't say. */
       sourceQuantity: int('source_quantity'),
+      /** What the buyer was charged for. Set once, by recording the order. */
+      chargedQuantity: int('charged_quantity'),
       /** Refunded items the buyer had been sent; the others are removed. */
       refundedQuantity: int('refunded_quantity').notNull().default(0),
       ...timestamps(),
@@ -54,6 +56,10 @@ export const positionsTable = sqliteTable(
       check(
          'positions_restored_quantity',
          sql`${t.restoredQuantity} BETWEEN 0 AND ${t.quantity} - ${t.removedQuantity}`,
+      ),
+      check(
+         'positions_charged_quantity',
+         sql`${t.chargedQuantity} BETWEEN 0 AND ${t.quantity}`,
       ),
       check(
          'positions_refunded_quantity',

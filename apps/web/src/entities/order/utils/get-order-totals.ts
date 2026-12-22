@@ -1,7 +1,10 @@
-import { orderTotalOf, refundableQuantity } from '@wae/kernel';
 import { distributeNumber } from '@wae/lib';
 import type { OrderModel, PositionModel } from '../types';
-import { isOnReceipt, productsOfPosition } from './position-products';
+import {
+   chargedQuantityOf,
+   isOnReceipt,
+   productsOfPosition,
+} from './position-products';
 
 /**
  * Net value in grosze, or null while the position isn't linked. Its price is
@@ -14,7 +17,7 @@ function netOf(position: PositionModel): number | null {
       return null;
    }
 
-   const gross = position.unitPrice * refundableQuantity(position);
+   const gross = position.unitPrice * chargedQuantityOf(position);
 
    return distributeNumber(gross, products.length).reduce(
       (net, share, i) =>
@@ -24,38 +27,12 @@ function netOf(position: PositionModel): number | null {
 }
 
 /**
- * The positions as they were charged. A refund may have removed items since,
- * and those are added back. Null if that doesn't add up to the total: some of
- * a position's items had already been removed before recording.
- */
-function chargedPositions({
-   total,
-   positions,
-   refunds,
-}: OrderModel['original']): Array<PositionModel> | null {
-   if (orderTotalOf(positions) === total) {
-      return positions;
-   }
-
-   const refundedIds = new Set(refunds.map((refund) => refund.positionId));
-   const charged = positions.map((position) =>
-      refundedIds.has(position.id)
-         ? { ...position, removedQuantity: 0 }
-         : position,
-   );
-
-   return orderTotalOf(charged) === total ? charged : null;
-}
-
-/**
  * In grosze. Net and VAT are null when they aren't known, e.g. while something
  * isn't linked to a product.
  */
 export function getOrderTotals(order: OrderModel['original']) {
-   const { total } = order;
-   const nets = chargedPositions(order)?.filter(isOnReceipt).map(netOf) ?? [
-      null,
-   ];
+   const { total, positions } = order;
+   const nets = positions.filter(isOnReceipt).map(netOf);
    const net = nets.reduce<number | null>(
       (sum, value) => (sum === null || value === null ? null : sum + value),
       0,

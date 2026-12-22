@@ -15,8 +15,8 @@ const facts = (overrides: Partial<RefundFacts> = {}): RefundFacts => ({
    status: 'RECORDED',
    total: 5000,
    positions: [
-      { id: 'mug', quantity: 2, unitPrice: 2000 },
-      { id: 'delivery', quantity: 1, unitPrice: 1000 },
+      { id: 'mug', chargedQuantity: 2, unitPrice: 2000 },
+      { id: 'delivery', chargedQuantity: 1, unitPrice: 1000 },
    ],
    payments: [{ status: 'PAID', amount: 5000 }],
    refunds: [],
@@ -101,7 +101,7 @@ describe('refundStatusOf()', () => {
    it('needs a refund before the order is fully refunded', () => {
       const free = facts({
          total: 0,
-         positions: [{ id: 'delivery', quantity: 1, unitPrice: 0 }],
+         positions: [{ id: 'delivery', chargedQuantity: 1, unitPrice: 0 }],
       });
 
       expect(refundStatusOf(free)).toBe('RECORDED');
@@ -111,8 +111,8 @@ describe('refundStatusOf()', () => {
       const freeDelivery = facts({
          total: 4000,
          positions: [
-            { id: 'mug', quantity: 2, unitPrice: 2000 },
-            { id: 'delivery', quantity: 1, unitPrice: 0 },
+            { id: 'mug', chargedQuantity: 2, unitPrice: 2000 },
+            { id: 'delivery', chargedQuantity: 1, unitPrice: 0 },
          ],
          refunds: [mug(4000)],
       });
@@ -122,11 +122,19 @@ describe('refundStatusOf()', () => {
 
    it('leaves out items removed before recording', () => {
       // One of the two mugs was never charged.
-      const oneMug = facts({ total: 3000, refunds: [mug(2000)] });
+      const oneMug = facts({
+         total: 3000,
+         positions: [
+            { id: 'mug', chargedQuantity: 1, unitPrice: 2000 },
+            { id: 'delivery', chargedQuantity: 1, unitPrice: 1000 },
+         ],
+         refunds: [mug(2000)],
+      });
       const delivery = { positionId: 'delivery', amount: 1000 };
 
       expect(refundStatusOf(oneMug)).toBe('PARTIALLY_REFUNDED');
-      expect(refundProblem(oneMug, mug(1001))).toContain('at most 10,00 zł more');
+      expect(refundProblem(oneMug, mug(1))).toContain('at most 0,00 zł more');
+      expect(refundProblem(oneMug, delivery)).toBeNull();
       expect(
          refundStatusOf({ ...oneMug, refunds: [mug(2000), delivery] }),
       ).toBe('REFUNDED');

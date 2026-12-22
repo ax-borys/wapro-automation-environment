@@ -19,9 +19,13 @@ export function productsOfPosition({
       : [];
 }
 
-/** Whether the position would be on the receipt. A free delivery isn't. */
+/** How many pieces the buyer is charged for: frozen once it's recorded. */
+export const chargedQuantityOf = (position: PositionModel): number =>
+   position.chargedQuantity ?? refundableQuantity(position);
+
+/** Whether the position is, or would be, on the receipt. A free delivery isn't. */
 export const isOnReceipt = (position: PositionModel) =>
-   refundableQuantity(position) > 0 &&
+   chargedQuantityOf(position) > 0 &&
    (position.kind === 'PRODUCT' || position.unitPrice > 0);
 
 /** Has to be linked to a product before the order can be recorded. */

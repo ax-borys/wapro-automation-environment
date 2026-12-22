@@ -1,4 +1,9 @@
-import { fulfillmentsTable, importFailuresTable, ordersTable } from '@wae/db';
+import {
+   fulfillmentsTable,
+   importFailuresTable,
+   ordersTable,
+   positionsTable,
+} from '@wae/db';
 import { businessRuleViolation, invalidReference } from '@wae/error';
 import type { OrderMove } from '@wae/kernel';
 import {
@@ -9,7 +14,7 @@ import {
 } from '@wae/kernel';
 import type { Fulfillment, Order } from '@wae/contract';
 import type { Tx } from '@wae/db';
-import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { settleOrder } from './settle-order';
 
 /** The failure of the order's last update, unless staff dismissed it. */
@@ -159,8 +164,30 @@ async function moveOrders(
    return [...moved, ...done];
 }
 
-export const markRecorded = (tx: Tx, ids: Array<string>) =>
-   moveOrders(tx, ids, 'record', { recordedAt: new Date() });
+/** Also freezes what the buyer is charged for: later removals are refunds. */
+export async function markRecorded(
+   tx: Tx,
+   ids: Array<string>,
+): Promise<Array<Order>> {
+   const recorded = await moveOrders(tx, ids, 'record', {
+      recordedAt: new Date(),
+   });
+
+   await tx
+      .update(positionsTable)
+      .set({
+         chargedQuantity: sql`${positionsTable.quantity} - ${positionsTable.removedQuantity}`,
+      })
+      .where(
+         and(
+            inArray(positionsTable.orderId, ids),
+            // Orders that were recorded before keep theirs.
+            isNull(positionsTable.chargedQuantity),
+         ),
+      );
+
+   return recorded;
+}
 
 export const markCancelled = (
    tx: Tx,

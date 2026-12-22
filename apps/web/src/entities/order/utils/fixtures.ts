@@ -33,6 +33,7 @@ export const item = (
    removedQuantity: 0,
    restoredQuantity: 0,
    sourceQuantity: 2,
+   chargedQuantity: null,
    refundedQuantity: 0,
    returns: [],
    deliveryMethod: null,

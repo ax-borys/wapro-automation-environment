@@ -3,8 +3,23 @@ import { delivery, fullOrder, item, shipment } from './fixtures';
 import type { RefundLine } from './refund-draft';
 import { refundLinesOf, refundsOf, withQuantity } from './refund-draft';
 
-const recorded = (overrides: Partial<FullOrder> = {}) =>
-   fullOrder({ status: 'RECORDED', shipments: [shipment()], ...overrides });
+const recorded = (overrides: Partial<FullOrder> = {}) => {
+   const order = fullOrder({
+      status: 'RECORDED',
+      shipments: [shipment()],
+      ...overrides,
+   });
+
+   return {
+      ...order,
+      positions: order.positions.map((position) => ({
+         ...position,
+         chargedQuantity:
+            position.chargedQuantity ??
+            position.quantity - position.removedQuantity,
+      })),
+   };
+};
 
 const chosen = (lines: Array<RefundLine>) =>
    lines.flatMap(({ title, quantity, amount }) =>
@@ -63,6 +78,36 @@ describe('refundLinesOf()', () => {
 
       expect(refundLinesOf(order).map((line) => line.title)).toEqual([
          'mug',
+         'Compensation',
+      ]);
+   });
+
+   it('leaves out an item whose only charged piece was refunded', () => {
+      // Two ordered, one removed before recording: 20.00 + delivery 10.00.
+      const order = recorded({
+         total: 3000,
+         positions: [
+            item('mug', {
+               sourceQuantity: 1,
+               removedQuantity: 1,
+               refundedQuantity: 1,
+            }),
+            delivery(1000),
+         ],
+         refunds: [
+            {
+               id: 'refund',
+               orderId: 'order',
+               positionId: 'mug',
+               amount: 2000,
+               createdAt: new Date(),
+               updatedAt: new Date(),
+            },
+         ],
+      });
+
+      expect(refundLinesOf(order).map((line) => line.title)).toEqual([
+         'delivery',
          'Compensation',
       ]);
    });

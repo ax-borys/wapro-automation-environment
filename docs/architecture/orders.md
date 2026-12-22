@@ -339,7 +339,7 @@ Both point to positions and are independent of each other and of shipments. Staf
 
 - **`refunds` is the only place for money given back.** Payments only record money coming in.
 - **`refunds`:** money given back. `positionId` = an item or a delivery; empty = compensation.
-  - **Caps:** all refunds of one position together are at most its amount (`quantity × unitPrice`). All item and delivery refunds together are at most the order's `total`, which leaves out items removed before recording. Compensation is at most what was paid, minus the item and delivery refunds already made. An item or delivery refund isn't lowered by compensation given earlier: the buyer is owed it either way. An unpaid cash-on-delivery order leaves no room for compensation.
+  - **Caps:** all refunds of one position together are at most what was charged for it (`chargedQuantity × unitPrice`). All item and delivery refunds together are at most the order's `total`. Both leave out items removed before recording. Compensation is at most what was paid, minus the item and delivery refunds already made. An item or delivery refund isn't lowered by compensation given earlier: the buyer is owed it either way. An unpaid cash-on-delivery order leaves no room for compensation.
   - An item refund is at most the price of the items it refunds (`quantity` × `unitPrice`), so its amount and its quantity can't contradict each other.
   - Compensation doesn't change the order status.
   - The order status: item and delivery refunds add up to `total` → `REFUNDED`; any refund of an item or delivery → `PARTIALLY_REFUNDED`.
@@ -365,7 +365,7 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 |---|---|---|
 | `channels` | `type`, `externalId` (the account), `name`, `syncCursor?`, `lastSyncedAt?`, `disabledAt?`, `cancellationWindow` (`1d`), `retryWindow` (`3d`), `shippingWindow` (`3d`) | `type` + `externalId` |
 | `orders` | see below | `channelId` + `externalId` |
-| `positions` | `orderId`, `kind` (`PRODUCT`, `DELIVERY`), `offerId?`, `deliveryMethodId?`, `externalId?`, `title`, `imgSrc?`, `quantity`, `unitPrice`, `removedQuantity`, `restoredQuantity`, `sourceQuantity?`, `refundedQuantity` | `orderId` + `externalId` |
+| `positions` | `orderId`, `kind` (`PRODUCT`, `DELIVERY`), `offerId?`, `deliveryMethodId?`, `externalId?`, `title`, `imgSrc?`, `quantity`, `unitPrice`, `removedQuantity`, `restoredQuantity`, `sourceQuantity?`, `chargedQuantity?`, `refundedQuantity` | `orderId` + `externalId` |
 | `payments` | `orderId`, `externalId?`, `status`, `amount`, `paidAt?`, `cancelledAt?` | `orderId` + `externalId` |
 | `fulfillments` | `orderId`, `status`, `channelStatus?`, `recipientId`, `deliveryMethodId`, `pickupPointId?`, `packages`, `shippedAt?`, `deliveredAt?`, `returnedAt?`, `cancelledAt?` | `orderId` |
 | `shipments` | `orderId`, `externalId?` | `orderId` + `externalId` |
@@ -400,6 +400,7 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 
 - **Delivery as a position:** refunds, the total check and the receipt all work with one list of positions. Several delivery charges are several rows. A check constraint keeps the kinds right: `PRODUCT` has an offer, `DELIVERY` a delivery method.
 - **Shipments separate from fulfillment:** an order can have several parcels, each with its own numbers and items. The fulfillment keeps what's common: recipient, method, pickup point.
+- **`chargedQuantity` is set once, by recording,** to `quantity − removedQuantity`, and is frozen like the order's `total`. `removedQuantity` can't tell the two apart later: a refund of items that weren't handed over raises it too.
 - **`removedQuantity` instead of deleting:** the channel's removal stays a fact, and its meaning follows from the shipments. Staff's restoring is a fact of its own (`restoredQuantity`), so the next pull can't undo it.
 - **`onChannel` on tracking numbers:** the channel marks a number only when it disappears, so staff's unmarking isn't undone by the next pull.
 - **`tracked_orders` separate from the rules:** the save rules only add and remove rows, `trackOrders` only fetches what it's given. Staff can add or remove an order directly.

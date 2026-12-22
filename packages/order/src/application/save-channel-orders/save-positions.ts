@@ -3,6 +3,7 @@ import type { ChannelOrder, Order, RecordedChannelOrder } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import {
    refundNeededQuantity,
+   refundLeftFor,
    refundableQuantity,
    staffConfirmRefund,
 } from '@wae/kernel';
@@ -192,13 +193,7 @@ async function refundPosition(
    position: OrderFacts['positions'][number],
    upTo: number,
 ): Promise<void> {
-   const refunded = order.refunds
-      .filter((r) => r.positionId === position.id)
-      .reduce((sum, r) => sum + r.amount, 0);
-   const amount = Math.min(
-      upTo,
-      position.quantity * position.unitPrice - refunded,
-   );
+   const amount = Math.min(upTo, refundLeftFor(order, position));
 
    if (amount > 0) {
       await tx.insert(refundsTable).values({

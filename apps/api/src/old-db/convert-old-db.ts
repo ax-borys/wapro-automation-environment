@@ -207,6 +207,7 @@ export async function convertOldDb(oldDb: Db, tx: Tx, seller: Seller) {
          orderId: id,
          removedQuantity: 0,
          restoredQuantity: 0,
+         chargedQuantity: isCancelled ? null : position.quantity,
       }));
 
       newOrderIds.set(order.id, id);

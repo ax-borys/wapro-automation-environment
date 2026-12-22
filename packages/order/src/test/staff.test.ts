@@ -255,6 +255,42 @@ describe('refunds', () => {
       });
    });
 
+   it('refuses to refund items removed before recording', async () => {
+      const { order, mug } = await savedOrder(false);
+      const [first, ...others] = channelOrder().positions;
+
+      await pull(
+         channelOrder({
+            sourceUpdatedAt: later(1),
+            positions: [{ ...first, quantity: 1 }, ...others],
+         }),
+      );
+      await record(order.id);
+      // Repeating it doesn't change what was charged.
+      await record(order.id);
+      await run((tx) => setDelivered(tx, { orderId: order.id, delivered: true }));
+
+      const refund = (amount: number) =>
+         run((tx) =>
+            refundOrder(tx, {
+               id: newId(),
+               orderId: order.id,
+               positionId: mug.id,
+               amount,
+               quantity: 1,
+            }),
+         );
+
+      await refund(1800);
+
+      await expect(refund(1)).rejects.toThrow('at most 0,00');
+      expect((await storedOrder()).positions[0]).toMatchObject({
+         quantity: 2,
+         chargedQuantity: 1,
+         refundedQuantity: 1,
+      });
+   });
+
    it('links a return staff recorded before', async () => {
       const { order, mug } = await recordedOrder();
       await run((tx) =>
