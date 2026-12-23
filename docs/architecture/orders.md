@@ -407,7 +407,7 @@ So between the first parcel and a return, only the items and the parcels that ho
 - **Removed items aren't expected back:** `RETURNED` means every item that wasn't removed came back. While one was never sent, it's `PARTIALLY_RETURNED`.
 - Only `PRODUCT` positions are shipped or returned; delivery isn't an item.
 - Several shipments may hold the same items, e.g. a parcel sent again. See "Items of a parcel".
-- **Orders with items to send stay on the pending page, recorded or not** (`getWorklist()`), so nobody forgets a parcel. Recorded ones only while they're tracked: orders from the old database aren't, and staff can take one off by switching its tracking off.
+- **Orders with items to send stay on the pending page, recorded or not** (`getWorklist()`), so nobody forgets a parcel. Recorded ones only while they're tracked, so staff can take one off by switching its tracking off. Orders from the old database still need that, see "Moving to the new database".
 - `SUSPENDED` = on hold; the order can't be recorded.
 - `shippedAt` is when the first valid shipment appeared.
 
@@ -534,7 +534,7 @@ The fake Allegro lives in memory, so restarting the API brings its orders back a
 
 ## Moving to the new database
 
-The old database is copied into a new file and never changed, so going back means pointing `DB_FILE_PATH` at the old file.
+The old database is copied into a new file and never changed, so going back means pointing `DB_FILE_PATH` at the old file. That's safe only until something is recorded in the new version: the old one would show those orders as pending, and they could get a second receipt.
 
 1. Record as many pending orders as possible in the old version, then stop it.
 2. Run `node dist/convert-old-db.mjs <old file> <new file>` from `apps/api` (or `/app` in the image). It needs `ALLEGRO_STORE_PATH`.
@@ -544,11 +544,18 @@ The old database is copied into a new file and never changed, so going back mean
 | Old data | What happens |
 |---|---|
 | Products, offers, links | Copied. Picture links get the size the adapter uses, or the next sync would unlink the products |
-| Recorded orders | Copied with their document. Their positions have no `externalId`, so items Allegro removes later don't show as "Refund needed", and every parcel counts as holding some of them. Not tracked, so the ones without a parcel don't fill the pending page |
+| Recorded orders | Copied with their document. Their positions have no `externalId`, so items Allegro removes later don't show as "Refund needed", and every parcel counts as holding some of them. Copied without tracking, but the first sync starts it, see below |
 | Cancelled orders | Copied, or they'd come back as pending. Their items come with the next sync |
 | Pending orders | Not copied: the first sync pulls them again, from `ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE`. Keep that date |
 
 It refuses to run with several connected sellers: old orders don't say whose they are, and a wrong guess would bring an order in twice, with a second receipt.
+
+**To fix before moving:** the first sync starts at `ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE`, so it reads the old recorded orders again, and `settleOrder()` starts tracking them.
+
+- One without a parcel on Allegro, e.g. picked up in person, appears on the pending page and stays there.
+- One cancelled on Allegro shows "Refund needed", even if that was settled long ago.
+
+Proposed: the conversion switches tracking off for old recorded orders (`window` 0), and starts the first sync at the oldest pending order.
 
 ## Open questions
 
