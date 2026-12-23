@@ -24,6 +24,7 @@ const openFailureSchema = v.object({
    ...importFailureSchema.entries,
    channel: v.pick(channelSchema, ['type', 'name', 'retryWindow']),
    orderId: v.nullable(v.string()),
+   isRecorded: v.boolean(),
 });
 
 export type OpenFailure = v.InferOutput<typeof openFailureSchema>;
@@ -32,7 +33,7 @@ export type OpenFailure = v.InferOutput<typeof openFailureSchema>;
 export const syncChannels = () =>
    ask(order.sync.$post(), v.array(syncResultSchema));
 
-/** Pending orders, and the ones finished since the given time. */
+/** Pending and unsent orders, and the ones finished since the given time. */
 export const fetchWorklist = (finishedSince: Date) =>
    ask(
       order.worklist.$get({
@@ -83,6 +84,8 @@ export const orderChanges = {
    ) => ask(order['shipping-status'].$put({ json }), ordersSchema),
    markTrackingNumbers: (json: { ids: Array<string>; marked: boolean }) =>
       ask(order['tracking-numbers'].$put({ json }), ordersSchema),
+   setShipmentItems: (json: Json<(typeof order)['shipment-items']['$put']>) =>
+      ask(order['shipment-items'].$put({ json }), ordersSchema),
    setDelivered: (json: { orderId: string; delivered: boolean }) =>
       ask(order.delivered.$put({ json }), ordersSchema),
    restoreItems: (json: { positionId: string; quantity: number }) =>

@@ -17,6 +17,7 @@ export * from './domain/pickup-point';
 export * from './domain/position';
 export * from './domain/product';
 export * from './domain/receipt';
+export * from './domain/recording';
 export * from './domain/refund';
 export * from './domain/shipment';
 export * from './domain/tracked-order';

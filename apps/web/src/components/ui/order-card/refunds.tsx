@@ -38,9 +38,10 @@ export function OrderCardRefunds({ order }: { order: OrderModel['original'] }) {
                      </span>
                   </div>
                   <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-                     {refunds.map(({ id, positionId, amount }) => (
+                     {refunds.map(({ id, positionId, quantity, amount }) => (
                         <li key={id} className="flex justify-between gap-4">
                            <span className="truncate">
+                              {quantity === null ? null : `${quantity} × `}
                               {positionId
                                  ? titles.get(positionId)
                                  : 'Compensation'}

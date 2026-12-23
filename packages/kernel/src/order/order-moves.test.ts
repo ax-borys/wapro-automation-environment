@@ -20,6 +20,7 @@ const shipping = (status: 'CANCELLED' | 'SUSPENDED') => ({
 });
 
 const parcel = (markedAt: Date | null) => ({
+   items: [{ positionId: 'a', channelQuantity: null, staffQuantity: null }],
    trackingNumbers: [{ markedAt }],
 });
 

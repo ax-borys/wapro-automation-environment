@@ -3,7 +3,6 @@ import type { ChannelOrder, Order, RecordedChannelOrder } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { newId } from '@wae/lib';
 import { and, eq, inArray } from 'drizzle-orm';
-import { saveOrderTotal } from '../../services/save-order-total';
 
 type ChannelPosition = ChannelOrder['positions'][number];
 
@@ -56,8 +55,8 @@ const quantitiesOf = (positions: RecordedChannelOrder['positions']) =>
 
 /**
  * Copies the positions of an order that isn't recorded. Nothing is deleted:
- * what the channel no longer has is kept as removedQuantity, except what staff
- * restored. The delivery is a position too.
+ * sourceQuantity says what the channel has left, and settleOrder() decides
+ * which of the others are removed. The delivery is a position too.
  */
 export async function savePositions(
    tx: Tx,
@@ -84,10 +83,7 @@ export async function savePositions(
       ) {
          await tx
             .update(positionsTable)
-            .set({
-               sourceQuantity: 0,
-               removedQuantity: position.quantity - position.restoredQuantity,
-            })
+            .set({ sourceQuantity: 0 })
             .where(eq(positionsTable.id, position.id));
       }
    }
@@ -110,8 +106,6 @@ export async function savePositions(
       if (existing) {
          // The channel may also raise a quantity, or give removed items back.
          const quantity = Math.max(existing.quantity, position.quantity);
-         const missing = quantity - position.quantity;
-         const restoredQuantity = Math.min(existing.restoredQuantity, missing);
 
          await tx
             .update(positionsTable)
@@ -119,8 +113,6 @@ export async function savePositions(
                ...values,
                quantity,
                sourceQuantity: position.quantity,
-               removedQuantity: missing - restoredQuantity,
-               restoredQuantity,
             })
             .where(eq(positionsTable.id, existing.id));
       } else if (position.quantity > 0) {
@@ -157,8 +149,6 @@ export async function savePositions(
          quantity: 1,
       });
    }
-
-   await saveOrderTotal(tx, order.id);
 }
 
 /** Stores what the channel has left of a recorded order's positions. */

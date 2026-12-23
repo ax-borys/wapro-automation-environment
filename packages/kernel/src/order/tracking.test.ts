@@ -27,7 +27,12 @@ const parcel = (
    markedAt: Date | null = null,
 ) => ({
    createdAt,
-   positions: ids.map((id) => ({ id })),
+   id: ids.join('+'),
+   items: ids.map((positionId) => ({
+      positionId,
+      channelQuantity: null,
+      staffQuantity: null,
+   })),
    trackingNumbers: [{ markedAt }],
 });
 
@@ -35,7 +40,7 @@ const facts = (overrides: Partial<TrackingFacts> = {}): TrackingFacts => ({
    status: 'PENDING',
    cancelledBy: null,
    cancelledAt: null,
-   fulfillment: { status: 'READY', shippedAt: null },
+   fulfillment: { status: 'READY', shippedAt: null, deliveredAt: null },
    positions: [item('mug'), item('cup')],
    shipments: [],
    importFailure: null,
@@ -44,7 +49,7 @@ const facts = (overrides: Partial<TrackingFacts> = {}): TrackingFacts => ({
 });
 
 const shipped = {
-   fulfillment: { status: 'SHIPPED', shippedAt: DAY },
+   fulfillment: { status: 'SHIPPED', shippedAt: DAY, deliveredAt: null },
    shipments: [parcel(['mug', 'cup'])],
 } satisfies Partial<TrackingFacts>;
 const cancelled = {
@@ -58,6 +63,18 @@ describe('trackingOf()', () => {
    it.each<[string, Partial<TrackingFacts>, ReturnType<typeof trackingOf>]>([
       ['nothing handed over', {}, ALWAYS],
       ['recorded, not shipped', { status: 'RECORDED' }, ALWAYS],
+      [
+         'recorded, and refunded before it was sent',
+         {
+            status: 'PARTIALLY_REFUNDED',
+            fulfillment: {
+               status: 'CANCELLED',
+               shippedAt: null,
+               deliveredAt: null,
+            },
+         },
+         NOT_TRACKED,
+      ],
       ['shipped', shipped, { tracked: true, until: plus(72 * H) }],
       [
          'an item without a parcel',
@@ -90,21 +107,41 @@ describe('trackingOf()', () => {
          'partly returned',
          {
             ...shipped,
-            fulfillment: { status: 'PARTIALLY_RETURNED', shippedAt: DAY },
+            fulfillment: { status: 'PARTIALLY_RETURNED', shippedAt: DAY, deliveredAt: null },
          },
          { tracked: true, until: plus(72 * H) },
       ],
       [
          'returned',
-         { fulfillment: { status: 'RETURNED', shippedAt: DAY } },
+         { fulfillment: { status: 'RETURNED', shippedAt: DAY, deliveredAt: null } },
          NOT_TRACKED,
       ],
       [
          'delivered',
-         { fulfillment: { status: 'DELIVERED', shippedAt: null } },
+         { fulfillment: {
+               status: 'DELIVERED',
+               shippedAt: null,
+               deliveredAt: DAY,
+            } },
          NOT_TRACKED,
       ],
-      ['fully refunded', { status: 'REFUNDED' }, NOT_TRACKED],
+      [
+         'refunded, but staff still send an item',
+         { status: 'REFUNDED' },
+         ALWAYS,
+      ],
+      [
+         'refunded, with nothing left to send',
+         {
+            status: 'REFUNDED',
+            fulfillment: {
+               status: 'CANCELLED',
+               shippedAt: null,
+               deliveredAt: null,
+            },
+         },
+         NOT_TRACKED,
+      ],
       [
          'cancelled by staff',
          { ...cancelled, cancelledBy: 'STAFF' },

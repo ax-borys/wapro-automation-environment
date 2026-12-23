@@ -13,7 +13,7 @@ export async function loadOrderFacts(tx: Tx, orderId: string) {
          positions: true,
          payments: true,
          refunds: true,
-         shipments: { with: { positions: true, trackingNumbers: true } },
+         shipments: { with: { items: true, trackingNumbers: true } },
          importFailure: true,
          trackedOrder: true,
       },

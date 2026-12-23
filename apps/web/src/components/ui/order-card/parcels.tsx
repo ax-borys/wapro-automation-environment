@@ -1,5 +1,5 @@
 import { PackageIcon } from '@phosphor-icons/react';
-import { isValidShipment } from '@wae/kernel';
+import { isValidShipment, itemsOf } from '@wae/kernel';
 import type React from 'react';
 import type { OrderModel, ShipmentModel, TrackingNumber } from '@/entities/order';
 import { cn } from '@/lib/utils';
@@ -19,13 +19,18 @@ type RenderAction = (
    shipment: ShipmentModel,
 ) => React.ReactNode;
 
+type RenderItemsAction = (shipment: ShipmentModel) => React.ReactNode;
+
 /** The order's parcels. One without a valid number doesn't count as shipped. */
 export function OrderCardParcels({
    order,
    renderAction,
+   renderItemsAction,
 }: {
    order: OrderModel['original'];
    renderAction?: RenderAction;
+   /** What staff can do with the items of a parcel. */
+   renderItemsAction?: RenderItemsAction;
 }) {
    if (!order.shipments.length) {
       return null;
@@ -36,8 +41,10 @@ export function OrderCardParcels({
          {order.shipments.map((shipment) => (
             <Parcel
                key={shipment.id}
+               order={order}
                shipment={shipment}
                renderAction={renderAction}
+               renderItemsAction={renderItemsAction}
             />
          ))}
       </ItemGroup>
@@ -45,14 +52,18 @@ export function OrderCardParcels({
 }
 
 function Parcel({
+   order,
    shipment,
    renderAction,
+   renderItemsAction,
 }: {
+   order: OrderModel['original'];
    shipment: ShipmentModel;
    renderAction?: RenderAction;
+   renderItemsAction?: RenderItemsAction;
 }) {
    const isValid = isValidShipment(shipment);
-   const contents = shipment.positions.map((p) => p.title).join(', ');
+   const items = itemsOf(order, shipment);
 
    return (
       <Item variant="outline" size="xs" className="flex-nowrap items-start">
@@ -67,14 +78,28 @@ function Parcel({
                   action={renderAction?.(number, shipment)}
                />
             ))}
-            {contents ? (
-               <span
-                  className="truncate text-xs text-muted-foreground"
-                  title={contents}
-               >
-                  {contents}
-               </span>
-            ) : null}
+            <div className="flex items-start gap-2">
+               <ul className="flex min-w-0 flex-1 flex-col gap-0.5 text-xs text-muted-foreground">
+                  {items.length ? (
+                     items.map(({ position: { id, title }, quantity }) => (
+                        <li key={id} className="flex gap-1.5">
+                           {/* Unknown once the parcel isn't valid. */}
+                           {quantity === null ? null : (
+                              <span className="shrink-0 tabular-nums">
+                                 {quantity} ×
+                              </span>
+                           )}
+                           <span className="truncate" title={title}>
+                              {title}
+                           </span>
+                        </li>
+                     ))
+                  ) : (
+                     <li>No items</li>
+                  )}
+               </ul>
+               {renderItemsAction?.(shipment)}
+            </div>
          </ItemContent>
          {isValid ? null : (
             <ItemActions className="h-6">

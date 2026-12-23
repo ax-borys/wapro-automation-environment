@@ -4,7 +4,12 @@ import {
    ordersTable,
    trackedOrdersTable,
 } from '@wae/db';
-import { isTracked, parseChannelOrders } from '@wae/kernel';
+import {
+   isTracked,
+   itemsOf,
+   parseChannelOrders,
+   recordingCopyOf,
+} from '@wae/kernel';
 import type { Tx } from '@wae/db';
 import type { ChannelOrder, FullOrder } from '@wae/contract';
 import * as v from 'valibot';
@@ -59,7 +64,7 @@ export const later = (minutes: number) =>
 export const parcel = (number = 'TRACK-1', lines = ['line-1', 'line-2']) => ({
    externalId: number,
    trackingNumbers: [{ number, carrier: 'INPOST' }],
-   positionExternalIds: lines,
+   positions: lines.map((externalId) => ({ externalId, quantity: null })),
 });
 
 /** Two mugs, a spoon and a delivery of 9.99, ordered by a guest. */
@@ -129,9 +134,12 @@ export const storedOrder = async () => {
    return {
       ...order,
       positions: order.positions.slice().sort(byTitle),
+      /** With what each one holds, by title. */
       shipments: order.shipments.map((s) => ({
          ...s,
-         positions: s.positions.slice().sort(byTitle),
+         held: itemsOf(order, s)
+            .map(({ position: { title }, quantity }) => ({ title, quantity }))
+            .sort(byTitle),
       })),
    };
 };
@@ -142,8 +150,14 @@ export const withoutUpdatedAt = (order: FullOrder): string =>
       key === 'updatedAt' ? undefined : field,
    );
 
+/** Records the order as it is now. */
 export const record = (id: string) =>
-   db.transaction((tx) => recordOrders(tx, [id]));
+   db.transaction(async (tx) =>
+      recordOrders(
+         tx,
+         (await getOrders(tx, [id])).map((order) => recordingCopyOf(order)),
+      ),
+   );
 
 type OrderRefund = v.InferOutput<typeof refundOrderInputSchema>;
 

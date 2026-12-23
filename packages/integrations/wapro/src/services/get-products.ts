@@ -1,8 +1,5 @@
-import { db } from '../db';
+import { askWapro } from '../db';
 import { productsTable } from '../db/schema';
 
-export async function getProducts() {
-   const result = await db.select().from(productsTable);
-
-   return result;
-}
+export const getProducts = () =>
+   askWapro((db) => db.select().from(productsTable));

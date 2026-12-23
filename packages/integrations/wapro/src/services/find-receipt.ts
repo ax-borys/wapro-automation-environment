@@ -2,7 +2,7 @@ import type { SQL } from 'drizzle-orm';
 import { and, eq, like } from 'drizzle-orm';
 import { formatGrosze } from '@wae/lib';
 import type { Tx } from '../db';
-import { db } from '../db';
+import { askWapro } from '../db';
 import { tradeDocumentsTable, tradeDocumentTypesTable } from '../db/schema';
 import { errorOccured } from '../errors';
 import type { ReceiptNote } from '../utils/receipt-note';
@@ -167,10 +167,8 @@ export async function checkReceipt(
    number: string,
    expected: ExpectedReceipt,
 ): Promise<string> {
-   const [receipt] = await getReceipts(
-      db,
-      companyId,
-      eq(tradeDocumentsTable.number, number),
+   const [receipt] = await askWapro((db) =>
+      getReceipts(db, companyId, eq(tradeDocumentsTable.number, number)),
    );
 
    return checkChosenReceipt(receipt, number, expected);

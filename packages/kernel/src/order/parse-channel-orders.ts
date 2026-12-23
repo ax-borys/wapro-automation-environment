@@ -39,24 +39,22 @@ export function parseChannelOrders(
    for (const value of input) {
       const { externalId, sourceUpdatedAt, cancelledAt, fulfillmentStatus } =
          v.parse(identifiedSchema, value);
-      let issues: ReadonlyArray<v.BaseIssue<unknown>>;
+      const light = v.safeParse(recordedChannelOrderSchema, value);
+      let issues: ReadonlyArray<v.BaseIssue<unknown>> = light.issues ?? [];
 
       if (recorded.has(externalId)) {
-         const result = v.safeParse(recordedChannelOrderSchema, value);
-
-         if (result.success) {
-            recordedOrders.push(result.output);
+         if (light.success) {
+            recordedOrders.push(light.output);
             continue;
          }
-         issues = result.issues;
       } else {
-         const result = v.safeParse(channelOrderSchema, value);
+         const full = v.safeParse(channelOrderSchema, value);
 
-         if (result.success) {
-            orders.push(result.output);
+         if (full.success) {
+            orders.push(full.output);
             continue;
          }
-         issues = result.issues;
+         issues = full.issues;
       }
 
       failures.push({
@@ -64,6 +62,7 @@ export function parseChannelOrders(
          sourceUpdatedAt,
          cancelled: cancelledAt !== null || fulfillmentStatus === 'CANCELLED',
          reason: describeIssues(issues),
+         recordedOrder: light.success ? light.output : null,
       });
    }
 

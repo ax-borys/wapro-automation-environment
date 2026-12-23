@@ -1,4 +1,5 @@
 import type React from 'react';
+import { ChangeParcelItems } from '@/components/features/change-parcel-items';
 import { DismissFailure } from '@/components/features/dismiss-failure';
 import { MarkTrackingNumber } from '@/components/features/mark-tracking-number';
 import { OrderActions } from '@/components/features/order-actions';
@@ -90,6 +91,9 @@ export function PendingOrder({
             />
             <OrderCardParcels
                order={original}
+               renderItemsAction={(shipment) => (
+                  <ChangeParcelItems order={original} shipment={shipment} />
+               )}
                renderAction={(number, shipment) => (
                   <MarkTrackingNumber
                      order={original}

@@ -114,9 +114,9 @@ export const relations = defineRelations(tables, (r) => ({
          to: r.ordersTable.id,
          optional: false,
       }),
-      positions: r.many.positionsTable({
-         from: r.shipmentsTable.id.through(r.shipmentPositionsTable.shipmentId),
-         to: r.positionsTable.id.through(r.shipmentPositionsTable.positionId),
+      items: r.many.shipmentPositionsTable({
+         from: r.shipmentsTable.id,
+         to: r.shipmentPositionsTable.shipmentId,
       }),
       trackingNumbers: r.many.trackingNumbersTable(),
    },

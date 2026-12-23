@@ -3,11 +3,22 @@ import {
    isRefundNeeded,
    refundNeededQuantity,
    refundProblem,
+   refundableQuantity,
    refundStatusOf,
+   refundedItemsLeft,
+   refundedQuantity,
 } from './refunds';
 
-const mug = (amount: number) => ({ positionId: 'mug', amount });
-const compensation = (amount: number) => ({ positionId: null, amount });
+const mug = (amount: number) => ({
+   positionId: 'mug',
+   quantity: null,
+   amount,
+});
+const compensation = (amount: number) => ({
+   positionId: null,
+   quantity: null,
+   amount,
+});
 
 // Two mugs at 20.00 and a delivery of 10.00: 50.00, all paid.
 const facts = (overrides: Partial<RefundFacts> = {}): RefundFacts => ({
@@ -32,7 +43,7 @@ describe('refundProblem()', () => {
          mug(2501),
          'at most 25,00 zł more',
       ],
-      ['the delivery', {}, { positionId: 'delivery', amount: 1000 }, null],
+      ['the delivery', {}, { positionId: 'delivery', quantity: null, amount: 1000 }, null],
       [
          'a position of another order',
          {},
@@ -84,13 +95,13 @@ describe('refundStatusOf()', () => {
       ['one item', [mug(2000)], 'PARTIALLY_REFUNDED'],
       [
          'only delivery',
-         [{ positionId: 'delivery', amount: 1000 }],
+         [{ positionId: 'delivery', quantity: null, amount: 1000 }],
          'PARTIALLY_REFUNDED',
       ],
       ['every item, delivery not', [mug(4000)], 'PARTIALLY_REFUNDED'],
       [
          'every position',
-         [mug(4000), { positionId: 'delivery', amount: 1000 }],
+         [mug(4000), { positionId: 'delivery', quantity: null, amount: 1000 }],
          'REFUNDED',
       ],
    ])('%s → %s', (_, refunds, expected) => {
@@ -129,7 +140,7 @@ describe('refundStatusOf()', () => {
          ],
          refunds: [mug(2000)],
       });
-      const delivery = { positionId: 'delivery', amount: 1000 };
+      const delivery = { positionId: 'delivery', quantity: null, amount: 1000 };
 
       expect(refundStatusOf(oneMug)).toBe('PARTIALLY_REFUNDED');
       expect(refundProblem(oneMug, mug(1))).toContain('at most 0,00 zł more');
@@ -147,31 +158,49 @@ describe('refundStatusOf()', () => {
    );
 });
 
+const part = (quantity: number, amount: number) => ({
+   positionId: 'mug',
+   quantity,
+   amount,
+});
+
 const removedTwo = {
+   id: 'mug',
+   kind: 'PRODUCT' as const,
+   chargedQuantity: 3,
    quantity: 3,
    sourceQuantity: 1,
    removedQuantity: 0,
    restoredQuantity: 0,
-   refundedQuantity: 0,
 };
 
 const needed = (
    status: 'PENDING' | 'RECORDED' | 'REFUNDED',
    unitPrice = 1800,
-) => isRefundNeeded({ status, positions: [{ ...removedTwo, unitPrice }] });
+) => isRefundNeeded({ status, refunds: [], positions: [{ ...removedTwo, unitPrice }] });
 
 describe('refundNeededQuantity()', () => {
    it.each([
-      ['what the channel removed', {}, 2],
-      ['not what WAE removed', { removedQuantity: 1 }, 1],
-      ['not what staff restored', { restoredQuantity: 1 }, 1],
-      ['not what was refunded', { refundedQuantity: 2 }, 0],
-      ['nothing when more was refunded', { refundedQuantity: 3 }, 0],
-      ['nothing for a delivery', { sourceQuantity: null }, 0],
-   ])('counts %s', (_, overrides, expected) => {
-      expect(refundNeededQuantity({ ...removedTwo, ...overrides })).toBe(
-         expected,
-      );
+      ['what the channel removed', {}, 0, 2],
+      ['not what was removed before recording', { chargedQuantity: 2 }, 0, 1],
+      ['not what staff keep', { restoredQuantity: 1 }, 0, 1],
+      ['not what was refunded', {}, 1, 1],
+      ['a refunded item once', { removedQuantity: 1 }, 1, 1],
+      ['nothing when more was refunded', {}, 3, 0],
+      ['nothing for a delivery', { sourceQuantity: null }, 0, 0],
+      [
+         'before recording what a parcel holds',
+         { chargedQuantity: null, removedQuantity: 1 },
+         0,
+         1,
+      ],
+   ])('counts %s', (_, overrides, refunded, expected) => {
+      expect(
+         refundNeededQuantity(
+            { status: 'RECORDED', refunds: [part(refunded, 100)] },
+            { ...removedTwo, ...overrides },
+         ),
+      ).toBe(expected);
    });
 
    it('matters only while the order can be refunded', () => {
@@ -183,4 +212,28 @@ describe('refundNeededQuantity()', () => {
    it('never matters for free items', () => {
       expect(needed('RECORDED', 0)).toBe(false);
    });
+});
+
+describe('refundedItemsLeft()', () => {
+   const position = { id: 'mug', unitPrice: 2000 };
+
+   it.each([
+      ['nothing was refunded', [], 0],
+      ['an item was refunded whole', [part(1, 2000)], 0],
+      ['half of one was', [part(1, 1000)], 1000],
+      ['both halves were', [part(1, 1000), part(0, 1000)], 0],
+      ['the refund was another position\'s', [compensation(500)], 0],
+   ])('is what is left of the refunded items when %s', (_, refunds, left) => {
+      expect(refundedItemsLeft({ refunds }, position)).toBe(left);
+   });
+});
+
+it('counts refunded items, all of them once the order is REFUNDED', () => {
+   const position = { id: 'mug', kind: 'PRODUCT' as const, chargedQuantity: 3 };
+   const order = { status: 'PARTIALLY_REFUNDED' as const, refunds: [part(1, 100), part(0, 100)] };
+
+   expect(refundedQuantity(order, position)).toBe(1);
+   expect(refundableQuantity(order, position)).toBe(2);
+   expect(refundedQuantity({ ...order, status: 'REFUNDED' }, position)).toBe(3);
+   expect(refundedQuantity(order, { ...position, kind: 'DELIVERY' })).toBe(0);
 });

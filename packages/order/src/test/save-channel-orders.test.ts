@@ -17,6 +17,7 @@ import {
    changeRequiredDocumentType,
    dismissFailure,
    restoreOrders,
+   saveChannelOrders,
    saveChannelOrdersInputSchema,
    setDelivered,
    setReturnedItems,
@@ -282,6 +283,10 @@ describe('saveChannelOrders(), last seen', () => {
    });
 });
 
+/** The titles of what the first parcel holds. */
+const held = async () =>
+   (await storedOrder()).shipments[0].held.map(({ title }) => title);
+
 describe('saveChannelOrders(), shipments', () => {
    it('ships the order once a parcel has a tracking number', async () => {
       await pull(channelOrder());
@@ -295,7 +300,10 @@ describe('saveChannelOrders(), shipments', () => {
          shipments: [
             {
                externalId: 'TRACK-1',
-               positions: [{ title: 'Mug' }, { title: 'Spoon' }],
+               held: [
+                  { title: 'Mug', quantity: 2 },
+                  { title: 'Spoon', quantity: 1 },
+               ],
                trackingNumbers: [
                   { number: 'TRACK-1', source: 'CHANNEL', markedAt: null },
                ],
@@ -305,6 +313,33 @@ describe('saveChannelOrders(), shipments', () => {
       expect(order.trackedOrder?.until).toEqual(
          new Date((shippedAt?.getTime() ?? 0) + 3 * DAY),
       );
+   });
+
+   it('follows items the channel adds to a parcel or removes', async () => {
+      await pull(channelOrder({ shipments: [parcel('A', ['line-1'])] }));
+      await pull(channelOrder({ shipments: [parcel('A')] }));
+      expect(await held()).toEqual(['Mug', 'Spoon']);
+
+      await pull(channelOrder({ shipments: [parcel('A', ['line-2'])] }));
+      expect(await held()).toEqual(['Spoon']);
+      expect((await storedOrder()).fulfillment?.status).toBe(
+         'PARTIALLY_SHIPPED',
+      );
+   });
+
+   it('gives all items to the new parcel once the old is invalid', async () => {
+      const first = parcel('A');
+      await pull(channelOrder({ shipments: [first, parcel('B')] }));
+      // The channel removed the parcel with the wrong address.
+      await pull(channelOrder({ shipments: [parcel('B')] }));
+
+      const { shipments, fulfillment } = await storedOrder();
+
+      expect(shipments.find((s) => s.externalId === 'B')?.held).toEqual([
+         { title: 'Mug', quantity: 2 },
+         { title: 'Spoon', quantity: 1 },
+      ]);
+      expect(fulfillment?.status).toBe('SHIPPED');
    });
 
    it('stops copying who gets the items once they are shipped', async () => {
@@ -931,6 +966,67 @@ describe('saveChannelOrders(), failures', () => {
       expect(await failureRows()).toMatchObject([{ externalId: 'order-1' }]);
    });
 
+   it('lists a recorded order whose parcels cannot be read', async () => {
+      await pull(channelOrder());
+      const { id } = await storedOrder();
+      await record(id);
+      // Only the order data fails, and that is frozen.
+      await save(channelId, [broken(1)]);
+      expect(await failureRows()).toEqual([]);
+
+      const unreadable = {
+         externalId: 'order-1',
+         sourceUpdatedAt: later(2),
+         cancelled: false,
+         reason: 'Failed to obtain shipments.',
+         recordedOrder: null,
+      };
+      await db.transaction((tx) =>
+         saveChannelOrders(tx, {
+            channelId,
+            orders: [],
+            recordedOrders: [],
+            failures: [unreadable],
+         }),
+      );
+      expect(await failureRows()).toMatchObject([
+         { externalId: 'order-1', reason: 'Failed to obtain shipments.' },
+      ]);
+
+      await save(
+         channelId,
+         [channelOrder({ sourceUpdatedAt: later(3), shipments: [parcel()] })],
+         ['order-1'],
+      );
+      expect(await failureRows()).toEqual([]);
+      expect((await storedOrder()).fulfillment?.status).toBe('SHIPPED');
+   });
+
+   it('saves the parcels of a recorded order that fails otherwise', async () => {
+      await pull(channelOrder());
+      await record((await storedOrder()).id);
+      await pull({ ...broken(1), shipments: [parcel()] });
+
+      expect((await storedOrder()).fulfillment?.status).toBe('SHIPPED');
+   });
+
+   it('shows a cancellation and a parcel although the update fails', async () => {
+      await pull(channelOrder());
+      await pull({ ...broken(1), shipments: [parcel()] });
+      expect((await storedOrder()).fulfillment?.status).toBe('SHIPPED');
+
+      const cancelled = { ...broken(2), cancelledAt: T0 };
+      await pull({ ...cancelled, shipments: [parcel()] });
+      expect(isCancelledAfterShipping(await storedOrder())).toBe(true);
+
+      await pull({ ...cancelled, sourceUpdatedAt: later(3) });
+      expect(await storedOrder()).toMatchObject({
+         status: 'CANCELLED',
+         cancelledBy: 'CHANNEL',
+         importFailure: { dismissedAt: null },
+      });
+   });
+
    it('blocks recording a saved order while its update fails', async () => {
       await pull(channelOrder());
       await pull(broken(1));
@@ -951,13 +1047,16 @@ it('saves a tracking number and a position a parcel repeats once', async () => {
             {
                externalId: 'parcel',
                trackingNumbers: [number, number],
-               positionExternalIds: ['line-1', 'line-1'],
+               positions: [
+                  { externalId: 'line-1', quantity: null },
+                  { externalId: 'line-1', quantity: null },
+               ],
             },
          ],
       }),
    ]);
 
    expect((await storedOrder()).shipments).toMatchObject([
-      { trackingNumbers: [number], positions: [{ externalId: 'line-1' }] },
+      { trackingNumbers: [number], held: [{ title: 'Mug', quantity: 2 }] },
    ]);
 });

@@ -12,6 +12,7 @@ export const MOCK_CHANGES = [
    'REMOVE_ONE_ITEM',
    'REMOVE_ALL_ITEMS',
    'ADD_PARCEL',
+   'ADD_PARCEL_WITH_ONE_ITEM',
    'REMOVE_PARCEL',
    'SUSPEND',
    'PREPARE',
@@ -115,6 +116,10 @@ function apply(mock: MockOrder, change: MockChange) {
          break;
       case 'ADD_PARCEL':
          mock.shipments.push(newParcel(order.lineItems));
+         order.fulfillment.status = 'SENT';
+         break;
+      case 'ADD_PARCEL_WITH_ONE_ITEM':
+         mock.shipments.push(newParcel(order.lineItems.slice(0, 1)));
          order.fulfillment.status = 'SENT';
          break;
       case 'REMOVE_PARCEL':

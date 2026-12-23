@@ -31,6 +31,14 @@ export const allegroStatusOf = ({ cause }: AllegroError): number | undefined =>
 export const isRateLimited = (error: AllegroError): boolean =>
    allegroStatusOf(error) === 429;
 
+/** Allegro couldn't be reached: the next request would only wait as well. */
+export const isUnanswered = ({ code }: AllegroError): boolean =>
+   code === 'UPSTREAM_TIMEOUT';
+
+/** Allegro's own trouble: nothing is wrong with what was asked for. */
+export const isOutage = (error: AllegroError): boolean =>
+   isUnanswered(error) || (allegroStatusOf(error) ?? 0) >= 500;
+
 /** What failed, and why. */
 export const describeWithCause = ({ message, cause }: AllegroError): string =>
    `${message} ${cause?.message ?? ''}`.trim();

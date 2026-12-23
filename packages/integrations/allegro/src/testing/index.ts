@@ -197,8 +197,11 @@ export type FakeAccount = {
    token: string;
    orders: Array<FakeOrder>;
    offers: Array<string>;
-   /** By order id. An Error's message is answered as Allegro's refusal. */
-   shipments?: Record<string, Array<RawShipment> | Error>;
+   /** By order id. An Error's message is answered with status 500. */
+   shipments?: Record<
+      string,
+      Array<RawShipment> | Error | (() => Response | Promise<Response>)
+   >;
    /** Answers a new shipping status instead of accepting it. */
    answerPush?: (orderId: string) => Response | Promise<Response> | undefined;
 };
@@ -255,6 +258,10 @@ export function fakeAllegro(accounts: Record<string, FakeAccount>) {
 
       if (orderId) {
          const shipments = account.shipments?.[orderId] ?? [];
+
+         if (typeof shipments === 'function') {
+            return shipments();
+         }
 
          return shipments instanceof Error
             ? jsonResponse({ errors: [{ message: shipments.message }] }, 500)

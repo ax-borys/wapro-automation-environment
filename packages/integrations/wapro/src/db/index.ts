@@ -1,72 +1,82 @@
 import mssql from 'mssql';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-mssql';
+import { runtimeError } from '@wae/lib';
+import { describeNoAnswer } from '../errors/no-answer';
 
 type DbOptions = {
    server: string;
+   /** SQL Server's usual one by default. */
+   port?: number;
    user: string;
    password: string;
    database: string;
 };
 
-export let closeConnection: () => Promise<void> = async () => {};
+/** While we wait for WAPRO, recording holds up every other change in WAE. */
+const CONNECT_MS = 10_000;
+const REQUEST_MS = 30_000;
 
-export const createDb = async ({
-   server,
-   user,
-   password,
-   database,
-}: DbOptions) => {
-   const pool = await mssql.connect({
-      server,
-      user,
-      password,
-      database,
+const openDb = (pool: mssql.ConnectionPool) => drizzle({ client: pool });
+
+export type Db = ReturnType<typeof openDb>;
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+let connection: { pool: mssql.ConnectionPool; db: Db } | null = null;
+
+/** Doesn't connect yet, so that WAE also starts while WAPRO is down. */
+export function initDb(options: DbOptions): void {
+   if (connection) {
+      return;
+   }
+
+   const pool = new mssql.ConnectionPool({
+      ...options,
       options: {
          encrypt: false,
          trustServerCertificate: true,
       },
-      requestTimeout: 120_000,
-      connectionTimeout: 60_000,
+      requestTimeout: REQUEST_MS,
+      connectionTimeout: CONNECT_MS,
+      pool: { acquireTimeoutMillis: CONNECT_MS },
    });
 
-   closeConnection = () => pool.close();
+   // Without a listener a lost connection would end the whole process. Whoever
+   // was using the connection gets the error too.
+   pool.on('error', (error: unknown) => {
+      console.error('The connection to WAPRO failed:', error);
+   });
 
-   return drizzle({ client: pool });
-};
+   connection = { pool, db: openDb(pool) };
+}
 
-export type Db = Awaited<ReturnType<typeof createDb>>;
-export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+export async function closeConnection(): Promise<void> {
+   await connection?.pool.close();
+}
 
-let instance: Db | null;
-
-export const initDb = async (options: DbOptions) => {
-   if (instance) {
-      return instance;
+/**
+ * The only way to WAPRO's database. Connects when it's needed, again after
+ * every failure, and says so in plain words when WAPRO doesn't answer.
+ */
+export async function askWapro<T>(work: (db: Db) => Promise<T>): Promise<T> {
+   if (!connection) {
+      throw runtimeError('Wapro database is not initialized.');
    }
 
-   instance = await createDb(options);
+   try {
+      await connection.pool.connect();
 
-   return instance;
-};
+      return await work(connection.db);
+   } catch (error) {
+      throw describeNoAnswer(error) ?? error;
+   }
+}
 
-// Hack to prevent exported db to be possible null
-// The target is never read: every access goes to `instance` through get().
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion
-export const db = new Proxy({} as Db, {
-   get(_, property, receiver) {
-      if (!instance) {
-         throw new Error('Wapro database is not initialized.');
-      }
-
-      // A Proxy forwards any key, so there is no typed property to read.
-      // oxlint-disable-next-line quality/no-reflect-get
-      const value: unknown = Reflect.get(instance, property, receiver);
-
-      if (typeof value === 'function') {
-         const bound: unknown = value.bind(instance);
-         return bound;
-      }
-
-      return value;
-   },
-});
+/**
+ * Throws when WAPRO doesn't answer, after CONNECT_MS: the pool tries every
+ * connection before it hands it out.
+ */
+export const checkWapro = (): Promise<void> =>
+   askWapro(async (db) => {
+      await db.execute(sql`SELECT 1`);
+   });

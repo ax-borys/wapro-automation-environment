@@ -1,3 +1,4 @@
+import { ChangeParcelItems } from '@/components/features/change-parcel-items';
 import { DismissFailure } from '@/components/features/dismiss-failure';
 import { MarkTrackingNumber } from '@/components/features/mark-tracking-number';
 import { PositionAction } from '@/components/features/position-action';
@@ -33,6 +34,9 @@ export function FinishedOrder({ order }: { order: OrderModel['original'] }) {
          />
          <OrderCardParcels
             order={order}
+            renderItemsAction={(shipment) => (
+               <ChangeParcelItems order={order} shipment={shipment} />
+            )}
             renderAction={(number, shipment) => (
                <MarkTrackingNumber
                   order={order}

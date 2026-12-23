@@ -23,7 +23,7 @@ export const fullOrderRelations = {
    trackedOrder: true,
    shipments: {
       orderBy: { id: 'asc' },
-      with: { trackingNumbers: true, positions: true },
+      with: { trackingNumbers: true, items: true },
    },
    refunds: { orderBy: { id: 'asc' } },
 } as const;

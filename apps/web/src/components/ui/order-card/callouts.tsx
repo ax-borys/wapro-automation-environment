@@ -1,6 +1,7 @@
 import { InfoIcon, WarningIcon } from '@phosphor-icons/react';
 import {
    isCancelledAfterShipping,
+   isRecorded,
    isRefundNeeded,
    isTracked,
 } from '@wae/kernel';
@@ -86,14 +87,16 @@ export function OrderCardCallouts({
             >
                <span className="block">Reason: {importFailure.reason}</span>
                {isTracked(order.trackedOrder) ? 'Automata keeps trying. ' : null}
-               Compare the order with the channel before you use this copy.
+               {isRecorded(order.status)
+                  ? 'Its latest parcels or cancellation may be missing here.'
+                  : 'Compare the order with the channel before you use this copy.'}
             </Callout>
          ) : null}
          {isRefundNeeded(order) ? (
             <Callout tone="danger" title="Refund needed">
                The order was cancelled or lost items on the channel after it was
                recorded. Check whether the buyer got the money back, then record
-               the refund.
+               the refund. If you send the items anyway, restore them.
             </Callout>
          ) : null}
          {isCancelledAfterShipping(order) ? (

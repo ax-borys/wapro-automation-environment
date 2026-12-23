@@ -45,7 +45,8 @@ type SalesChannelAdapter = {
    // Tells the channel what staff changed. The adapter sends what its channel
    // accepts, at the pace it allows. An order in neither list wasn't sent.
    pushFulfillment: (input: { orders: FulfillmentPush[] }) => Promise<{
-      pushed: { externalId: string; status: FulfillmentPush['status'] }[];
+      // addedTrackingNumbers = staff's numbers the channel has now
+      pushed: { externalId: string; status: FulfillmentPush['status']; addedTrackingNumbers: string[] }[];
       failures: { externalId: string; reason: string; retryable: boolean }[];
    }>;
 };
@@ -53,6 +54,7 @@ type SalesChannelAdapter = {
 type FulfillmentPush = {
    externalId: string;
    status: ChannelFulfillmentStatus | 'SHIPPED' | 'CANCELLED' | null; // CANCELLED = staff cancelled it; null = leave it
+   newTrackingNumbers: { number: string; carrier: string; positions: { externalId: string; quantity: number }[] }[]; // staff's, not on the channel yet
    invalidTrackingNumbers: string[]; // channel numbers staff marked
    validTrackingNumbers: string[];   // channel numbers that aren't marked
 };
@@ -62,7 +64,13 @@ type TrackedOrder = {
    sourceUpdatedAt: Date;
    recorded: boolean; // check only what WAE still uses; return it in recordedOrders
 };
-type ImportFailure = { externalId: string; sourceUpdatedAt: Date; reason: string };
+type ImportFailure = {
+   externalId: string;
+   sourceUpdatedAt: Date;
+   cancelled: boolean;
+   reason: string;
+   recordedOrder: RecordedChannelOrder | null; // what still passes the lighter check
+};
 type ChannelFulfillmentStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SUSPENDED';
 ```
 
@@ -78,7 +86,7 @@ type ChannelFulfillmentStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SUSPENDED';
 - **`chunkRanges()`:** sort the dates. Neighbours closer than a minimum gap share a range. While there are more than the maximum number of ranges, join the two with the smallest gap. Result: at most N ranges, leaving out the largest gaps.
 - The core reads `tracked_orders` for the channel and passes the rows that haven't ended (`until`).
 - **Recorded orders, and saved ones whose failure is dismissed, get a lighter check** (`recordedChannelOrderSchema`): only position ids and quantities, shipments and the shipping status, because everything else is frozen. A recorded order with a broken total still updates its shipping. The adapter returns them in `recordedOrders`.
-- `pullNewOrders` can't know which orders are recorded, so it checks everything. The core doesn't list its failures for recorded orders: their order data is frozen. It only moves the date in `tracked_orders`, so the next `trackOrders` finds the order and brings its shipping changes.
+- `pullNewOrders` can't know which orders are recorded, so it checks everything. A failure brings what still passes the lighter check (`recordedOrder`). For a recorded order the core saves that and lists nothing: the rest is frozen.
 
 ### tracked_orders
 
@@ -88,14 +96,14 @@ The list of channel orders to fetch again. A row points at the channel's order, 
 |---|---|
 | Staff chose (`window`): `0`, or `-1` | Never, or always. This comes before everything below |
 | Its last update failed, and isn't dismissed | No end |
-| At least one item isn't in a valid shipment | No end |
+| Not every item is in a valid shipment | No end |
 | Every item is in a valid shipment | Until the latest one + shipping window (default `3d`, until courier tracking exists), or staff's own `window` |
 | The channel cancelled it | Until `cancelledAt` + cancellation window (default `1d`) |
-| Staff cancelled it, fully refunded, `RETURNED` or `DELIVERED` | Ended |
+| Staff cancelled it, refunded with nothing left to send, `RETURNED` or `DELIVERED` | Ended |
 | Not in WAE, its import fails | Until it passes or is dismissed |
+| The order is seen again by a pull | The rules above apply again, so it may come back |
 
 **Windows** are in seconds: `0` = over at once, `-1` = never over. Only `windowEnd()` of `@wae/kernel` reads them. The channel has the defaults; an order (`tracked_orders.window`) and a failed import (`import_failures.dismissWindow`) can have their own, and empty means the default. Staff's choice lasts through any later change.
-| The order is seen again by a pull | The rules above apply again, so it may come back |
 
 ### pushFulfillment
 
@@ -103,6 +111,8 @@ The list of channel orders to fetch again. A row points at the channel's order, 
 - **The core remembers, the adapter sends.** The service that saves the change also sets `fulfillments.pushNeededAt`, in the same transaction. The adapter knows the channel's limits and what it accepts, but never what is still to be sent.
 - The API pushes in the background, so staff don't wait for the channel. Every sync first pushes what is left, e.g. after a failure, a restart, or connecting the account again.
 - `ordersToPush()` gives each order's current state, not a list of changes: ten changes of one order are one push. `savePushedOrders()` clears `pushNeededAt` once the channel accepted or refused it, unless staff changed the order again meanwhile.
+- **Numbers staff add** (`source` = `STAFF`, `onChannel` false) go as `newTrackingNumbers` until the adapter says the channel has them. When a pull brings the number, its parcel is matched with staff's, not added twice. Staff can't add numbers yet; only the use case, the route and the Allegro request are missing.
+- An order that's only partly shipped is sent as `SHIPPED`: channels have nothing between.
 - `retryable: false` = the channel refused this order and would again: it's logged and not sent any more.
 - A channel's pushes and pulls run one after another (`oneAtATime()`). Otherwise a pull that read the old status before a push would save it after.
 - Once the channel accepts `CANCELLED`, it's last seen (`channelStatus`), like any status it accepts: a pull that still shows our own cancellation doesn't cancel an order staff restored.
@@ -115,9 +125,10 @@ One adapter per account: `createAllegroAdapter(accountName)`.
 - **Date for the cursor and the ranges:** Allegro's `updatedAt`. It changes only with the order's `status`, never with `fulfillment.status` or seller notes. Allegro can filter on it (`updatedAt.gte`, `updatedAt.lte`).
 - **Cancelled:** by the buyer or Allegro when the order's `status` is `CANCELLED` (final on Allegro) or no items are left; by the seller when `fulfillment.status` is `CANCELLED` (can be taken back). Allegro gives no date, so `cancelledAt` is when the adapter saw it.
 - **Shipping status:** `NEW` → `PENDING`, `PROCESSING` → `PREPARING`, `READY_FOR_SHIPMENT` and `READY_FOR_PICKUP` → `READY`, `SUSPENDED` → `SUSPENDED`. `SENT`, `PICKED_UP` and `RETURNED` are ignored: WAE decides those from tracking numbers and returns.
-- **Shipments:** one per Allegro tracking number (`/order/checkout-forms/{id}/shipments`), holding the items Allegro lists for it. Allegro lists items without quantities, so a shipment holds whole positions. Orders whose `shipmentSummary` says `NONE` aren't asked for. If an order's parcels can't be read, the order fails: without them WAE would think they were removed.
-- **Pushing:** one `PUT /order/checkout-forms/{id}/fulfillment` per order, 5 at once; Allegro has no request for several. `PENDING` → `NEW`, `PREPARING` → `PROCESSING`, `READY` → `READY_FOR_SHIPMENT`. The app needs the permission `allegro:api:orders:write`. Marked tracking numbers aren't sent: Allegro can only add a number. So when staff mark the last valid one the order becomes `NEW`, and `SHIPPED` (valid again) becomes `SENT`, unless Allegro already shows `SENT`, `PICKED_UP` or `RETURNED`: the adapter asks first.
+- **Shipments:** one per Allegro tracking number (`/order/checkout-forms/{id}/shipments`), holding the items Allegro lists for it. Allegro lists items without quantities, so the adapter says `null` and the core splits them. Orders whose `shipmentSummary` says `NONE` aren't asked for. If an order's parcels can't be read, the order fails: without them WAE would think they were removed. If Allegro itself has trouble (no answer, or a 5xx), nothing is wrong with the order: it's left out (`leftOut`), the rest is saved, and the next sync pulls from the same cursor again.
+- **Pushing:** one `PUT /order/checkout-forms/{id}/fulfillment` per order, 5 at once; Allegro has no request for several. `PENDING` → `NEW`, `PREPARING` → `PROCESSING`, `READY` → `READY_FOR_SHIPMENT`. The app needs the permission `allegro:api:orders:write`. `addTrackingNumbers()` is a placeholder until staff can add numbers. Marked tracking numbers aren't sent: Allegro can only add a number. So when staff mark the last valid one the order becomes `NEW`, and `SHIPPED` (valid again) becomes `SENT`, unless Allegro already shows `SENT`, `PICKED_UP` or `RETURNED`: the adapter asks first.
 - **Limits:** 9000 requests a minute for the whole app (Client ID), all accounts together; going over blocks it for a minute. After a 429 every request waits a minute and the refused one is tried once more. A second 429 stops the push (the rest goes with the next sync) or fails the pull (nothing is wrong with the orders).
+- **No answer within 30 seconds** counts as none. A push then leaves the rest for the next sync, like after a second 429.
 - Pages are fetched by date, not by offset, so an order changing between two pages can't make us skip another one.
 - `placedAt` is the earliest `lineItems.boughtAt`.
 - A guest (`buyer.guest`) has no `buyerExternalId`. For others it's the login, because that's what staff see.
@@ -161,7 +172,7 @@ type ChannelOrder = {
    shipments: {
       externalId: string;
       trackingNumbers: { number: string; carrier: string }[];
-      positionExternalIds: string[];      // what the parcel carries
+      positions: { externalId: string; quantity: number | null }[]; // null = the channel gives no count
    }[];
 
    payments: {
@@ -192,13 +203,20 @@ The core turns `delivery.cost` into a `DELIVERY` position.
 
 ## Saving
 
-`saveChannelOrders(channelId, result)` saves the result of both pulls. One job runs `pullNewOrders`, then `trackOrders`, outside any transaction, then saves both results in one transaction. The later copy of an order wins.
+`saveChannelOrders(channelId, result)` saves the result of both pulls. One job runs `pullNewOrders`, then `trackOrders`, outside any transaction, then saves both results. The later copy of an order wins.
+
+**Each order has its own transaction, and the cursor moves last** (`apps/api/src/sync/save-pulled.ts`). So:
+
+| What goes wrong | What happens |
+|---|---|
+| WAE can't save one order | It goes on the failures list with the reason and is fetched again. The others are saved |
+| Not even that works, e.g. a full disk, or the app dies | The cursor stays, and the next sync pulls the same orders again. Saving twice changes nothing |
 
 ### What is applied, and when
 
 | Data | Until the order is shipped | After shipping, until recorded | After recording |
 |---|---|---|---|
-| Positions, prices, quantities, total | Copied | Copied | Ignored; a position the channel removes shows "Refund needed" |
+| Positions, prices, quantities, total | Copied | Copied; items a parcel holds stay, see below | Ignored; a position the channel removes shows "Refund needed" |
 | Delivery positions | Copied | Copied | Ignored |
 | Buyer, recipient, address, pickup point, delivery method | Copied | Ignored, staff edit by hand | Ignored |
 | Notes, invoice request | Copied (invoice request unless staff chose) | Copied | Ignored |
@@ -236,10 +254,18 @@ There are two cancellations, remembered apart, so that ours never hides the buye
 
 ### Positions removed by the channel
 
-The channel lowering a quantity, or removing a position, is stored on the position as `removedQuantity`. Nothing is deleted.
+The channel lowering a quantity, or removing a position, is stored as what it has left: `sourceQuantity`. Nothing is deleted. The items are **cancelled on the channel**, and the card always says so. Whether they leave the order (`removedQuantity`) depends on what holds them:
 
-- **Not recorded yet, shipped or not:** the items are removed: not in `total` and not on the receipt, unless staff restore them before recording.
-- **Recorded:** WAE changes nothing but shows **"Refund needed"**, shipped or not, and staff confirm it with a normal refund. Items handed over are recorded as returned (staff can lower that), the others are removed. WAE never refunds by itself: `REFUNDED` is final, while a warning goes away when the buyer takes it back.
+| Order | A valid parcel holds them, or they were delivered by hand | Nothing sent holds them |
+|---|---|---|
+| `PENDING` | They stay. Staff mark the parcel or take them out of it, or record the order and refund | They leave by themselves: not in `total`, not on the receipt |
+| Recorded | They stay, "Refund needed". The refund also records them as returned | They stay, because the document holds them, "Refund needed". The refund removes them |
+
+- **Only a refund removes items of a recorded order,** and only ones nothing sent holds. WAE never refunds by itself: `REFUNDED` is final, while a warning goes away when the buyer takes it back.
+- **A refunded item is never sent by mistake.** It was recorded as returned; if staff undo that (it never came back) and then mark its parcel, nothing holds it any more, so it leaves the order.
+- `removalOf()` in `@wae/kernel` works it out, and `settleOrder()` applies it after every change. So a parcel marked by mistake gives its items back once it's valid again. Items removed before a parcel was sent stay removed.
+- **Items removed before recording** aren't on the document (`quantity − chargedQuantity`), so they never come back after it.
+- With no items left, shipping is `CANCELLED`. A `PENDING` order is then cancelled by staff or the next sync; a refunded one is over.
 
 **The delivery:** when the channel removed **all** items, the form for confirming the refund also offers the delivery, ticked by default, unless it's refunded already or was free. Staff untick it to refund the items only.
 
@@ -247,13 +273,14 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 - **Items only** → `PARTIALLY_REFUNDED`, even if every item came back and shipping is `RETURNED`: the order status is about money, shipping is about items. Staff can refund the delivery later.
 - When only some items were removed, the delivery isn't offered. Staff can refund it as usual.
 
-"Refund needed" is calculated (`isRefundNeeded()` in `@wae/kernel`), not stored: `quantity − sourceQuantity − removedQuantity − restoredQuantity − refundedQuantity > 0`, while the order is `RECORDED` or `PARTIALLY_REFUNDED`. `sourceQuantity` is what the channel had left the last time; `refundedQuantity` counts refunded items that were handed over. So a refund clears it, and so does the channel putting the items back. Free items (`unitPrice` 0) don't count: there's nothing to refund.
+"Refund needed" is calculated (`isRefundNeeded()` in `@wae/kernel`), not stored: `chargedQuantity − sourceQuantity − restoredQuantity − refunded items > 0`, while the order is `RECORDED` or `PARTIALLY_REFUNDED`. The refunded items are the sum of the `refunds` rows (`refundedQuantity()`). So a refund clears it, and so do staff keeping the items and the channel putting them back. Free items (`unitPrice` 0) don't count: there's nothing to refund.
 
-**Staff restore removed items** (`restoreItems()`), only while the order is `PENDING`. The items move from `removedQuantity` to `restoredQuantity`: they're shipped and on the receipt, and `total` goes up by their price.
+**Staff restore items** (`restoreItems()`), counted in `restoredQuantity`, in any order that isn't cancelled:
 
-- Later pulls don't remove them again: before recording, `removedQuantity = quantity − sourceQuantity − restoredQuantity`. If the channel puts them back, `restoredQuantity` goes down by itself.
-- After recording they don't count as removed by the channel, so they aren't "Refund needed".
-- The input is how many are restored in total, so repeating it changes nothing and `0` undoes it.
+- **Cancelled on the channel:** staff keep them. Before recording they go on the receipt, and `total` goes up if they were removed. After it, "Refund needed" goes away. Later pulls don't remove them again.
+- **Removed by a refund:** they're in the order again and have to be sent, even when it's `REFUNDED`. The refund stays, and they can't be refunded twice.
+- **Not on the document** (removed before recording): refused once the order is recorded. They'd be sent without a receipt.
+- The input is how many are kept in total, so repeating it changes nothing and `0` undoes it. If the channel puts them back, or they come back from the buyer, `restoredQuantity` goes down by itself. Refunding a kept item removes it after all.
 
 ### Tracking numbers
 
@@ -265,9 +292,22 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 - Staff can't mark or unmark numbers while the order is `CANCELLED` (restore it first).
 - **A new channel number on a cancelled order** is saved already marked by the channel, so the order stays cancelled. The order card shows it; after restoring the order, staff can unmark it.
 
+### Items of a parcel
+
+Each `shipment_positions` row has what the channel says (`channelQuantity`, empty = it gives no count) and what staff say (`staffQuantity`, empty = nothing). Only `itemsOf()` and `sentQuantity()` of `@wae/kernel` read them: staff's count first, then the channel's, then the split.
+
+- **The split:** items without a count are divided between the valid parcels that hold them, the older first, at least one each. It's calculated, so it changes when a number is marked. 1 mug, parcel A has a wrong address, B is sent instead: both show 1, and once A is marked B still holds the mug.
+- **Several parcels may hold the same items,** so the counts can add up to more than was bought.
+- **The channel** may add and remove items. It never overwrites staff's count. Once both say the same, it's no longer staff's change, and the channel is followed again.
+- **Staff** set how many a parcel holds in total (`setShipmentItems()`), e.g. to put a new item into a parcel the courier hasn't picked up.
+- **Nobody changes** the items of an order that is `DELIVERED` or `RETURNED`, or items that came back. Staff undo the return first.
+- An item cancelled on the channel stays in a parcel that's on its way, and so in the order.
+- **A parcel without items** (staff took everything out) counts as none: nothing is sent by it.
+
 ### Failures
 
-- **An order fails a check:** skip it, save the rest, and show it with its reason in `import_failures`. A saved order with a failure that isn't dismissed can't be recorded, because WAE's copy is outdated.
+- **An order fails a check:** skip it, save the rest, and show it with its reason in `import_failures`. A saved order with a failure that isn't dismissed can't be recorded, because WAE's copy is outdated. Its removals, cancellation, shipping and parcels are still saved when they can be read, so staff don't ship a cancelled order.
+- **A recorded order whose parcels or cancellation can't be read** is listed too, with the reason: WAE would miss changes that still count. Its order data failing is not listed, because that's frozen.
 - **An order that never got into WAE** is fetched again until it's dismissed: by staff, or by itself after the retry window (default `3d`). Staff can change that time per order, or switch it off.
 - **A saved order is never dismissed by itself.** Its warning stays until an update works or staff decide, so nobody ships or records an outdated copy because time passed.
 - **A cancelled order that was never in WAE and fails the checks is ignored:** usually the buyer never chose a delivery. The adapter marks such a failure as `cancelled`, and the core decides, because only it knows its orders.
@@ -281,7 +321,7 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 - **Data older than what is stored** (`sourceUpdatedAt`) is ignored.
 - **Unknown offers** are created, without products. Known ones aren't changed.
 - **A new delivery method:** saved without a product. Orders with paid delivery can't be recorded until someone maps it.
-- Orders and the channel's cursor are saved in one transaction.
+- **A channel that hasn't synced for 30 minutes** (`lastSyncedAt`, `notSyncedSince()`) is shown on "Needs attention". Syncing runs every 5 minutes, so it keeps failing.
 
 ## Statuses
 
@@ -310,6 +350,10 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 - Invoices follow the same path, but WAE only checks that they exist in WAPRO.
 
 **Recording depends only on WAE's own data:** it never asks the channel first. Items the channel removed since the last pull are recorded too, and handled as removed after recording.
+
+**WAPRO may be down:** the API starts without it and connects when it's needed. `checkWapro()` asks whether it answers before our transaction opens, because everything else waits for that one. Connecting may take 10 seconds, each request 30. Staff then see "WAPRO isn't answering", and simply try again.
+
+**Staff record what they see.** A sync may change an order while it's on their screen. So the web app sends its copy of everything the document follows from: items with what's left, prices, linked products, document and payment type, total (`recordingCopyOf()`). WAE makes the same copy and refuses when they differ, naming each difference, e.g. "Mug: 1 item, not 2". An order that's recorded already isn't compared again, so a repeated request still succeeds.
 
 Recording a batch is all or nothing:
 
@@ -340,27 +384,30 @@ our database commits
 
 ### Shipping: where are the items?
 
-`PENDING`, `PREPARING`, `READY`, `SUSPENDED`, `SHIPPED`, `PARTIALLY_RETURNED`, `RETURNED`, `CANCELLED`. `DELIVERED`. Later, with courier tracking: `PARTIALLY_DELIVERED`.
+`PENDING`, `PREPARING`, `READY`, `SUSPENDED`, `PARTIALLY_SHIPPED`, `SHIPPED`, `PARTIALLY_RETURNED`, `RETURNED`, `DELIVERED`, `CANCELLED`. Later, with courier tracking: `PARTIALLY_DELIVERED`.
 
 Calculated by one function after every change, first matching row wins:
 
 | Situation | Status |
 |---|---|
 | Nothing handed over, and the order is `CANCELLED` or all its items are removed | `CANCELLED` |
-| Nothing handed over | `PENDING`, `PREPARING`, `READY` or `SUSPENDED`: set by staff or the channel (last seen) |
-| Every handed-over position fully returned | `RETURNED` |
+| No item was sent | `PENDING`, `PREPARING`, `READY` or `SUSPENDED`: set by staff or the channel (last seen) |
+| Every item was sent and came back | `RETURNED` |
 | Something returned | `PARTIALLY_RETURNED` |
 | Delivered without a shipment | `DELIVERED` |
-| Otherwise | `SHIPPED` |
+| At least one item isn't in any valid parcel | `PARTIALLY_SHIPPED` |
+| Valid parcels hold every item | `SHIPPED` |
 
-- **Handed over** = held by a valid shipment, or every item not removed once the order is delivered without a shipment.
-- **Delivered without a shipment:** staff set it for an order the buyer received without a parcel, e.g. picked up in person (`deliveredAt`). Staff can set it only while there's no valid shipment. A shipment that becomes valid later (a new channel number, or staff unmark one) doesn't clear it: staff saw the handover, so the order stays `DELIVERED`. Staff can clear it if it was a mistake. Later, courier tracking sets `DELIVERED` for shipped orders too.
+So between the first parcel and a return, only the items and the parcels that hold them decide. Nobody sets `SHIPPED` or `PARTIALLY_SHIPPED`.
 
+- **Handed over** = held by a valid shipment that isn't empty, or every item not removed once the order is delivered without a shipment.
+- **Delivered without a shipment:** staff set it for an order the buyer received without a parcel, e.g. picked up in person (`deliveredAt`). Staff can set it only while there's no valid shipment and something is left to deliver. A shipment that becomes valid later (a new channel number, or staff unmark one) doesn't clear it: staff saw the handover, so the order stays `DELIVERED`. Staff can clear it if it was a mistake, unless items came back: then they undo the return first. Later, courier tracking sets `DELIVERED` for shipped orders too.
 - **A shipment is valid** while at least one of its numbers isn't marked.
-- **Falling back:** when nothing is handed over any more, or a cancelled order is restored, shipping becomes `PENDING`. The status set before shipping was replaced, so there's nothing else to return to. Staff or the channel move it on from there.
-- **Removed items aren't expected back:** `RETURNED` means every handed-over item that wasn't removed came back.
+- **Falling back:** when nothing is handed over any more, or a cancelled order is restored, shipping goes back to the last status before it: `PENDING`, `PREPARING`, `READY` or `SUSPENDED`, as the channel last had it (`channelStatus`, which shipping never overwrites). `PENDING` if there's none, e.g. after our own cancellation reached the channel. A status staff set that never reached the channel is lost.
+- **Removed items aren't expected back:** `RETURNED` means every item that wasn't removed came back. While one was never sent, it's `PARTIALLY_RETURNED`.
 - Only `PRODUCT` positions are shipped or returned; delivery isn't an item.
-- Several shipments may hold the same positions, e.g. a parcel sent again. Staff can change which positions a shipment holds at any time; shipments only serve this calculation.
+- Several shipments may hold the same items, e.g. a parcel sent again. See "Items of a parcel".
+- **Orders with items to send stay on the pending page, recorded or not** (`getWorklist()`), so nobody forgets a parcel. Recorded ones only while they're tracked: orders from the old database aren't, and staff can take one off by switching its tracking off.
 - `SUSPENDED` = on hold; the order can't be recorded.
 - `shippedAt` is when the first valid shipment appeared.
 
@@ -373,14 +420,16 @@ Calculated by one function after every change, first matching row wins:
 Both belong to positions and are independent of each other and of shipments. Staff enter what actually happened.
 
 - **`refunds` is the only place for money given back.** Payments only record money coming in.
-- **`refunds`:** money given back. `positionId` = an item or a delivery; empty = compensation.
+- **`refunds`:** money given back. `positionId` = an item or a delivery; empty = compensation. `quantity` = how many items it's for.
+  - Sending a refund again with the same id changes nothing. With other data it's a conflict that names what differs.
   - **Caps:** all refunds of one position together are at most what was charged for it (`chargedQuantity × unitPrice`). All item and delivery refunds together are at most the order's `total`. Both leave out items removed before recording. Compensation is at most what was paid, minus the item and delivery refunds already made. An item or delivery refund isn't lowered by compensation given earlier: the buyer is owed it either way. An unpaid cash-on-delivery order leaves no room for compensation.
-  - An item refund is at most the price of the items it refunds (`quantity` × `unitPrice`), so its amount and its quantity can't contradict each other.
+  - An item refund is at most the price of the items it refunds (`quantity` × `unitPrice`), so its amount and its quantity can't contradict each other. An item can be refunded in parts: the next part has `quantity` 0, and at most what's left of the price of the items refunded before.
   - Compensation doesn't change the order status.
   - The order status: item and delivery refunds add up to `total` → `REFUNDED`; any refund of an item or delivery → `PARTIALLY_REFUNDED`.
 - **`returnedQuantity`:** how many items of a position came back, refunded or not. Staff set the total (`setReturnedItems()`), so repeating it changes nothing and a lower number undoes it.
-- **Refunding an item that was handed over** also records it as returned. Staff can lower that number.
-- **Refunding an item that wasn't handed over** removes it (`removedQuantity`), as a cancellation would.
+- **Refunding items** takes the ones that already came back first, then the ones that weren't sent, then the sent ones:
+  - not sent → removed (`removedQuantity`); staff can restore them. With nothing left to send, shipping becomes `CANCELLED`, the channel is told, and tracking ends, also while the delivery isn't refunded;
+  - sent → also recorded as returned. Staff can lower that number.
 - Staff may record a return before the refund. The refund then keeps it.
 
 ### The three cases
@@ -389,7 +438,7 @@ Both belong to positions and are independent of each other and of shipments. Sta
 2. **Came back** (not collected, or wrong address):
    - recorded → refund → `RETURNED` or `PARTIALLY_RETURNED`;
    - not recorded → staff record it and refund, or mark the shipment and cancel;
-   - wrong address → staff mark the shipment, and it falls back to `PENDING` to `SUSPENDED`, or `SHIPPED` if another valid shipment exists.
+   - wrong address → staff mark the shipment, and it falls back to `PENDING` to `SUSPENDED`, or `SHIPPED` or `PARTIALLY_SHIPPED` if another valid shipment exists.
 3. **The buyer asks for a refund:** staff decide whether the items came back, then refund (recorded) or cancel (not recorded, nothing shipped).
 
 ## Tables
@@ -400,13 +449,13 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 |---|---|---|
 | `channels` | `type`, `externalId` (the account), `name`, `syncCursor?`, `lastSyncedAt?`, `disabledAt?`, `cancellationWindow` (`1d`), `retryWindow` (`3d`), `shippingWindow` (`3d`) | `type` + `externalId` |
 | `orders` | see below | `channelId` + `externalId` |
-| `positions` | `orderId`, `kind` (`PRODUCT`, `DELIVERY`), `offerId?`, `deliveryMethodId?`, `externalId?`, `title`, `imgSrc?`, `quantity`, `unitPrice`, `removedQuantity`, `restoredQuantity`, `sourceQuantity?`, `chargedQuantity?`, `refundedQuantity`, `returnedQuantity` | `orderId` + `externalId` |
+| `positions` | `orderId`, `kind` (`PRODUCT`, `DELIVERY`), `offerId?`, `deliveryMethodId?`, `externalId?`, `title`, `imgSrc?`, `quantity`, `unitPrice`, `removedQuantity`, `restoredQuantity`, `sourceQuantity?`, `chargedQuantity?`, `returnedQuantity` | `orderId` + `externalId` |
 | `payments` | `orderId`, `externalId?`, `status`, `amount`, `paidAt?`, `cancelledAt?` | `orderId` + `externalId` |
 | `fulfillments` | `orderId`, `status`, `channelStatus?`, `pushNeededAt?`, `recipientId`, `deliveryMethodId`, `pickupPointId?`, `packages`, `shippedAt?`, `deliveredAt?`, `returnedAt?`, `cancelledAt?` | `orderId` |
 | `shipments` | `orderId`, `externalId?` | `orderId` + `externalId` |
-| `shipment_positions` | `shipmentId`, `positionId` | both |
+| `shipment_positions` | `shipmentId`, `positionId`, `channelQuantity?` (empty = no count), `staffQuantity?` (empty = staff changed nothing) | `shipmentId` + `positionId` |
 | `tracking_numbers` | `shipmentId`, `number`, `carrier`, `source` (`CHANNEL`, `STAFF`), `onChannel`, `markedAt?`, `markedBy?` (`CHANNEL`, `STAFF`) | `shipmentId` + `number` |
-| `refunds` | `orderId`, `positionId?` (empty = compensation), `amount` | |
+| `refunds` | `orderId`, `positionId?` (empty = compensation), `quantity?` (empty = not items, 0 = another part of refunded ones), `amount` | |
 | `contacts` | `firstName?`, `lastName?`, `companyName?`, `email?`, `phoneNumber?`, `addressId?` | |
 | `pickup_points` | `externalId?`, `name?`, `description?`, `addressId` | |
 | `delivery_methods` | `channelId`, `externalId`, `name`, `productId?` (empty = not mapped yet) | `channelId` + `externalId` |
@@ -435,8 +484,9 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 - **Delivery as a position:** refunds, the total check and the receipt all work with one list of positions. Several delivery charges are several rows. A check constraint keeps the kinds right: `PRODUCT` has an offer, `DELIVERY` a delivery method.
 - **Shipments separate from fulfillment:** an order can have several parcels, each with its own numbers and items. The fulfillment keeps what's common: recipient, method, pickup point.
 - **`chargedQuantity` is set once, by recording,** to `quantity − removedQuantity`, and is frozen like the order's `total`. `removedQuantity` can't tell the two apart later: a refund of items that weren't handed over raises it too.
-- **`removedQuantity` instead of deleting:** the channel's removal stays a fact, and its meaning follows from the shipments. Staff's restoring is a fact of its own (`restoredQuantity`), so the next pull can't undo it.
-- **`onChannel` on tracking numbers:** the channel marks a number only when it disappears, so staff's unmarking isn't undone by the next pull.
+- **`sourceQuantity` and `removedQuantity`:** the first is what the channel says, the second what that means here, which follows from the parcels, the document and the refunds. Staff's restoring is a fact of its own (`restoredQuantity`), so the next pull can't undo it.
+- **`onChannel` on tracking numbers:** the channel marks a number only when it disappears, so staff's unmarking isn't undone by the next pull. For staff's own numbers it says whether the channel has them.
+- **Two counts on `shipment_positions`:** with one, nobody could tell staff's change from an old count of the channel, and the next pull would undo it.
 - **`tracked_orders` separate from the rules:** the save rules only change rows, `trackOrders` only fetches what it's given. Staff choose per order (`window`).
 - **`channelStatus` (last seen):** "newest wins" without timestamps, which Allegro doesn't give for shipping.
 - **`pushNeededAt` on the fulfillment:** a failed push would be lost if it was only logged or kept in memory. A date and not a yes/no, so a change made during a push isn't taken for sent.
@@ -448,7 +498,7 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 ## Future work
 
 - **Courier tracking.** Connect InPost, DPD, DHL, Orlen and Allegro One. WAE then sets `DELIVERED` and `PARTIALLY_DELIVERED` for shipped orders, and tracks them until they're delivered instead of for a fixed window.
-- **Staff add tracking numbers**, with a carrier, and WAE sends them to the channel.
+- **Staff add tracking numbers**, with a carrier, and WAE sends them to the channel. The contract, saving and `ordersToPush()` are ready. Left: a service that adds a shipment with source `STAFF`, its route and form, and the request in the Allegro adapter's `addTrackingNumbers()`.
 - **Refunds from channels.** Staff enter refunds by hand for now. Once a channel's refunds are connected, the adapter reports them as `refunds` rows. Then add `refunds.source`, so one refund isn't counted twice, and `refunds.paymentId` if the refunds page needs it.
 - **Correction documents in WAPRO** after a refund. The WAPRO package needs a large refactor first.
 - `order_events` (history of status changes), `settledAt` (when the courier transferred the money).
@@ -466,7 +516,7 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 ## The app around the core
 
 - **`@wae/channel`** has the channels, their windows and cursors, and the products of delivery methods. The API creates one channel per connected Allegro seller; `disabledAt` is set when the account is disconnected, and its orders stay.
-- **Sync job** (`apps/api/src/sync`): all channels every 5 minutes, and when staff ask for it. Only one runs at a time; a second request waits for the same result. A channel that fails doesn't stop the others. New pulls start 10 minutes before the cursor.
+- **Sync job** (`apps/api/src/sync`): all channels every 5 minutes, and when staff ask for it. Only one runs at a time; a second request waits for the same result. A channel that fails doesn't stop the others, and an order that can't be saved doesn't stop its channel. When a channel left orders out, the rest is saved, the sync reports it, and the cursor stays. New pulls start 10 minutes before the cursor.
 - **Every request that changes orders returns the changed orders**, so the web app replaces its copies instead of guessing.
 - **The web app** asks `@wae/kernel` what is possible and shows only that. It checks every answer with the contract's schemas.
 - An offer without a picture has `imgSrc: null`. It never unlinks the offer's products; a new title, or another picture, does.
@@ -476,7 +526,7 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 1. In `apps/api/.env` set `ALLEGRO_MOCKING_SERVICE_MODE=true`, `WAPRO_MOCKING_SERVICE_MODE=true`, and point `DB_FILE_PATH` and `ALLEGRO_STORE_PATH` to files that don't exist yet. The API creates them.
 2. `pnpm build`, then `pnpm dev:api` and `pnpm dev:web`.
 3. Connect an account with any name on *Allegro → Configuration*. The fake Allegro confirms it by itself.
-4. On *Test orders*, link everything to products, then record orders and change them "on Allegro": cancel, remove items, add or remove a parcel, break an order.
+4. On *Test orders*, link everything to products, then record orders and change them "on Allegro": cancel, remove items, add a parcel (also with only the first item) or remove one, break an order.
 
 The fake WAPRO has an invoice for every number that starts with `FV`, and a receipt for every number that starts with `P/`.
 
@@ -494,7 +544,7 @@ The old database is copied into a new file and never changed, so going back mean
 | Old data | What happens |
 |---|---|
 | Products, offers, links | Copied. Picture links get the size the adapter uses, or the next sync would unlink the products |
-| Recorded orders | Copied with their document. Their positions have no `externalId`, so items Allegro removes later don't show as "Refund needed", and every parcel counts as holding all of them |
+| Recorded orders | Copied with their document. Their positions have no `externalId`, so items Allegro removes later don't show as "Refund needed", and every parcel counts as holding some of them. Not tracked, so the ones without a parcel don't fill the pending page |
 | Cancelled orders | Copied, or they'd come back as pending. Their items come with the next sync |
 | Pending orders | Not copied: the first sync pulls them again, from `ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE`. Keep that date |
 

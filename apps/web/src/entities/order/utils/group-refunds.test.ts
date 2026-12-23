@@ -4,6 +4,7 @@ const refund = (id: string, ms: number) => ({
    id,
    orderId: 'order',
    positionId: id,
+   quantity: null,
    amount: 100,
    createdAt: new Date(ms),
    updatedAt: new Date(ms),

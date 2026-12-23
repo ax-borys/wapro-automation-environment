@@ -51,7 +51,14 @@ describe('isCancelledAfterShipping()', () => {
    const shipped = {
       status: 'PENDING' as const,
       fulfillment: { deliveredAt: null },
-      shipments: [{ trackingNumbers: [{ markedAt: null }] }],
+      shipments: [
+         {
+            items: [
+               { positionId: 'a', channelQuantity: null, staffQuantity: null },
+            ],
+            trackingNumbers: [{ markedAt: null }],
+         },
+      ],
       positions: [item, delivery],
    };
 

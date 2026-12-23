@@ -19,7 +19,13 @@ export async function trackOrders(
    { orders: tracked }: TrackOrdersInput,
 ): Promise<PulledOrders> {
    if (!tracked.length) {
-      return { orders: [], recordedOrders: [], failures: [], offers: [] };
+      return {
+         orders: [],
+         recordedOrders: [],
+         failures: [],
+         offers: [],
+         leftOut: null,
+      };
    }
 
    const { userAgent } = store.getState();

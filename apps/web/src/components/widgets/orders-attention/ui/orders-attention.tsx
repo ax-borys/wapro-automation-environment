@@ -1,8 +1,10 @@
 'use client';
 
 import { format } from 'date-fns';
+import type { Channel } from '@wae/contract';
+import { notSyncedSince } from '@wae/kernel';
 import { useCallback } from 'react';
-import { ArrowSquareOutIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, WarningIcon } from '@phosphor-icons/react';
 import { AutoDismiss } from '@/components/features/auto-dismiss';
 import { DismissFailure } from '@/components/features/dismiss-failure';
 import { Button } from '@/components/ui/button';
@@ -12,6 +14,7 @@ import {
    ItemContent,
    ItemDescription,
    ItemGroup,
+   ItemMedia,
    ItemTitle,
 } from '@/components/ui/item';
 import { Page, PageSection } from '@/components/ui/page';
@@ -24,6 +27,7 @@ import {
    useLoadOrders,
    useOrdersStore,
 } from '@/entities/order';
+import { fetchChannels } from '@/entities/channel';
 import { useLoaded } from '@/hooks/use-loaded';
 import { OrderToRefund } from './order-to-refund';
 
@@ -41,15 +45,16 @@ export function OrdersAttention() {
             return attention.toRefund;
          });
 
-         return { ids, failures };
+         return { ids, failures, channels: await fetchChannels() };
       }, [loadOrders]),
    );
 
    return (
       <Page className="max-w-6xl">
+         <LateChannels channels={data?.channels ?? []} />
          <PageSection
             title="Refunds to confirm"
-            description="The channel removed items of orders that already had a parcel or were delivered. Check that the buyer got the money back, then record it."
+            description="The channel cancelled items of orders that were already recorded. Check that the buyer got the money back, then record it."
          >
             {data ? (
                <OrdersToRefund ids={data.ids} />
@@ -72,6 +77,55 @@ export function OrdersAttention() {
          </PageSection>
       </Page>
    );
+}
+
+/** Channels whose syncing keeps failing: their orders here are old. */
+function LateChannels({ channels }: { channels: Array<Channel> }) {
+   const late = channels.flatMap((channel) => {
+      const since = notSyncedSince(channel);
+
+      return since ? [{ ...channel, since }] : [];
+   });
+
+   return late.length ? (
+      <ItemGroup className="gap-2">
+         {late.map(({ id, name, since, lastSyncedAt }) => (
+            <Item
+               key={id}
+               role="alert"
+               variant="outline"
+               className="items-start border-destructive/40 bg-destructive/5"
+            >
+               <ItemMedia variant="icon" className="text-destructive">
+                  <WarningIcon />
+               </ItemMedia>
+               <ItemContent>
+                  <ItemTitle>
+                     {name}:{' '}
+                     {lastSyncedAt
+                        ? `not synced since ${format(since, 'd MMM, HH:mm')}`
+                        : `never synced, connected ${format(since, 'd MMM, HH:mm')}`}
+                  </ItemTitle>
+                  <ItemDescription className="line-clamp-none">
+                     New orders and changes may be missing. Sync the orders to
+                     see why, or reconnect the account.
+                  </ItemDescription>
+               </ItemContent>
+            </Item>
+         ))}
+      </ItemGroup>
+   ) : null;
+}
+
+/** What a failure means for the order. */
+function consequenceOf({ orderId, isRecorded }: OpenFailure): string {
+   if (!orderId) {
+      return 'The order isn’t in Automata at all.';
+   }
+
+   return isRecorded
+      ? 'It’s recorded, but Automata doesn’t see its latest parcels and cancellations.'
+      : 'Automata has an older copy, which can’t be recorded until this is solved.';
 }
 
 function Nothing({ children }: { children: string }) {
@@ -131,9 +185,7 @@ function Failures({
                      </ItemTitle>
                      <ItemDescription className="line-clamp-none wrap-anywhere">
                         <span className="block">Reason: {reason}</span>
-                        {orderId
-                           ? 'Automata has an older copy, which can’t be recorded until this is solved.'
-                           : 'The order isn’t in Automata at all.'}
+                        {consequenceOf(failure)}
                      </ItemDescription>
                      {orderId ? null : (
                         <AutoDismiss failure={failure} onChanged={onChanged} />

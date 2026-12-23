@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { isRecorded } from '@wae/kernel';
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
 import {
    AppDialog,
@@ -15,16 +16,18 @@ import {
 } from '@/components/ui/app-dialog';
 import { Button } from '@/components/ui/button';
 import { QuantityInput } from '@/components/ui/quantity-input';
-import type { PositionModel } from '@/entities/order';
+import type { OrderModel, PositionModel } from '@/entities/order';
 import { useOrderChanges } from '@/entities/order';
 
-/** Keeps items in the order that the channel removed. */
+/** Keeps items in the order that the channel cancelled, or staff refunded. */
 export function RestoreItems({
+   order,
    position,
    max,
 }: {
+   order: OrderModel['original'];
    position: PositionModel;
-   /** How many items the channel removed. */
+   /** How many items can be kept, with the ones kept already. */
    max: number;
 }) {
    const { restoreItems } = useOrderChanges();
@@ -49,12 +52,12 @@ export function RestoreItems({
          <AppDialogContent>
             <AppDialogHeader>
                <AppDialogTitle>
-                  <ArrowCounterClockwiseIcon /> Restore removed items
+                  <ArrowCounterClockwiseIcon /> Restore items
                </AppDialogTitle>
                <AppDialogDescription>
-                  The channel removed these items and may have given the money
-                  back already. Restored items go on the document, so check that
-                  the buyer still pays for them.
+                  {isRecorded(order.status)
+                     ? 'Restored items stay in the order and are sent. A refund you recorded stays as it is.'
+                     : 'The channel cancelled these items and may have given the money back already. Restored items go on the document, so check that the buyer still pays for them.'}
                </AppDialogDescription>
             </AppDialogHeader>
             <div className="flex items-center gap-4 text-sm">

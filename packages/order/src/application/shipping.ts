@@ -29,7 +29,7 @@ export async function changeShippingStatus(
       const status = order.fulfillment?.status ?? order.status;
 
       throw businessRuleViolation(
-         `Order ${order.externalId} is ${status}: its shipping follows ` +
+         `Order ${order.externalId} is ${status}: its shipping follows items, ` +
             'shipments and returns now.',
       );
    }
@@ -67,7 +67,7 @@ export async function markTrackingNumbers(
       where: { id: { in: ids } },
       with: {
          shipment: {
-            with: { order: true, positions: true },
+            with: { order: { with: { positions: true } }, items: true },
          },
       },
    });
@@ -87,7 +87,7 @@ export async function markTrackingNumbers(
    );
 
    for (const { number, shipment } of changing) {
-      const problem = markingProblem(shipment.order, shipment.positions);
+      const problem = markingProblem(shipment.order, shipment);
 
       if (problem) {
          throw businessRuleViolation(`Can't change ${number}: ${problem}.`);
@@ -144,7 +144,7 @@ export async function setDelivered(
       return [order.id];
    }
 
-   const problem = input.delivered ? deliveryProblem(order) : null;
+   const problem = deliveryProblem(order);
 
    if (problem) {
       throw businessRuleViolation(`Order ${order.externalId} ${problem}.`);

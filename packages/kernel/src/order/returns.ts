@@ -1,24 +1,7 @@
 import type { Position } from '@wae/contract';
-import type { ShippingFacts } from './shipping-status';
-import { isValidShipment } from './shipping-status';
+import { leftQuantity } from './parcels';
 
 type CountedPosition = Pick<Position, 'quantity' | 'removedQuantity'>;
-
-/** Whether the buyer got the position's items: by parcel or by hand. */
-export const isPositionHandedOver = (
-   facts: Pick<ShippingFacts, 'shipments'> & {
-      fulfillment: Pick<ShippingFacts['fulfillment'], 'deliveredAt'> | null;
-   },
-   positionId: string,
-) =>
-   Boolean(facts.fulfillment?.deliveredAt) ||
-   facts.shipments
-      .filter(isValidShipment)
-      .some((s) => s.positions.some((p) => p.id === positionId));
-
-/** Items that weren't removed, so they can be refunded. */
-export const refundableQuantity = (position: CountedPosition) =>
-   position.quantity - position.removedQuantity;
 
 /**
  * What the order costs: items that weren't removed, and the delivery. Equals
@@ -27,9 +10,4 @@ export const refundableQuantity = (position: CountedPosition) =>
 export const orderTotalOf = (
    positions: Array<CountedPosition & Pick<Position, 'unitPrice'>>,
 ) =>
-   positions.reduce((sum, p) => sum + refundableQuantity(p) * p.unitPrice, 0);
-
-/** Items that may still come back: not removed, not returned. */
-export const returnableQuantity = (
-   position: CountedPosition & Pick<Position, 'returnedQuantity'>,
-) => refundableQuantity(position) - position.returnedQuantity;
+   positions.reduce((sum, p) => sum + leftQuantity(p) * p.unitPrice, 0);

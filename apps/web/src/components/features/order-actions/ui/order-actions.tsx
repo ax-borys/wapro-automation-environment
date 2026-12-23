@@ -184,7 +184,7 @@ function ShippingItems({ order }: { order: FullOrder }) {
                </DropdownMenuSubContent>
             </DropdownMenuSub>
          ) : null}
-         {isDelivered || deliveryProblem(order) === null ? (
+         {deliveryProblem(order) === null ? (
             <DropdownMenuItem
                onSelect={() =>
                   void setDelivered({

@@ -34,6 +34,7 @@ export function useOrderChanges() {
          setDocumentType: shown(orderChanges.setDocumentType),
          setShippingStatus: shown(orderChanges.setShippingStatus),
          markTrackingNumbers: shown(orderChanges.markTrackingNumbers),
+         setShipmentItems: shown(orderChanges.setShipmentItems),
          setDelivered: shown(orderChanges.setDelivered),
          restoreItems: shown(orderChanges.restoreItems),
          refund: shown(orderChanges.refund),

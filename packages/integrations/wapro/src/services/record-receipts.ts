@@ -2,7 +2,7 @@ import { eq, inArray, sql } from 'drizzle-orm';
 import { formatGrosze, toIsoDate } from '@wae/lib';
 import * as v from 'valibot';
 import type { Tx } from '../db';
-import { db } from '../db';
+import { askWapro } from '../db';
 import { productsTable, tradeDocumentsTable, unitsTable } from '../db/schema';
 import { errorOccured } from '../errors';
 import { describeWaproError } from '../errors/describe-wapro-error';
@@ -249,14 +249,18 @@ async function getUnits(
 /**
  * Creates the receipts in WAPRO, all or none, and hands their numbers to
  * `save` before WAPRO commits: when saving fails, WAPRO rolls back too. A
- * receipt WAPRO already has for the same order is used, not created again.
+ * receipt WAPRO already has for the same order is used, not created again. So
+ * staff can simply try again when WAPRO stopped answering halfway.
  */
 export async function recordReceipts<T>(
    receipts: Array<ReceiptInput>,
    save: (numbers: ReceiptNumbers) => Promise<T>,
 ): Promise<T> {
-   try {
-      return await db.transaction(async (tx) => {
+   // Undoing a lost transaction fails too, and would hide what went wrong.
+   const reasons: Array<unknown> = [];
+
+   const work = async (tx: Tx) => {
+      try {
          const units = await getUnits(tx, receipts);
          const numbers = new Map<string, string>();
 
@@ -267,7 +271,20 @@ export async function recordReceipts<T>(
             );
          }
 
-         return save(numbers);
+         return await save(numbers);
+      } catch (error) {
+         reasons.push(error);
+         throw error;
+      }
+   };
+
+   try {
+      return await askWapro(async (db) => {
+         try {
+            return await db.transaction(work);
+         } catch (error) {
+            throw reasons[0] ?? error;
+         }
       });
    } catch (error) {
       const message = describeWaproError(error);

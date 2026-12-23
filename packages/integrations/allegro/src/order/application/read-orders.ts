@@ -3,7 +3,13 @@ import { describeIssues, parseChannelOrders } from '@wae/kernel';
 import { chunk } from '@wae/lib';
 import * as v from 'valibot';
 import { REQUESTS_AT_ONCE } from '../../core';
-import { AllegroError, describeWithCause, isRateLimited } from '../../error';
+import {
+   AllegroError,
+   describeWithCause,
+   isOutage,
+   isRateLimited,
+   isUnanswered,
+} from '../../error';
 import { getOffersById } from '../../offer';
 import type { User } from '../../store/store';
 import { fetchShipments } from '../api';
@@ -19,6 +25,7 @@ const failureOf = (order: UncheckedOrder, reason: string): Failure => ({
    sourceUpdatedAt: new Date(order.updatedAt),
    cancelled: order.status === 'CANCELLED',
    reason,
+   recordedOrder: null,
 });
 
 /** Splits what Allegro sent into orders we can read and the others. */
@@ -56,24 +63,44 @@ const mayHaveShipments = ({ fulfillment }: RawOrder) =>
 /**
  * Adds the parcels. An order whose parcels can't be read is a failure, not an
  * order without parcels: WAE would take that for parcels that were removed.
- * When Allegro asks for a break the whole pull fails instead: nothing is wrong
- * with the orders, and the next pull reads them again.
+ * When Allegro itself has trouble, nothing is wrong with the order: it's left
+ * out, and the next pull reads it again. When Allegro asks for a break the whole
+ * pull fails.
  */
 async function addShipments(auth: AuthOptions, orders: Array<RawOrder>) {
    const complete: Array<{ order: RawOrder; shipments: Array<RawShipment> }> =
       [];
    const failures: Array<Failure> = [];
+   const leftOut: Array<string> = [];
+   let trouble = '';
+   let mustStop = false;
 
    const add = async (order: RawOrder) => {
-      try {
-         const shipments = mayHaveShipments(order)
-            ? await fetchShipments(auth, order.id)
-            : [];
+      if (!mayHaveShipments(order)) {
+         complete.push({ order, shipments: [] });
+         return;
+      }
 
-         complete.push({ order, shipments });
+      if (mustStop) {
+         leftOut.push(order.id);
+         return;
+      }
+
+      try {
+         complete.push({
+            order,
+            shipments: await fetchShipments(auth, order.id),
+         });
       } catch (error) {
          if (!(error instanceof AllegroError) || isRateLimited(error)) {
             throw error;
+         }
+
+         if (isOutage(error)) {
+            mustStop ||= isUnanswered(error);
+            trouble = describeWithCause(error);
+            leftOut.push(order.id);
+            return;
          }
 
          failures.push(failureOf(order, describeWithCause(error)));
@@ -84,7 +111,13 @@ async function addShipments(auth: AuthOptions, orders: Array<RawOrder>) {
       await Promise.all(batch.map((order) => add(order)));
    }
 
-   return { complete, failures };
+   return {
+      complete,
+      failures,
+      leftOut: leftOut.length
+         ? `Orders whose parcels Allegro couldn't give: ${leftOut.length}. ${trouble}`
+         : null,
+   };
 }
 
 /**
@@ -98,7 +131,10 @@ export async function readOrders(
    recordedIds: ReadonlySet<string> = new Set(),
 ): Promise<PulledOrders> {
    const checked = checkOrders(uncheckedOrders);
-   const { complete, failures } = await addShipments(auth, checked.readable);
+   const { complete, failures, leftOut } = await addShipments(
+      auth,
+      checked.readable,
+   );
 
    // A recorded order's titles and images are frozen.
    const offers = await getOffersById(
@@ -119,5 +155,6 @@ export async function readOrders(
       ...parsed,
       failures: [...checked.failures, ...failures, ...parsed.failures],
       offers,
+      leftOut,
    };
 }

@@ -1,7 +1,12 @@
 import type { FullOrder } from '@wae/contract';
 import { fullOrderSchema, idSchema } from '@wae/contract';
 import type { Tx } from '@wae/db';
-import { ordersTable, positionsTable } from '@wae/db';
+import {
+   CHANNEL_FULFILLMENT_STATUSES,
+   RECORDED_STATUSES,
+   ordersTable,
+   positionsTable,
+} from '@wae/db';
 import { isRefundNeeded } from '@wae/kernel';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as v from 'valibot';
@@ -31,14 +36,23 @@ const dateSchema = v.pipe(
    v.transform((value) => new Date(value)),
 );
 
+/** The shipping statuses of an order with items that have no parcel. */
+const UNSENT_STATUSES = [
+   ...CHANNEL_FULFILLMENT_STATUSES,
+   'PARTIALLY_SHIPPED',
+] as const;
+
 export const getWorklistInputSchema = v.object({
    /** Usually the start of today. */
    finishedSince: dateSchema,
 });
 
 /**
- * Orders waiting for a receipt or an invoice, plus the ones recorded or
- * cancelled since the given moment: staff see what they did, and can undo it.
+ * Orders staff aren't done with: ones waiting for a receipt or an invoice, and
+ * recorded ones with items to send. The last ones only while they're tracked,
+ * which leaves out orders from the old database and ones staff stopped
+ * following. Plus the ones recorded or cancelled since the given moment: staff
+ * see what they did, and can undo it.
  */
 export const getWorklist = (
    tx: Tx,
@@ -49,6 +63,13 @@ export const getWorklist = (
          { status: 'PENDING' },
          { recordedAt: { gte: finishedSince } },
          { cancelledAt: { gte: finishedSince } },
+         {
+            status: { in: [...RECORDED_STATUSES] },
+            fulfillment: { status: { in: [...UNSENT_STATUSES] } },
+            trackedOrder: {
+               OR: [{ until: { isNull: true } }, { until: { gt: new Date() } }],
+            },
+         },
       ],
    });
 

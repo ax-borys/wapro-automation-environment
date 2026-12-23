@@ -213,7 +213,7 @@ describe('schemas', () => {
                      deliveryMethod: true,
                   },
                },
-               shipments: { with: { positions: true, trackingNumbers: true } },
+               shipments: { with: { items: true, trackingNumbers: true } },
                fulfillment: {
                   with: {
                      recipient: true,
@@ -253,7 +253,7 @@ describe('schemas', () => {
          shipments: [
             {
                externalId: 'parcel',
-               positions: [{ id: productId }],
+               items: [{ positionId: productId, staffQuantity: null }],
                trackingNumbers: [{ number: 'TRACK1', markedBy: null }],
             },
          ],

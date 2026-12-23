@@ -51,6 +51,7 @@ const shippingLabels: Record<ShippingStatus, string> = {
    PREPARING: 'Being packed',
    READY: 'Ready to ship',
    SUSPENDED: 'On hold',
+   PARTIALLY_SHIPPED: 'Partly shipped',
    SHIPPED: 'Shipped',
    PARTIALLY_RETURNED: 'Partly returned',
    RETURNED: 'Returned',

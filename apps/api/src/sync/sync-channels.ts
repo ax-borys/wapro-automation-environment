@@ -1,18 +1,11 @@
 import { saveSyncCursor } from '@wae/channel';
-import type { PulledOrders } from '@wae/contract';
-import type { Tx } from '@wae/db';
 import { db } from '@wae/db';
-import { syncOffers, syncOffersInputSchema } from '@wae/offer';
-import {
-   ordersToTrack,
-   saveChannelOrders,
-   saveChannelOrdersInputSchema,
-} from '@wae/order';
-import * as v from 'valibot';
+import { ordersToTrack } from '@wae/order';
 import type { ConnectedChannel } from './accounts';
 import { connectedChannels } from './accounts';
 import { oneAtATime } from './one-at-a-time';
 import { pushShipping } from './push-shipping';
+import { savePulled } from './save-pulled';
 
 export type SyncResult = {
    channel: string;
@@ -20,21 +13,11 @@ export type SyncResult = {
    error: string | null;
 };
 
-/** What an adapter returned is outside input, so it's checked here. */
-async function savePulled(tx: Tx, channelId: string, pulled: PulledOrders) {
-   await syncOffers(
-      tx,
-      v.parse(syncOffersInputSchema, { channelId, offers: pulled.offers }),
-   );
-   await saveChannelOrders(
-      tx,
-      v.parse(saveChannelOrdersInputSchema, { channelId, ...pulled }),
-   );
-}
-
 /**
  * First tells the channel what staff changed, so that the pull already sees it.
- * Asks the channel outside any transaction, then saves all of it in one.
+ * The cursor moves last: if saving stops halfway, the next sync pulls the same
+ * orders again, and saving is safe to repeat. The same when the channel left
+ * orders out.
  */
 async function syncChannel(connected: ConnectedChannel) {
    const { channel, adapter } = connected;
@@ -47,12 +30,19 @@ async function syncChannel(connected: ConnectedChannel) {
       await db.transaction((tx) => ordersToTrack(tx, { channelId })),
    );
 
-   await db.transaction(async (tx) => {
-      // The later copy of an order wins.
-      await savePulled(tx, channelId, pulled);
-      await savePulled(tx, channelId, tracked);
-      await saveSyncCursor(tx, { channelId, syncCursor: pulled.nextCursor });
-   });
+   // The later copy of an order wins.
+   await savePulled(channelId, pulled);
+   await savePulled(channelId, tracked);
+
+   const leftOut = pulled.leftOut ?? tracked.leftOut;
+
+   if (leftOut) {
+      throw new Error(leftOut);
+   }
+
+   await db.transaction((tx) =>
+      saveSyncCursor(tx, { channelId, syncCursor: pulled.nextCursor }),
+   );
 }
 
 async function syncAll(): Promise<Array<SyncResult>> {

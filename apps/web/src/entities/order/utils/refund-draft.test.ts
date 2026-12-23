@@ -69,6 +69,7 @@ describe('refundLinesOf()', () => {
                id: 'refund',
                orderId: 'order',
                positionId: 'delivery',
+               quantity: 1,
                amount: 1000,
                createdAt: new Date(),
                updatedAt: new Date(),
@@ -90,7 +91,7 @@ describe('refundLinesOf()', () => {
             item('mug', {
                sourceQuantity: 1,
                removedQuantity: 1,
-               refundedQuantity: 1,
+               chargedQuantity: 1,
             }),
             delivery(1000),
          ],
@@ -99,6 +100,7 @@ describe('refundLinesOf()', () => {
                id: 'refund',
                orderId: 'order',
                positionId: 'mug',
+               quantity: 1,
                amount: 2000,
                createdAt: new Date(),
                updatedAt: new Date(),
@@ -161,5 +163,46 @@ describe('refundsOf()', () => {
       });
 
       expect(refundsOf(order, lines).problem).toContain('at most 0,00 zł');
+   });
+});
+
+describe('an item refunded in parts', () => {
+   const half = recorded({
+      positions: [item('mug', { removedQuantity: 1 }), delivery(1000)],
+      status: 'PARTIALLY_REFUNDED',
+      total: 5000,
+      refunds: [
+         {
+            id: 'refund',
+            orderId: 'order',
+            positionId: 'mug',
+            quantity: 1,
+            amount: 1500,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+         },
+      ],
+   });
+   const order = {
+      ...half,
+      positions: half.positions.map((p) =>
+         p.id === 'mug' ? { ...p, chargedQuantity: 2 } : p,
+      ),
+   };
+   const typed = (amount: string) =>
+      refundLinesOf(order).map((line) =>
+         line.title === 'mug' ? { ...line, amount } : line,
+      );
+
+   it('takes an amount without another item', () => {
+      expect(refundsOf(order, typed('5'))).toMatchObject({
+         refunds: [{ positionId: 'mug', amount: 500, quantity: 0 }],
+      });
+   });
+
+   it('is at most what was left of its price', () => {
+      expect(refundsOf(order, typed('5,01')).problem).toContain(
+         'higher than the price',
+      );
    });
 });

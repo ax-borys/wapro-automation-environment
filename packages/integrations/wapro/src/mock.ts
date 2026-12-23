@@ -14,6 +14,8 @@ const PRODUCTS = Array.from({ length: 15 }, (_, i) => ({
    stock: i * 10,
 }));
 
+export const checkWapro = () => Promise.resolve();
+
 export const getProducts = () => Promise.resolve(PRODUCTS);
 
 export const hasDocumentWithNumber = (number: string) =>

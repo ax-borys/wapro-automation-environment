@@ -10,6 +10,7 @@ export const isWaproMocked =
 
 export const {
    checkReceipt,
+   checkWapro,
    getProducts,
    hasDocumentWithNumber,
    recordReceipts,

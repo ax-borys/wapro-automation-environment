@@ -157,9 +157,9 @@ const mapShipments = (
                  },
               ]
             : [],
-         positionExternalIds: held.size
-            ? ids.filter((id) => held.has(id))
-            : ids,
+         positions: (held.size ? ids.filter((id) => held.has(id)) : ids).map(
+            (externalId) => ({ externalId, quantity: null }),
+         ),
       };
    });
 

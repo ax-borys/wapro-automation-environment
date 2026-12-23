@@ -293,12 +293,12 @@ const TABLES = [
    ], 'type + externalId'],
    ['tracked_orders', 'channel', 0, 1, [
       'id text PK', 'channelId text FK channels', 'externalId text',
-      'orderId text FK orders ?', 'sourceUpdatedAt time', 'until time ?',
+      'orderId text FK orders ?', 'sourceUpdatedAt time', 'until time ?', 'window seconds ?',
       'createdAt time', 'updatedAt time',
    ], 'channelId + externalId'],
    ['import_failures', 'channel', 0, 2, [
       'id text PK', 'channelId text FK channels', 'externalId text', 'reason text',
-      'dismissedAt time ?', 'createdAt time', 'updatedAt time',
+      'dismissedAt time ?', 'dismissWindow seconds ?', 'createdAt time', 'updatedAt time',
    ], 'channelId + externalId'],
    ['delivery_methods', 'channel', 0, 3, [
       'id text PK', 'channelId text FK channels', 'externalId text', 'name text',
@@ -325,7 +325,7 @@ const TABLES = [
       'offerId text FK offers ?', 'deliveryMethodId text FK delivery_methods ?',
       'externalId text ?', 'title text', 'imgSrc text ?', 'quantity int', 'unitPrice int',
       'removedQuantity int', 'restoredQuantity int', 'sourceQuantity int ?', 'chargedQuantity int ?',
-      'refundedQuantity int', 'returnedQuantity int', 'createdAt time', 'updatedAt time',
+      'returnedQuantity int', 'createdAt time', 'updatedAt time',
    ], 'orderId + externalId'],
    ['payments', 'money', 2, 1, [
       'id text PK', 'orderId text FK orders', 'externalId text ?',
@@ -335,12 +335,12 @@ const TABLES = [
    ], 'orderId + externalId'],
    ['refunds', 'money', 2, 2, [
       'id text PK', 'orderId text FK orders', 'positionId text FK positions ?',
-      'amount int', 'createdAt time', 'updatedAt time',
+      'quantity int ?', 'amount int', 'createdAt time', 'updatedAt time',
    ], null],
    ['fulfillments', 'shipping', 3, 0, [
       'id text PK', 'orderId text FK orders',
-      'status enum(PENDING|PREPARING|READY|SUSPENDED|SHIPPED|PARTIALLY_RETURNED|RETURNED|DELIVERED|CANCELLED)',
-      'channelStatus enum(PENDING|PREPARING|READY|SUSPENDED) ?', 'pushNeededAt time ?', 'recipientId text FK contacts',
+      'status enum(PENDING|PREPARING|READY|SUSPENDED|PARTIALLY_SHIPPED|SHIPPED|PARTIALLY_RETURNED|RETURNED|DELIVERED|CANCELLED)',
+      'channelStatus enum(PENDING|PREPARING|READY|SUSPENDED|CANCELLED) ?', 'pushNeededAt time ?', 'recipientId text FK contacts',
       'deliveryMethodId text FK delivery_methods', 'pickupPointId text FK pickup_points ?',
       'packages int', 'shippedAt time ?', 'deliveredAt time ?', 'returnedAt time ?',
       'cancelledAt time ?', 'createdAt time', 'updatedAt time',
@@ -350,6 +350,7 @@ const TABLES = [
    ], 'orderId + externalId'],
    ['shipment_positions', 'shipping', 3, 2, [
       'id text PK', 'shipmentId text FK shipments', 'positionId text FK positions',
+      'channelQuantity int ?', 'staffQuantity int ?',
    ], 'shipmentId + positionId'],
    ['tracking_numbers', 'shipping', 3, 3, [
       'id text PK', 'shipmentId text FK shipments', 'number text', 'carrier text',
@@ -733,15 +734,31 @@ const handedOver = (s) => isValid(s) || s.delivered;
 const isRecorded = (s) => RECORDED.includes(s.status);
 const canRefund = (s) => s.status === 'RECORDED' || s.status === 'PARTIALLY_REFUNDED';
 
-/** A shipment, valid or not, or delivered: WAE never refunds by itself. */
-const staffConfirmRefund = (s) => s.shipments !== 'none' || s.delivered;
-
-/** "Refund needed", as isRefundNeeded() in @wae/kernel. */
+/**
+ * unrefunded: items cancelled on the channel that are still in the order. A
+ * document holds them ("Refund needed"), or before recording a valid parcel.
+ */
 const isUnrefunded = (s) => s.unrefunded !== 'none' && !s.refundConfirmed;
-const refundNeeded = (s) => canRefund(s) && staffConfirmRefund(s) && isUnrefunded(s);
+const refundNeeded = (s) => canRefund(s) && isUnrefunded(s);
+const isHeld = (s) => s.status === 'PENDING' && isUnrefunded(s);
+
+/** A parcel that's valid again holds its items, so they're back in the order. */
+function giveBackHeld(n, notes) {
+   if (n.status !== 'PENDING' || n.removed !== 'all') return;
+   n.removed = 'none';
+   n.unrefunded = 'all';
+   n.refundConfirmed = false;
+   notes.push('The parcel holds its items again, so they\'re back in the order, still cancelled on the channel.');
+}
+
+/** An item that no valid parcel holds. */
+const isPartlySent = (s) => s.partly && isValid(s) && !s.delivered;
 
 /** Every item is refunded. The order is REFUNDED once the delivery is too. */
-const itemsRefunded = (s) => (s.unrefunded === 'all' && s.refundConfirmed) || s.removed === 'all';
+const itemsRefunded = (s) => s.refunded === 'all';
+
+/** Items a refund removed. Ones removed before recording aren't on the document. */
+const leftWithRefund = (s) => isRecorded(s) && s.removed !== 'none' && s.refunded !== 'none';
 
 /** The order status after a refund of items or the delivery. */
 const statusAfterRefund = (s) => (itemsRefunded(s) && s.deliveryRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED');
@@ -761,13 +778,16 @@ function confirmNeededRefund(s, n, t, notes, withDelivery) {
       }
    }
    n.status = statusAfterRefund(n);
-   if (n.status === 'REFUNDED') notes.push('Everything is refunded, so the order is no longer tracked. REFUNDED is final.');
+   if (n.status === 'REFUNDED') notes.push('Everything is refunded. REFUNDED is final.');
    notes.push(`Order status: ${n.status}. Shipping: ${shippingOf(n)}.`);
 }
 
 /** What a refund of items does to them. */
 function takeBackItems(s, n, t, notes, all) {
-   if (t.ask('Are the items handed over now (a valid shipment, or delivered)?', handedOver(s), 'Also recorded as returned (staff can undo it)', 'Removed instead (removedQuantity), like a cancellation')) {
+   n.refunded = all || s.refunded === 'all' ? 'all' : 'some';
+   if (all) n.restored = 'none';
+   if (isPartlySent(s)) notes.push('Items that weren\'t sent are taken first, and removed. The sent ones are recorded as returned.');
+   if (t.ask('Are the items handed over now (a valid shipment, or delivered)?', handedOver(s), 'Also recorded as returned (staff can undo it)', 'Removed instead (removedQuantity); staff can restore them')) {
       n.returns = all || s.returns === 'all' ? 'all' : 'some';
       notes.push('The items are also recorded as returned. If they never come back, staff undo the return and the refund stays.');
    } else {
@@ -781,23 +801,25 @@ function shippingOf(s) {
    const handed = handedOver(s);
    if (!handed && (s.status === 'CANCELLED' || s.removed === 'all')) return 'CANCELLED';
    if (!handed) return s.pre;
-   if (s.returns === 'all') return 'RETURNED';
-   if (s.returns === 'some') return 'PARTIALLY_RETURNED';
+   if (s.returns === 'all' && !isPartlySent(s)) return 'RETURNED';
+   if (s.returns !== 'none') return 'PARTIALLY_RETURNED';
    if (s.delivered) return 'DELIVERED';
-   return 'SHIPPED';
+   return isPartlySent(s) ? 'PARTIALLY_SHIPPED' : 'SHIPPED';
 }
 
 /** The order's row in tracked_orders. */
 function trackingOf(s) {
-   if (s.untracked) return 'not tracked';
-   if (s.failure && !s.dismissed) return 'until now + retry window';
-   if (s.status === 'REFUNDED') return 'not tracked';
+   if (s.window === 'off') return 'ended (staff switched it off)';
+   if (s.window === 'always') return 'no end (staff chose it)';
+   if (s.failure && !s.dismissed) return 'no end';
+   if (s.ranOut) return 'ended (the window ran out)';
    if (s.status === 'CANCELLED') {
-      return s.cancelledBy === 'CHANNEL' ? 'until cancelledAt + cancellation window' : 'not tracked';
+      return s.cancelledBy === 'CHANNEL' ? 'until cancelledAt + cancellation window' : 'ended';
    }
    const shipping = shippingOf(s);
-   if (shipping === 'RETURNED' || shipping === 'DELIVERED') return 'not tracked';
-   if (isValid(s)) return 'until shippedAt + shipping window';
+   if (shipping === 'RETURNED' || shipping === 'DELIVERED') return 'ended';
+   if (shipping === 'CANCELLED' && isRecorded(s)) return 'ended (nothing left to send)';
+   if (isValid(s) && !isPartlySent(s)) return 'until the latest parcel + shipping window';
    return 'no end';
 }
 
@@ -805,12 +827,14 @@ const DEFAULT_STATE = {
    status: 'PENDING',
    cancelledBy: null,
    shipments: 'none',
+   partly: false,
    delivered: false,
    returns: 'none',
    removed: 'none',
    restored: 'none',
    unrefunded: 'none',
    refundConfirmed: false,
+   refunded: 'none',
    deliveryRefunded: false,
    pre: 'READY',
    lastSeen: 'READY',
@@ -819,7 +843,8 @@ const DEFAULT_STATE = {
    mapped: true,
    channelCancelled: false,
    sourceCancelled: false,
-   untracked: false,
+   ranOut: false,
+   window: 'default',
 };
 
 const CANCELLED_BY = { 'CANCELLED:STAFF': 'STAFF', 'CANCELLED:CHANNEL': 'CHANNEL' };
@@ -839,12 +864,12 @@ function startingPoint(s) {
       sourceCancelled: byChannel,
       returns: handedOver(s) ? refunded : 'none',
       removed: handedOver(s) ? 'none' : refunded,
+      refunded,
       deliveryRefunded: s.status === 'REFUNDED',
       restored: 'none',
       unrefunded: 'none',
       refundConfirmed: false,
-      untracked: false,
-      ...(isRecorded(s) && { failure: false, dismissed: false }),
+      ranOut: false,
    });
 }
 
@@ -860,12 +885,12 @@ const FIELDS = {
       label: 'Sent?',
       options: (s) => [
          ['none', 'Not sent'],
-         ...(s.status === 'CANCELLED' ? [] : [['one', 'Shipped, one parcel'], ['several', 'Shipped, two parcels']]),
+         ...(s.status === 'CANCELLED' ? [] : [['one', 'Shipped, one parcel'], ['partly', 'Partly shipped, one parcel'], ['several', 'Shipped, two parcels']]),
          ['marked', 'Parcel marked invalid'],
          ...(s.status === 'CANCELLED' ? [] : [['delivered', 'Delivered without a parcel']]),
       ],
-      get: (s) => (s.delivered ? 'delivered' : s.shipments),
-      set: (s, v) => startingPoint({ ...s, delivered: v === 'delivered', shipments: v === 'delivered' ? 'none' : v }),
+      get: (s) => (s.delivered ? 'delivered' : isPartlySent(s) && s.shipments === 'one' ? 'partly' : s.shipments),
+      set: (s, v) => startingPoint({ ...s, delivered: v === 'delivered', partly: v === 'partly', shipments: { delivered: 'none', partly: 'one' }[v] ?? v }),
    },
    pre: {
       label: 'Shipping status',
@@ -883,7 +908,7 @@ const FIELDS = {
       label: 'Last import',
       options: () => [['passed', 'Passed'], ['failed', 'Failed'], ['dismissed', 'Failed, dismissed by staff']],
       get: (s) => (s.failure ? (s.dismissed ? 'dismissed' : 'failed') : 'passed'),
-      set: (s, v) => ({ ...s, failure: v !== 'passed', dismissed: v === 'dismissed', untracked: v === 'dismissed' }),
+      set: (s, v) => ({ ...s, failure: v !== 'passed', dismissed: v === 'dismissed' }),
    },
    mapped: {
       label: 'Offers and paid delivery mapped to products',
@@ -912,6 +937,8 @@ const takesLastAway = (s) => isPending(s) && s.shipments === 'one' && !s.deliver
 
 /** The fields each event's outcome depends on. Only these are shown. */
 const EVENT_FIELDS = {
+   channelChangesItems: () => ['sent'],
+   setItems: () => ['sent'],
    channelCancels: (s) => (isPending(s) ? ['status', 'sent', ...(handedOver(s) ? [] : ['restored'])] : ['status']),
    channelTakesBack: () => ['status'],
    channelStatus: (s, p) => (PRE.includes(p.to) ? ['lastSeen', 'status', ...(isFinal(s) ? [] : ['sent'])] : []),
@@ -920,9 +947,9 @@ const EVENT_FIELDS = {
    channelRemovesPosition: (s) => (s.status === 'REFUNDED' ? ['status'] : ['status', 'sent']),
    channelPutsBack: () => [],
    channelData: (s, p) => (isRecorded(s) || p.what !== 'contact' ? ['status'] : ['status', 'sent']),
-   importFails: () => ['status'],
+   importFails: (s) => ['status', ...(isRecorded(s) ? [] : ['lastImport'])],
    importPasses: () => ['lastImport'],
-   windowExpires: (s) => ['status', ...(isFinal(s) ? [] : ['sent']), ...(isRecorded(s) ? [] : ['lastImport'])],
+   windowExpires: (s) => ['status', ...(isFinal(s) ? [] : ['sent']), 'lastImport'],
    record: (s) => (isPending(s) ? ['status', 'lastImport', ...(handedOver(s) ? [] : ['pre']), 'mapped'] : ['status']),
    cancel: (s) => (isPending(s) ? ['status', 'sent'] : ['status']),
    restore: () => ['status'],
@@ -937,14 +964,13 @@ const EVENT_FIELDS = {
    recordReturn: () => ['sent'],
    undoReturn: () => [],
    dismiss: () => ['lastImport'],
-   untrack: () => [],
-   track: () => [],
+   chooseTracking: () => ['status', 'sent'],
 };
 
 /** Events that need an earlier one: why they can't be picked yet. */
 const EVENT_NEEDS = {
-   channelPutsBack: (s) => (refundNeeded(s) || s.restored !== 'none' || (!isRecorded(s) && s.removed !== 'none') ? null : 'nothing removed'),
-   restoreItems: (s) => (s.removed === 'none' ? 'nothing removed' : null),
+   channelPutsBack: (s) => (refundNeeded(s) || isHeld(s) || s.restored !== 'none' || (!isRecorded(s) && s.removed !== 'none') ? null : 'nothing removed'),
+   restoreItems: (s) => ((isRecorded(s) ? leftWithRefund(s) : s.removed !== 'none') || isUnrefunded(s) ? null : 'nothing removed'),
    confirmRefund: (s) => (refundNeeded(s) ? null : 'no refund needed'),
    undoReturn: (s) => (s.returns === 'none' ? 'nothing returned' : null),
 };
@@ -954,14 +980,15 @@ function soFarOf(s) {
    const some = { some: 'Some', all: 'All' };
    const lines = [];
    if (refundNeeded(s)) lines.push(`<b>Refund needed:</b> the channel removed ${s.unrefunded} items`);
-   else if (canRefund(s) && isUnrefunded(s)) lines.push(`The channel removed ${s.unrefunded} items: the next pull refunds them`);
+   if (isHeld(s)) lines.push(`${some[s.unrefunded]} items cancelled on the channel, but still held by a parcel or the buyer`);
    if (s.returns !== 'none') lines.push(`${some[s.returns]} items returned`);
    if (s.removed !== 'none') lines.push(`${some[s.removed]} items removed`);
-   if (s.restored !== 'none') lines.push(`${some[s.restored]} items removed by the channel, but restored by staff`);
+   if (s.restored !== 'none') lines.push(`${some[s.restored]} items restored by staff`);
    if (s.deliveryRefunded) lines.push('Delivery refunded');
    if (s.failure) lines.push(s.dismissed ? 'Failed import, dismissed' : 'Failed import');
    if (s.channelCancelled && s.status !== 'CANCELLED') lines.push('The channel shows it cancelled');
-   if (s.untracked) lines.push('Not in tracked_orders');
+   if (s.ranOut) lines.push('No longer tracked: its window ran out');
+   if (s.window !== 'default') lines.push(`Tracking chosen by staff: ${s.window}`);
    return lines;
 }
 
@@ -983,13 +1010,13 @@ const GO_ON = 'Continue';
 
 /** Shared by everything that can take the last handed-over shipment away. */
 function afterHandOverChange(n, t, notes) {
-   if (t.ask('Is anything still handed over?', handedOver(n), 'Shipping stays SHIPPED, or returned', 'Continue')) {
-      notes.push('Another valid shipment remains, so shipping is still shipped or returned.');
+   if (t.ask('Is anything still handed over?', handedOver(n), 'Shipping still follows from the other parcel', 'Continue')) {
+      notes.push(`Another valid shipment remains. Items without a count are split between the valid parcels again. Shipping: ${shippingOf(n)}.`);
       return;
    }
-   n.untracked = false;
-   // The stored status came from the shipment, so there's nothing to go back to.
-   n.pre = 'PENDING';
+   n.ranOut = false;
+   // Shipping never overwrites the status last seen on the channel.
+   n.pre = n.lastSeen;
    notes.push(`Nothing is handed over now: shipping falls back to ${shippingOf(n)}, and the order is tracked again with no end.`);
    if (t.ask(
       'Does the channel show the order cancelled, with that cancellation not counted yet?',
@@ -1000,7 +1027,19 @@ function afterHandOverChange(n, t, notes) {
       n.status = 'CANCELLED';
       n.cancelledBy = 'CHANNEL';
       n.sourceCancelled = true;
+      n.unrefunded = 'none';
       notes.push('The channel\'s waiting cancellation applies: the order is cancelled by the channel.');
+      return;
+   }
+   if (isRecorded(n) && n.refunded !== 'none' && n.returns === 'none' && n.restored === 'none') {
+      n.removed = n.refunded;
+      notes.push(`The refunded items leave the order: nothing holds them any more. Shipping: ${shippingOf(n)}.`);
+      return;
+   }
+   if (isHeld(n)) {
+      n.removed = n.unrefunded;
+      n.unrefunded = 'none';
+      notes.push(`Nothing holds the items cancelled on the channel any more, so they're removed. Shipping: ${shippingOf(n)}. Staff can still restore them.`);
    }
 }
 
@@ -1010,15 +1049,22 @@ const EVENTS = [
       id: 'channelCancels', group: 'Channel', label: 'The channel cancels the order',
       run(s, p, t, n) {
          n.channelCancelled = true;
-         if (t.ask('Is the order recorded or refunded?', RECORDED.includes(s.status), 'Ignored: after recording only staff cancel', GO_ON)) {
-            return end('ignored', 'Ignored: after recording only staff cancel', ['The order card shows the channel\'s cancellation.']);
+         if (t.ask('Is it fully refunded?', s.status === 'REFUNDED', 'Nothing changes', GO_ON)) {
+            return end('ignored', 'Nothing changes: everything is refunded');
          }
-         if (t.ask('Is it already cancelled?', s.status === 'CANCELLED', 'Nothing changes', GO_ON)) {
+         if (t.ask('Is the order recorded?', isRecorded(s), 'Nothing is left on the channel: it needs a refund', GO_ON)) {
+            n.unrefunded = 'all';
+            n.refundConfirmed = itemsRefunded(s);
+            return end('applied', 'Refund needed', ['A cancelled order has no items left (sourceQuantity 0).', 'WAE never refunds by itself: staff confirm it.']);
+         }
+         if (t.ask('Is it already cancelled?', s.status === 'CANCELLED', 'It stays cancelled, and the buyer\'s cancellation is remembered', GO_ON)) {
             n.sourceCancelled = true;
-            return end('ignored', 'Nothing changes');
+            return end('ignored', 'Stays cancelled', s.cancelledBy === 'STAFF' ? ['The order card says that the buyer cancelled it too.'] : []);
          }
-         if (t.ask('Has anything been handed over (a valid shipment, or delivered)?', handedOver(s), 'Ignored and not counted, until staff mark the shipment or clear the delivery', GO_ON)) {
-            return end('ignored', 'Ignored for now, and not counted', ['It applies once nothing is handed over any more, if the channel still shows it cancelled.', 'The order card shows the channel\'s cancellation.']);
+         if (t.ask('Has anything been handed over (a valid shipment, or delivered)?', handedOver(s), 'Shown on the order card, but not counted yet', GO_ON)) {
+            n.unrefunded = 'all';
+            n.refundConfirmed = false;
+            return end('applied', 'Shown on the order card: staff decide', ['Nothing is left on the channel (sourceQuantity 0).', 'Parcel can still be stopped: staff mark its number, and the cancellation applies.', 'It can\'t: staff record the order, which then shows "Refund needed".']);
          }
          if (t.ask('Did this cancellation count before (staff restored the order since)?', s.sourceCancelled, 'Ignored: a channel cancellation counts once', GO_ON)) {
             return end('ignored', 'Ignored: it counts once, and staff restored the order');
@@ -1029,7 +1075,7 @@ const EVENTS = [
          return end('applied', 'Cancelled by the channel', [
             'cancelledAt, cancelledBy = CHANNEL and sourceCancelledAt are set.',
             'Shipping becomes CANCELLED.',
-            'Tracked until now + the cancellation window (default 1d), so the channel can take it back. With 0d the row is deleted at once.',
+            'Tracked until now + the cancellation window (default 1d), so the channel can take it back. 0 = over at once, -1 = never over.',
          ]);
       },
    },
@@ -1040,19 +1086,20 @@ const EVENTS = [
          n.channelCancelled = false;
          if (!t.ask('Is the order cancelled?', s.status === 'CANCELLED', GO_ON, 'Only remembered: a new cancellation will count again')) {
             n.sourceCancelled = false;
-            return end('applied', 'Only remembered', ['sourceCancelledAt is cleared, so a new cancellation by the channel counts again.']);
+            if (!n.refundConfirmed) n.unrefunded = 'none';
+            return end('applied', 'The items count as there again', ['"Refund needed", or the warning on a shipped order, goes away. A refund that was made stays.', 'sourceCancelledAt is cleared, so a new cancellation by the channel counts again.']);
          }
          if (!t.ask('Did the channel cancel it?', s.cancelledBy === 'CHANNEL', GO_ON, 'Stays cancelled: staff cancelled it')) {
             return end('ignored', 'Stays cancelled: staff cancelled it');
          }
          if (!t.ask('Is the cancellation window still running?', p.window === 'in', GO_ON, 'Never seen: no longer tracked, so it stays cancelled')) {
-            return end('ignored', 'Never seen: stays cancelled', ['The window ran out, so the order is no longer in tracked_orders and WAE doesn\'t fetch it.']);
+            return end('ignored', 'Never seen: stays cancelled', ['The window ran out, so the order is no longer tracked and WAE doesn\'t fetch it.']);
          }
          n.status = 'PENDING';
          n.cancelledBy = null;
          n.sourceCancelled = false;
-         n.untracked = false;
-         n.pre = 'PENDING';
+         n.ranOut = false;
+         n.pre = s.lastSeen;
          return end('applied', 'Restored by the channel', [
             'cancelledAt, cancelledBy and sourceCancelledAt are cleared.',
             `Shipping is calculated again: ${shippingOf(n)}.`,
@@ -1071,7 +1118,7 @@ const EVENTS = [
             return end('ignored', 'Nothing changes: the channel didn\'t change it', ['WAE\'s status stays, also when staff changed it in the meantime.']);
          }
          n.lastSeen = p.to;
-         if (t.ask('Is the order cancelled or fully refunded?', s.status === 'CANCELLED' || s.status === 'REFUNDED', 'Only last seen is updated', GO_ON)) {
+         if (t.ask('Is the order cancelled, or nothing left to send?', shippingOf(s) === 'CANCELLED', 'Only last seen is updated', GO_ON)) {
             return end('ignored', 'Only last seen is updated');
          }
          if (t.ask('Has anything been handed over?', handedOver(s), 'Only last seen is updated', GO_ON)) {
@@ -1083,7 +1130,8 @@ const EVENTS = [
    },
    {
       id: 'channelAddsNumber', group: 'Channel', label: 'The channel adds a tracking number',
-      params: [['kind', 'Which number', [['new', 'A new number'], ['channelMarked', 'The invalid one, marked by the channel'], ['staffMarked', 'The invalid one, marked by staff']], (s) => s.shipments === 'marked']],
+      params: [['kind', 'Which number', [['new', 'A new number'], ['channelMarked', 'The invalid one, marked by the channel'], ['staffMarked', 'The invalid one, marked by staff']], (s) => s.shipments === 'marked'],
+         ['holds', 'Its items', [['all', 'With it, every item has a parcel'], ['some', 'An item still has no parcel']], (s, p) => s.status !== 'CANCELLED' && (p.kind ?? 'new') === 'new']],
       run(s, p, t, n) {
          if (t.ask('Is the order cancelled?', s.status === 'CANCELLED', 'Saved already marked by the channel', GO_ON)) {
             return end('applied', 'Saved, already marked by the channel', ['The order stays cancelled: the number doesn\'t count.', 'The order card shows it. After restoring the order, staff can unmark it.']);
@@ -1102,13 +1150,18 @@ const EVENTS = [
          }
          const first = !isValid(s);
          n.shipments = first ? 'one' : 'several';
+         n.ranOut = false;
+         if (p.kind !== 'channelMarked') n.partly = !t.ask('Is every item in a valid parcel now?', p.holds === 'all', 'Shipped', 'Partly shipped');
          if (t.ask('Was the order delivered without a shipment?', s.delivered, 'Saved, and the order stays DELIVERED', GO_ON)) {
             return end('applied', 'Saved; the order stays DELIVERED', ['Staff saw the handover, which is newer than a tracking number.']);
          }
+         const back = [];
+         if (p.kind === 'channelMarked') giveBackHeld(n, back);
          return end('applied', p.kind !== 'channelMarked' ? 'A new valid shipment' : 'The shipment is valid again', [
-            p.kind !== 'channelMarked' ? 'Allegro: one shipment per number, holding the items Allegro lists.' : 'The channel\'s mark is undone.',
+            ...back,
+            p.kind !== 'channelMarked' ? 'Allegro: one shipment per number, holding the items Allegro lists. It gives no counts, so WAE splits them.' : 'The channel\'s mark is undone.',
             `Shipping becomes ${shippingOf(n)}.`,
-            first ? 'shippedAt is set. Tracked until shippedAt + the shipping window (default 3d).' : 'Tracking doesn\'t change.',
+            isPartlySent(n) ? 'An item has no parcel yet, so the order is tracked with no end.' : 'Tracked until this parcel + the shipping window (default 3d).',
          ]);
       },
    },
@@ -1132,7 +1185,7 @@ const EVENTS = [
       id: 'channelRemovesPosition', group: 'Channel', label: 'The channel removes items',
       params: [
          ['amount', 'How many', [['some', 'Some items'], ['all', 'All items']], (s) => s.status !== 'REFUNDED' && s.restored !== 'all'],
-         ['confirmed', 'Staff confirmed the refund', 'bool', (s) => canRefund(s) && staffConfirmRefund(s) && !itemsRefunded(s) && s.restored !== 'all'],
+         ['confirmed', 'Staff confirmed the refund', 'bool', (s) => canRefund(s) && !itemsRefunded(s) && s.restored !== 'all'],
          ['delivery', 'Delivery refunded too', 'bool', (s, p) => Boolean(p.confirmed) && p.amount === 'all' && s.restored === 'none' && !s.deliveryRefunded, true],
       ],
       run(s, p, t, n) {
@@ -1149,33 +1202,31 @@ const EVENTS = [
             if (t.ask('Are all items already removed and refunded?', itemsRefunded(s), 'Nothing changes: nothing is left to remove', GO_ON)) {
                return end('ignored', 'Nothing changes', ['Each removal is refunded once.']);
             }
-            if (t.ask('Does the order have a shipment (valid or not), or was it delivered?', staffConfirmRefund(s), 'Refund needed: staff confirm it', 'Refunded by WAE itself')) {
-               n.refundConfirmed = false;
-               n.unrefunded = all || s.unrefunded === 'all' ? 'all' : 'some';
-               if (t.ask('Did staff confirm the refund?', p.confirmed, 'Refunded', 'The order waits, showing "Refund needed"')) {
-                  const notes = [];
-                  confirmNeededRefund({ ...n }, n, t, notes, p.delivery);
-                  return end('applied', 'Refund confirmed by staff', notes);
-               }
-               return end('applied', 'Refund needed', ['Only sourceQuantity is stored: no refund yet, and the order and its shipping don\'t change.', 'The order shows "Refund needed" until staff confirm the refund, or the channel puts the items back.']);
+            n.refundConfirmed = false;
+            n.unrefunded = all || s.unrefunded === 'all' ? 'all' : 'some';
+            if (t.ask('Did staff confirm the refund?', p.confirmed, 'Refunded', 'The order waits, showing "Refund needed"')) {
+               const notes = [];
+               confirmNeededRefund({ ...n }, n, t, notes, p.delivery);
+               return end('applied', 'Refund confirmed by staff', notes);
             }
-            n.unrefunded = 'none';
-            n.removed = all || s.removed === 'all' ? 'all' : 'some';
-            if (all) n.deliveryRefunded = true;
-            n.status = statusAfterRefund(n);
-            const notes = ['A refunds row is created for the removed items.', 'Nothing was handed over, so they are removed (removedQuantity).'];
-            if (all) notes.push('No items are left and nothing was sent, so WAE refunds the delivery too. The order is no longer tracked.');
-            notes.push(`Order status: ${n.status}. Shipping: ${shippingOf(n)}.`);
-            return end('applied', 'A refund for the removed items', notes);
+            return end('applied', 'Refund needed', ['WAE never refunds by itself, shipped or not. Only sourceQuantity is stored: the document holds the items, so the order and its shipping don\'t change.', 'The order shows "Refund needed" until staff confirm the refund or restore the items, or the channel puts them back.']);
+         }
+         if (t.ask('Does a valid parcel hold them, or does the buyer have them?', handedOver(s), 'They stay in the order, marked as cancelled on the channel', GO_ON)) {
+            const notes = ['Only sourceQuantity changes. The order card says how many were cancelled on the channel.', 'Staff mark the parcel, or take the items out of it: then they\'re removed.', 'Left as it is, they\'re recorded, and the order shows "Refund needed" at once.'];
+            if (all && isPartlySent(s)) {
+               n.partly = false;
+               n.removed = 'some';
+               notes.push('The items without a parcel are removed.');
+            }
+            n.unrefunded = all || s.unrefunded === 'all' ? 'all' : 'some';
+            n.refundConfirmed = false;
+            return end('applied', 'Cancelled on the channel, still in the order', [...notes, `Shipping: ${shippingOf(n)}.`]);
          }
          n.removed = all ? 'all' : s.removed === 'all' ? 'all' : 'some';
-         if (t.ask('Are the items handed over (in a valid shipment, or delivered)?', handedOver(s), 'Stored, but doesn\'t count yet: staff decide', 'Removed: not shipped, not on the receipt')) {
-            return end('applied', 'Stored, but it doesn\'t count yet', ['removedQuantity is stored on the position.', 'Staff decide: mark the shipment, wait for the return, or something else.', 'The order card shows the removal. Once nothing is handed over, it applies by itself.']);
-         }
          return end('applied', all ? 'All items removed' : 'Items removed', [
-            'removedQuantity is stored on the position. Staff can restore the items until the order is recorded.',
+            'removedQuantity is stored on the position. Staff can restore the items until the order is recorded: after that they aren\'t on the document.',
             ...(s.restored === 'some' ? ['The items staff restored earlier stay.'] : []),
-            all ? 'Nothing is left to ship: shipping becomes CANCELLED. Staff can cancel the order.' : 'The rest is shipped as usual.',
+            `Not on the receipt. Shipping: ${shippingOf(n)}.`,
          ]);
       },
    },
@@ -1189,11 +1240,17 @@ const EVENTS = [
             n.unrefunded = 'none';
             return end('applied', 'No refund needed any more', ['sourceQuantity goes back up, so "Refund needed" disappears by itself.']);
          }
+         if (t.ask('Does a parcel, or the buyer, still hold them?', isHeld(s), 'No longer marked as cancelled', GO_ON)) {
+            n.unrefunded = 'none';
+            n.removed = 'none';
+            n.restored = 'none';
+            return end('applied', 'No longer cancelled on the channel', ['sourceQuantity goes back up.', `Shipping: ${shippingOf(n)}.`]);
+         }
          if (!t.ask('Are items removed that staff didn\'t restore?', s.removed !== 'none', GO_ON, 'Nothing changes: staff restored them already')) {
             n.restored = 'none';
             return end('ignored', 'Nothing changes: staff restored them already', ['restoredQuantity goes back to 0: the channel has the items again.']);
          }
-         if (shippingOf(s) === 'CANCELLED') n.pre = 'PENDING';
+         if (shippingOf(s) === 'CANCELLED') n.pre = s.lastSeen;
          n.removed = 'none';
          n.restored = 'none';
          return end('applied', 'The items are back', ['removedQuantity goes back to 0.', `Shipping: ${shippingOf(n)}.`]);
@@ -1224,14 +1281,15 @@ const EVENTS = [
    /* ----- System ----- */
    {
       id: 'importFails', group: 'Import', label: 'An import fails a check',
+      params: [['what', 'What fails', [['data', 'Order data, e.g. the total'], ['parcels', 'Its parcels can\'t be read']], isRecorded]],
       run(s, p, t, n) {
-         if (t.ask('Is the order recorded?', RECORDED.includes(s.status), 'Ignored: its data is frozen', GO_ON)) {
-            return end('ignored', 'Ignored: the order is recorded', ['Its data is frozen, so the full check doesn\'t matter.', 'trackOrders checks only positions, shipments and the shipping status of recorded orders.']);
+         if (t.ask('Is the order recorded?', RECORDED.includes(s.status), 'Only parcels, removals and cancellation matter', GO_ON)
+            && t.ask('Does it pass the lighter check?', p.what !== 'parcels', 'Not listed: the rest is frozen', GO_ON)) {
+            return end('ignored', 'Not listed: only frozen data failed', ['Its parcels, removals and cancellation are saved as usual.']);
          }
          n.failure = true;
          n.dismissed = false;
-         n.untracked = false;
-         const notes = ['import_failures gets the reason. The rest of the pull is saved.', 'WAE\'s copy is outdated, so the order can\'t be recorded.', 'Tracked until now + the retry window (default 3d).'];
+         const notes = ['import_failures gets the reason, and "Needs attention" shows it. The other orders are saved.', isRecorded(s) ? 'WAE may miss parcels or a cancellation until an update works.' : 'WAE\'s copy is outdated, so the order can\'t be recorded. Its parcels, removals and cancellation are still saved when they can be read.', 'Not a failure: a channel that has trouble itself. Such orders are left out until the next sync.', 'Tracked with no end. A saved order is never dismissed by itself; one that never got into WAE is, after the retry window (default 3d).'];
          return end('applied', 'Saved as a failure', notes);
       },
    },
@@ -1241,7 +1299,6 @@ const EVENTS = [
          if (!t.ask('Is there a failure?', s.failure, GO_ON, 'Saved as usual')) return end('applied', 'Saved as usual');
          n.failure = false;
          n.dismissed = false;
-         n.untracked = false;
          return end('applied', 'Saved, failure deleted', ['Dismissed or not, a failure seen again goes through the same flow.', `Tracking follows the rules again: ${trackingOf(n)}.`]);
       },
    },
@@ -1251,13 +1308,14 @@ const EVENTS = [
          if (!t.ask('Does the tracked_orders row have an end date?', trackingOf(s).startsWith('until'), GO_ON, 'Nothing: the row has no end')) {
             return end('ignored', 'Nothing: the row has no end');
          }
-         n.untracked = true;
-         return end('applied', 'The row is deleted before the next run', ['The order is fetched again only if the import pull meets it, because the channel\'s date moved.']);
+         n.ranOut = true;
+         return end('applied', 'No longer tracked', ['The row stays, but trackOrders doesn\'t get it any more.', 'The order is fetched again only if the import pull meets it, because the channel\'s date moved.']);
       },
    },
    /* ----- Staff ----- */
    {
       id: 'record', group: 'Staff', label: 'Record (issue the receipt or invoice)',
+      params: [['stale', 'A sync changed it since staff opened it', 'bool', isPending]],
       run(s, p, t, n) {
          if (t.ask('Is it recorded already?', isRecorded(s), 'Nothing changes: a repeated move succeeds', GO_ON)) return end('ignored', 'Nothing changes: already recorded', ['Repeating a move is safe: it returns the order.']);
          if (!t.ask('Is the order PENDING?', s.status === 'PENDING', GO_ON, 'Refused: restore it first')) return end('refused', 'Refused: only a pending order can be recorded');
@@ -1265,8 +1323,9 @@ const EVENTS = [
          if (t.ask('Is shipping SUSPENDED?', shippingOf(s) === 'SUSPENDED', 'Refused: the order is on hold', GO_ON)) return end('refused', 'Refused: the order is on hold');
          if (t.ask('Did every item get removed?', s.removed === 'all', 'Refused: nothing to put on the document', GO_ON)) return end('refused', 'Refused: no items are left', ['Staff can restore removed items, or cancel the order.']);
          if (!t.ask('Are all offers and paid delivery mapped to products?', s.mapped, GO_ON, 'Refused: map them first')) return end('refused', 'Refused: map the offers and delivery first');
+         if (t.ask('Is it different from the copy the web app sent?', p.stale, 'Refused: it changed since staff saw it', GO_ON)) return end('refused', 'Refused: it changed since staff saw it', ['The answer names each difference, e.g. "Mug: 1 item, not 2", and the web app shows the new data.']);
          n.status = 'RECORDED';
-         return end('applied', 'Recorded', ['The receipt or invoice is saved, recordedAt is set.', 'Order data is frozen from now on.', 'Shipping isn\'t touched: it\'s still tracked.']);
+         return end('applied', 'Recorded', ['The receipt or invoice is saved, recordedAt is set.', 'Order data is frozen from now on.', 'Shipping isn\'t touched: it\'s still tracked. With items to send, it stays on the pending page.']);
       },
    },
    {
@@ -1283,8 +1342,7 @@ const EVENTS = [
          }
          n.status = 'CANCELLED';
          n.cancelledBy = 'STAFF';
-         n.untracked = false;
-         return end('applied', 'Cancelled by staff', ['Shipping becomes CANCELLED.', 'Deleted from tracked_orders.'], ['CANCELLED is sent to the channel with pushFulfillment.']);
+         return end('applied', 'Cancelled by staff', ['Shipping becomes CANCELLED.', 'No longer tracked.'], ['CANCELLED is sent to the channel with pushFulfillment.']);
       },
    },
    {
@@ -1294,8 +1352,9 @@ const EVENTS = [
          if (!t.ask('Is the order cancelled?', s.status === 'CANCELLED', GO_ON, 'Refused')) return end('refused', 'Refused: the order isn\'t cancelled');
          n.status = 'PENDING';
          n.cancelledBy = null;
-         n.untracked = false;
-         n.pre = 'PENDING';
+         n.ranOut = false;
+         // Our own cancellation became the status last seen.
+         n.pre = s.cancelledBy === 'STAFF' ? 'PENDING' : s.lastSeen;
          return end('applied', 'Restored', [
             'cancelledAt and cancelledBy are cleared. sourceCancelledAt stays, so the channel\'s cancellation doesn\'t cancel it again.',
             `Shipping is calculated again: ${shippingOf(n)}.`,
@@ -1307,7 +1366,8 @@ const EVENTS = [
       id: 'setStatus', group: 'Staff', label: 'Change the shipping status before shipping',
       params: [['to', 'New status', PRE]],
       run(s, p, t, n) {
-         if (t.ask('Is the order cancelled or fully refunded?', s.status === 'CANCELLED' || s.status === 'REFUNDED', 'Refused', GO_ON)) return end('refused', 'Refused: nothing is shipped any more');
+         if (t.ask('Is the order cancelled?', s.status === 'CANCELLED', 'Refused', GO_ON)) return end('refused', 'Refused: the order is cancelled');
+         if (t.ask('Is nothing left to send?', s.removed === 'all', 'Refused', GO_ON)) return end('refused', 'Refused: no items are left to send');
          if (t.ask('Has anything been handed over?', handedOver(s), 'Refused: the status comes from shipments and returns', GO_ON)) {
             return end('refused', 'Refused: the status comes from shipments and returns');
          }
@@ -1336,9 +1396,12 @@ const EVENTS = [
          if (t.ask('Was the order delivered without a shipment?', s.delivered, 'Valid again, and the order stays DELIVERED', GO_ON)) {
             return end('applied', 'Valid again; the order stays DELIVERED', ['Staff saw the handover, which is newer than a tracking number.'], ['Its channel numbers go to the adapter as valid again. The shipping status isn\'t sent for a delivered order.']);
          }
+         const notes = [];
+         giveBackHeld(n, notes);
          return end('applied', 'The shipment is valid again', [
+            ...notes,
             `Shipping becomes ${shippingOf(n)}.`,
-            first ? 'Tracked until shippedAt + the shipping window.' : 'Tracking doesn\'t change.',
+            `Tracking: ${trackingOf(n)}.`,
          ], ['Its channel numbers go to the adapter as valid again. Allegro can\'t mark a number, so a shipped order is set to SENT there instead.']);
       },
    },
@@ -1347,6 +1410,7 @@ const EVENTS = [
       run(s, p, t, n) {
          if (t.ask('Is there a valid shipment?', isValid(s), 'Refused: only for orders without a parcel', GO_ON)) return end('refused', 'Refused: the order has a valid shipment');
          if (t.ask('Is the order cancelled?', s.status === 'CANCELLED', 'Refused', GO_ON)) return end('refused', 'Refused: the order is cancelled');
+         if (t.ask('Are no items left?', s.removed === 'all', 'Refused', GO_ON)) return end('refused', 'Refused: no items are left to deliver');
          n.delivered = true;
          return end('applied', 'Delivered', ['deliveredAt is set, e.g. picked up in person.', `Shipping: ${shippingOf(n)}.`, 'No longer tracked.']);
       },
@@ -1355,9 +1419,9 @@ const EVENTS = [
       id: 'clearDelivered', group: 'Staff', label: 'Clear the delivery (a mistake)',
       run(s, p, t, n) {
          if (!t.ask('Was it delivered without a shipment?', s.delivered, GO_ON, 'Nothing to clear')) return end('refused', 'Nothing to clear');
+         if (t.ask('Did items come back?', s.returns !== 'none', 'Refused: undo the return first', GO_ON)) return end('refused', 'Refused: undo the return first', ['They came back, so they were handed over.']);
          n.delivered = false;
          const notes = ['deliveredAt is cleared.'];
-         if (refundNeeded(s) && !refundNeeded(n)) notes.push('No shipment either, so the next pull refunds the items the channel removed by itself.');
          afterHandOverChange(n, t, notes);
          return end('applied', 'Delivery cleared', notes);
       },
@@ -1371,9 +1435,6 @@ const EVENTS = [
          }
          if (!t.ask('Did the channel remove items that aren\'t refunded yet?', isUnrefunded(s), GO_ON, 'Nothing to confirm')) {
             return end('refused', 'Nothing to confirm', ['Staff can still make a refund of their own: the event "Refund".']);
-         }
-         if (!t.ask('Does the order have a shipment (valid or not), or was it delivered?', staffConfirmRefund(s), GO_ON, 'Nothing to confirm: WAE refunds it by itself')) {
-            return end('refused', 'Nothing to confirm: WAE refunds it by itself', ['The next pull creates the refund.']);
          }
          const notes = [];
          confirmNeededRefund(s, n, t, notes, p.delivery);
@@ -1425,30 +1486,46 @@ const EVENTS = [
          }
          if (refundNeeded(s) && !refundNeeded(n)) notes.push('It covers the items the channel removed, so "Refund needed" disappears.');
          notes.push(`Order status: ${n.status}. Shipping: ${shippingOf(n)}.`);
-         if (all) notes.push('Fully refunded, so no longer tracked. REFUNDED is final.');
-         return end('applied', all ? 'Fully refunded' : 'Partly refunded', notes);
+         if (all) notes.push('REFUNDED is final.');
+         return end('applied', all ? 'Fully refunded' : 'Partly refunded', notes, shippingOf(n) === 'CANCELLED' && shippingOf(s) !== 'CANCELLED' ? ['CANCELLED is sent to the channel: nothing is left to send.'] : []);
       },
    },
    {
       id: 'restoreItems', group: 'Staff', label: 'Restore removed items',
-      params: [['amount', 'How many', [['all', 'All removed items'], ['some', 'Some of them']], isPending]],
+      params: [['amount', 'How many', [['all', 'All of them'], ['some', 'Some of them']], (s) => s.status !== 'CANCELLED']],
       run(s, p, t, n) {
-         if (!t.ask('Is the order PENDING?', isPending(s), GO_ON, isRecorded(s) ? 'Refused: removed items aren\'t on the receipt, or are refunded' : 'Refused: restore the order first')) {
-            return end('refused', isRecorded(s) ? 'Refused: the order is recorded' : 'Refused: restore the order first', isRecorded(s) ? ['Its removed items aren\'t on the receipt, or are refunded already.'] : []);
+         if (t.ask('Is the order cancelled?', s.status === 'CANCELLED', 'Refused: restore the order first', GO_ON)) return end('refused', 'Refused: restore the order first');
+         if (t.ask('Is the order recorded?', isRecorded(s), 'Only items on the document', 'They go on the document')) {
+            const some = p.amount === 'some';
+            const wasOver = shippingOf(s) === 'CANCELLED';
+            const needed = refundNeeded(s);
+            n.restored = some ? 'some' : 'all';
+            if (needed) n.unrefunded = some ? 'some' : 'none';
+            if (leftWithRefund(s)) n.removed = some ? 'some' : 'none';
+            if (wasOver) n.pre = s.lastSeen;
+            return end('applied', some ? 'Some items kept' : 'Items kept', [
+               ...(needed ? ['Staff send them anyway, so they no longer need a refund.'] : []),
+               ...(leftWithRefund(s) ? ['The refund stays. The items are in the order again and have to be sent.'] : []),
+               'Items removed before recording are refused: they aren\'t on the document.',
+               'Staff can undo it (quantity 0).',
+               `Shipping: ${shippingOf(n)}. Tracking: ${trackingOf(n)}.`,
+            ], shippingOf(n) === shippingOf(s) ? [] : ['The shipping status is sent to the channel.']);
          }
          const wasCancelled = shippingOf(s) === 'CANCELLED';
          const rest = p.amount === 'some';
-         n.removed = rest ? 'some' : 'none';
-         n.restored = s.removed === 'all' && s.restored === 'none' && !rest ? 'all' : 'some';
+         const held = isHeld(s);
+         n.restored = (s.removed === 'all' || s.unrefunded === 'all') && s.restored === 'none' && !rest ? 'all' : 'some';
+         if (held) n.unrefunded = rest ? 'some' : 'none';
+         if (!held || !rest) n.removed = rest ? 'some' : 'none';
          const notes = [
-            'They move from removedQuantity to restoredQuantity: shipped as usual, and on the receipt.',
-            'The order\'s total goes up by their price. The channel\'s own total leaves them out.',
+            'They\'re counted in restoredQuantity: shipped as usual, and on the receipt.',
+            held ? 'They were still in the order, so its total stays.' : 'The order\'s total goes up by their price. The channel\'s own total leaves them out.',
             'Later pulls don\'t remove them again, and after recording they aren\'t refunded as removed.',
-            'Staff can undo it (quantity 0) until the order is recorded.',
+            'Staff can undo it (quantity 0).',
          ];
-         if (t.ask('Was nothing left to ship?', wasCancelled, 'Shipping starts again at PENDING', 'Shipping doesn\'t change')) {
-            n.pre = 'PENDING';
-            notes.push('Shipping: PENDING instead of CANCELLED.');
+         if (t.ask('Was nothing left to ship?', wasCancelled, 'Shipping goes back to the status last seen on the channel', 'Shipping doesn\'t change')) {
+            n.pre = s.lastSeen;
+            notes.push(`Shipping: ${n.pre} instead of CANCELLED.`);
          }
          return end('applied', rest ? 'Some items restored' : 'Items restored', notes, wasCancelled ? ['The shipping status is sent to the channel.'] : []);
       },
@@ -1475,22 +1552,41 @@ const EVENTS = [
       run(s, p, t, n) {
          if (!t.ask('Is there a failure?', s.failure, GO_ON, 'Nothing to dismiss')) return end('refused', 'Nothing to dismiss');
          n.dismissed = true;
-         n.untracked = true;
-         return end('applied', 'Dismissed', ['dismissedAt is set; deleted from tracked_orders.', 'A saved order can be recorded again: staff accept WAE\'s copy.', 'If a pull meets the order again, the same flow runs again.']);
+         return end('applied', 'Dismissed', ['dismissedAt is set.', 'A saved order can be recorded again: staff accept WAE\'s copy. From now on only its parcels, removals and cancellation are followed.', 'One that never got into WAE isn\'t fetched any more.', 'A later change on the channel brings the failure back.']);
       },
    },
    {
-      id: 'untrack', group: 'Staff', label: 'Remove from tracked_orders',
+      id: 'chooseTracking', group: 'Staff', label: 'Choose how long the order is tracked',
+      params: [['window', 'Checked for changes', [['off', 'Never (0)'], ['always', 'Always (-1)'], ['default', 'As usual']]]],
       run(s, p, t, n) {
-         n.untracked = true;
-         return end('applied', 'No longer tracked', ['The rules add it again if something calls for it, e.g. a pull meets it again.']);
+         n.window = p.window;
+         n.ranOut = false;
+         return end('applied', `Tracking: ${trackingOf(n)}`, ['Staff\'s choice comes before every other rule and lasts through later changes.', 'Switched off, a recorded order with items to send also leaves the pending page.']);
       },
    },
    {
-      id: 'track', group: 'Staff', label: 'Add to tracked_orders (force a fetch)',
+      id: 'setItems', group: 'Staff', label: 'Change what a parcel holds',
+      params: [['every', 'Afterwards', [['all', 'Every item has a parcel'], ['some', 'An item has no parcel']]]],
       run(s, p, t, n) {
-         n.untracked = false;
-         return end('applied', 'Tracked', ['The next trackOrders run fetches it.']);
+         if (!t.ask('Is there a valid shipment?', isValid(s), GO_ON, 'Nothing to change')) return end('refused', 'Nothing to change');
+         if (t.ask('Is the order delivered or returned?', ['DELIVERED', 'RETURNED'].includes(shippingOf(s)), 'Refused', GO_ON)) return end('refused', 'Refused: the order is delivered or returned');
+         if (t.ask('Did the item come back?', s.returns === 'all', 'Refused: undo its return first', GO_ON)) return end('refused', 'Refused: undo the return first');
+         n.partly = p.every === 'some';
+         return end('applied', 'Items changed', ['staffQuantity is stored. The channel never overwrites it.', `Shipping: ${shippingOf(n)}.`, `Tracking: ${trackingOf(n)}.`]);
+      },
+   },
+   {
+      id: 'channelChangesItems', group: 'Channel', label: 'The channel changes what a parcel holds',
+      params: [
+         ['edited', 'Staff changed this item before', 'bool'],
+         ['every', 'Afterwards', [['all', 'Every item has a parcel'], ['some', 'An item has no parcel']], (s, p) => !p.edited],
+      ],
+      run(s, p, t, n) {
+         if (!t.ask('Is there a valid shipment?', isValid(s), GO_ON, 'Saved, but it doesn\'t count')) return end('ignored', 'Saved, but it doesn\'t count');
+         if (t.ask('Is the order delivered or returned, or did the item come back?', ['DELIVERED', 'RETURNED'].includes(shippingOf(s)) || s.returns === 'all', 'Ignored', GO_ON)) return end('ignored', 'Ignored: the items stay as they were');
+         if (t.ask('Did staff change this item?', p.edited, 'Only channelQuantity is stored: staff\'s count stays', GO_ON)) return end('ignored', 'Staff\'s count stays', ['If the channel now says the same as staff, it\'s followed again from then on.']);
+         n.partly = p.every === 'some';
+         return end('applied', 'The parcel follows the channel', [`Shipping: ${shippingOf(n)}.`, `Tracking: ${trackingOf(n)}.`]);
       },
    },
 ];
@@ -1668,7 +1764,7 @@ const ORDER_EDGES = [
 const SHIP_NODES = {
    PENDING: [0, 0], PREPARING: [1, 0], READY: [0, 1], SUSPENDED: [1, 1],
    SHIPPED: [2.3, 0], PARTIALLY_RETURNED: [3.3, 0], RETURNED: [4.3, 0],
-   DELIVERED: [2.3, 1], CANCELLED: [3.3, 1],
+   DELIVERED: [2.3, 1], CANCELLED: [3.3, 1], PARTIALLY_SHIPPED: [4.3, 1],
 };
 
 function drawNode(ctx, x, y, w, h, label, role) {
@@ -2014,7 +2110,7 @@ const PKGS = [
       what: 'Next.js dashboard',
       role: 'Shows orders and sends staff actions to the API. Never writes the database itself.',
       holds: [
-         'Pages: pending orders, needs attention (refunds to confirm, failures), repository, offers, delivery methods, accounts and windows, test orders when mocked',
+         'Pages: pending orders, needs attention (channels that stopped syncing, refunds to confirm, failures), repository, offers, delivery methods, accounts and windows, test orders when mocked',
          'Uses <code>@wae/kernel</code> to show only the buttons that will work: <code>canMoveOrder</code>, <code>refundProblem</code>',
          'Gets API types from <code>@wae/api-types</code>, and checks every answer with the schemas of <code>@wae/contract</code>',
       ],
@@ -2027,8 +2123,8 @@ const PKGS = [
       what: 'Hono API and the sync job: connects everything',
       role: 'The only place that knows both the core and the adapters. Validates every input with the schemas the packages export, opens transactions, and calls adapters outside them.',
       holds: [
-         '<b>Sync job</b> per channel: <code>ordersToTrack</code> → <code>pullNewOrders</code> + <code>trackOrders</code> → <code>saveChannelOrders</code> twice, in one transaction, with the new cursor',
-         '<b>Staff routes</b>: record, cancel, restore, mark numbers, shipping status, delivered, refund, returns, failures, tracking',
+         '<b>Sync job</b> per channel: <code>ordersToTrack</code> → <code>pullNewOrders</code> + <code>trackOrders</code> → <code>savePulled</code> twice, one transaction per order, then the new cursor',
+         '<b>Staff routes</b>: record, cancel, restore, mark numbers, items of a parcel, shipping status, delivered, refund, returns, failures, tracking',
          'After a staff shipping change, in the background, and before every pull: <code>ordersToPush</code> → <code>adapter.pushFulfillment</code> → <code>savePushedOrders</code>',
          'Runs every 5 minutes and on request, one run at a time; makes a channel for every connected account',
          'Creates the database on startup; <code>convert-old-db</code> copies the old one into a new file',
@@ -2045,8 +2141,8 @@ const PKGS = [
          '<code>saveChannelOrders</code>: the one save path for both pulls',
          '<code>settleOrder</code>: order status after refunds, shipping status and dates, the tracked_orders row',
          'Moves: <code>recordOrders</code>, <code>cancelOrders</code>, <code>restoreOrders</code>',
-         'Staff: <code>changeShippingStatus</code>, <code>markTrackingNumbers</code>, <code>setDelivered</code>, <code>refundOrder</code>, <code>setReturnedItems</code>, <code>restoreItems</code>',
-         'Tracking: <code>ordersToTrack</code>, <code>setTracked</code>, <code>dismissFailure</code>',
+         'Staff: <code>changeShippingStatus</code>, <code>markTrackingNumbers</code>, <code>setShipmentItems</code>, <code>setDelivered</code>, <code>refundOrder</code>, <code>setReturnedItems</code>, <code>restoreItems</code>',
+         'Tracking: <code>ordersToTrack</code>, <code>setTrackingWindow</code>, <code>setDismissWindow</code>, <code>dismissFailure</code>',
          'Push helpers: <code>ordersToPush</code>, <code>savePushedOrders</code>',
          'Reading: <code>getOrders</code>, <code>getWorklist</code>, <code>getFinishedOrders</code>',
          'An input schema for every service (<code>refundOrderInputSchema</code>, …). Every service is safe to repeat',
@@ -2110,11 +2206,12 @@ const PKGS = [
       role: 'No database, no network: facts in, answer out. The core, the adapters and the web app all use the same rules.',
       holds: [
          '<code>parseChannelOrders(raw, recorded)</code>: full or lighter check, order by order',
-         '<code>shippingStatusOf</code>: PENDING … SHIPPED, RETURNED, DELIVERED, CANCELLED',
+         '<code>shippingStatusOf</code>: PENDING … PARTIALLY_SHIPPED, SHIPPED, RETURNED, DELIVERED, CANCELLED',
          '<code>canMoveOrder</code>: record, cancel, restore',
          '<code>refundProblem</code> (the three caps), <code>refundStatusOf</code>, <code>isRefundNeeded</code>',
          '<code>trackingOf</code>: tracked with no end, until a date, or not',
-         '<code>returnableQuantity</code>, <code>isPositionHandedOver</code>, <code>canChannelRestore</code>',
+         '<code>itemsOf</code>, <code>sentQuantity</code>: what each parcel holds, with the split; <code>canChannelRestore</code>',
+         '<code>recordingCopyOf</code>, <code>recordingDifferences</code>: whether staff record what they saw',
       ],
       imports: ['@wae/contract', '@wae/lib'],
       never: ['@wae/order', 'adapters', 'the database', 'network calls'],
@@ -2204,7 +2301,7 @@ const SCENARIOS = [
             title: 'Read what to fetch',
             actors: ['api', 'order', 'sqlite'],
             calls: [['api', 'order', 'ordersToTrack()'], ['order', 'sqlite', '']],
-            text: 'The job reads the channel\'s cursor and calls <code>ordersToTrack(tx, channelId)</code>. It deletes rows of <code>tracked_orders</code> whose time ran out, and returns the rest, each with <code>recorded: true|false</code>.',
+            text: 'The job reads the channel\'s cursor and calls <code>ordersToTrack(tx, channelId)</code>. It returns the rows of <code>tracked_orders</code> whose time didn\'t run out, each with <code>recorded: true|false</code>.',
          },
          {
             title: 'Pull new orders',
@@ -2219,10 +2316,10 @@ const SCENARIOS = [
             text: 'The adapter groups the rows\' dates with <code>chunkRanges</code>, fetches those ranges, keeps only the given orders, and checks recorded ones with the lighter <code>recordedChannelOrderSchema</code>. Shipping changes on Allegro don\'t move <code>updatedAt</code>, so this is how WAE sees new tracking numbers.',
          },
          {
-            title: 'Save both pulls in one transaction',
+            title: 'Save both pulls, then the cursor',
             actors: ['api', 'order', 'kernel', 'sqlite'],
-            calls: [['api', 'order', 'saveChannelOrders ×2'], ['order', 'kernel', 'rules'], ['order', 'sqlite', 'one transaction']],
-            text: 'One short write transaction: <code>saveChannelOrders</code> with the pull, then with the tracking result (the later copy wins), then the offers and the new cursor. If anything throws, nothing is saved and the cursor doesn\'t move.',
+            calls: [['api', 'order', 'saveChannelOrders ×2'], ['order', 'kernel', 'rules'], ['order', 'sqlite', 'one transaction per order']],
+            text: 'One short transaction per order: the pull first, then the tracking result (the later copy wins). An order that can\'t be saved goes on the failures list with the reason, and the others are saved. The cursor moves last, so if the app dies halfway the next sync pulls the same orders again.',
          },
       ],
    },
@@ -2244,14 +2341,14 @@ const SCENARIOS = [
          {
             title: 'Recorded? Only the light path',
             actors: ['order', 'kernel'],
-            calls: [['order', 'kernel', 'refund caps']],
-            text: 'For a recorded order, order data is frozen. Items the channel removes are refunded if the order has no shipment and wasn\'t delivered; the delivery too when no items are left. Otherwise the order shows "Refund needed" and staff confirm it. Shipments and the channel status still update.',
+            calls: [['order', 'kernel', 'isCopyFinal']],
+            text: 'For a recorded order, order data is frozen. If the channel removes items or cancels it, the order shows "Refund needed" and staff confirm it. Shipments and the channel status still update.',
          },
          {
             title: 'Shipments and tracking numbers',
             actors: ['order', 'sqlite'],
             calls: [['order', 'sqlite', 'shipments']],
-            text: 'One shipment per channel parcel. A number that disappears is marked by the channel; if it comes back, the channel\'s mark is undone. Staff marks stay. A new number on a cancelled order is saved already marked.',
+            text: 'One shipment per channel parcel. Its items follow the channel, except the ones staff changed. A number that disappears is marked by the channel; if it comes back, the channel\'s mark is undone. Staff marks stay. A new number on a cancelled order is saved already marked.',
          },
          {
             title: 'Settle, cancellation, last seen, settle',
@@ -2263,7 +2360,7 @@ const SCENARIOS = [
             title: 'Failures',
             actors: ['order', 'sqlite'],
             calls: [['order', 'sqlite', 'import_failures']],
-            text: 'An order that failed the checks goes to <code>import_failures</code> and is tracked for the retry window. A saved order with an open failure can\'t be recorded. Failures of recorded orders are ignored: their data is frozen.',
+            text: 'An order that failed the checks goes to <code>import_failures</code> and is fetched until it passes. A saved order with an open failure can\'t be recorded. For a recorded order only unreadable parcels, removals or cancellations are listed: the rest is frozen.',
          },
       ],
    },
@@ -2278,9 +2375,9 @@ const SCENARIOS = [
          },
          {
             title: 'API opens our transaction',
-            actors: ['web', 'api', 'order', 'sqlite'],
-            calls: [['web', 'api', 'POST /order/record'], ['api', 'order', 'recordOrders(ids)'], ['order', 'sqlite', 'UPDATE … WHERE status = PENDING']],
-            text: 'The API validates the ids and opens our transaction. <code>recordOrders</code> checks and writes in one statement, so two people can\'t record the same order. If one order can\'t move, it throws and nothing changes.',
+            actors: ['web', 'api', 'order', 'kernel'],
+            calls: [['web', 'api', 'POST /order/record'], ['api', 'order', 'recordOrders(copies)'], ['order', 'kernel', 'recordingDifferences']],
+            text: 'The web app sends what staff see: items, prices, products, total. <code>recordOrders</code> compares it with WAE\'s own data and refuses when a sync changed something, saying what. Transactions run one at a time, so two people can\'t record the same order. If one order can\'t move, nothing changes.',
          },
          {
             title: 'Receipts in WAPRO',
@@ -2297,7 +2394,7 @@ const SCENARIOS = [
             title: 'Mark the numbers',
             actors: ['staff', 'web', 'api', 'order', 'kernel'],
             calls: [['web', 'api', 'POST mark'], ['api', 'order', 'markTrackingNumbers'], ['order', 'kernel', 'shippingStatusOf']],
-            text: 'Refused while the order is cancelled, or once its items came back. Then <code>settleOrder</code>: with no valid shipment left, shipping falls back to <code>PENDING</code>, and tracking goes back to no end.',
+            text: 'Refused while the order is cancelled, or once its items came back. Then <code>settleOrder</code>: with no valid shipment left, shipping falls back to the last status before it, e.g. <code>READY</code>, and tracking goes back to no end.',
          },
          {
             title: 'Tell the channel, after commit',
@@ -2320,7 +2417,7 @@ const SCENARIOS = [
             title: 'See that a refund is needed',
             actors: ['web', 'kernel'],
             calls: [['web', 'kernel', 'isRefundNeeded']],
-            text: 'Only when the channel removed items of a recorded order that has a shipment (valid or not) or was delivered. WAE shows "Refund needed" and waits: staff confirm it with the same refund as any other. If the channel removed all items, the form also offers the delivery, ticked by default. Skip this step for a refund staff make on their own.',
+            text: 'When the channel removed items of a recorded order, or cancelled it, shipped or not. WAE shows "Refund needed" and waits: staff confirm it with the same refund as any other. If the channel removed all items, the form also offers the delivery, ticked by default. Skip this step for a refund staff make on their own.',
          },
          {
             title: 'Check the caps',
@@ -2332,13 +2429,13 @@ const SCENARIOS = [
             title: 'Return or removal',
             actors: ['order', 'sqlite'],
             calls: [['order', 'sqlite', 'refunds, positions']],
-            text: 'Handed-over items are recorded as returned (a return staff recorded earlier is linked instead). Items never handed over get <code>removedQuantity</code>.',
+            text: 'Items that came back already count first. Then the ones that weren\'t sent get <code>removedQuantity</code>, and the sent ones are recorded as returned.',
          },
          {
             title: 'Settle',
             actors: ['order', 'kernel'],
-            calls: [['order', 'kernel', 'refundStatusOf, shippingStatusOf']],
-            text: 'The order becomes <code>PARTIALLY_REFUNDED</code> or <code>REFUNDED</code>; shipping may become <code>PARTIALLY_RETURNED</code> or <code>RETURNED</code>. A fully refunded order is no longer tracked.',
+            calls: [['order', 'kernel', 'refundStatusOf, removalOf, shippingStatusOf']],
+            text: 'The order becomes <code>PARTIALLY_REFUNDED</code> or <code>REFUNDED</code>; shipping may become <code>PARTIALLY_RETURNED</code> or <code>RETURNED</code>. With nothing left to send, the order is no longer tracked.',
          },
       ],
    },

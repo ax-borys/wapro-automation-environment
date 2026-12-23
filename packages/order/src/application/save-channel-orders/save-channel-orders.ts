@@ -3,6 +3,7 @@ import { invalidReference } from '@wae/error';
 import type {
    Channel,
    ChannelOrder,
+   ChannelOrderFailure,
    Order,
    RecordedChannelOrder,
 } from '@wae/contract';
@@ -19,7 +20,6 @@ import { applyChannelCancellation } from './channel-cancellation';
 import {
    clearFailure,
    forgetFailure,
-   moveTrackedDate,
    saveFailure,
 } from './save-failure';
 import {
@@ -142,8 +142,8 @@ async function updateOrder(
 }
 
 /**
- * Once WAE's copy is final (see isCopyFinal()), only removals, cancellation,
- * shipping and parcels count.
+ * Only removals, cancellation, shipping and parcels: all that counts once WAE's
+ * copy is final (see isCopyFinal()), or while the rest fails the checks.
  */
 async function saveRecordedOrder(
    tx: Tx,
@@ -155,14 +155,14 @@ async function saveRecordedOrder(
       .set({ sourceUpdatedAt: incoming.sourceUpdatedAt })
       .where(eq(ordersTable.id, stored.id));
    await saveSourceQuantities(tx, stored.id, incoming.positions);
-   await saveShipments(tx, stored, incoming.shipments);
+   await saveShipments(tx, stored.id, incoming);
    await applyChannelCancellation(
       tx,
       await loadOrderFacts(tx, stored.id),
       incoming,
    );
 
-   // Until it's recorded, the dismissed failure says that our copy is final.
+   // Until it's recorded, the failure says whether our copy is good enough.
    if (isRecorded(stored.status)) {
       await clearFailure(tx, stored.channelId, stored.externalId);
    }
@@ -173,6 +173,23 @@ async function saveRecordedOrder(
       incoming.fulfillmentStatus,
    );
    await settleOrder(tx, stored.id);
+}
+
+/** A dismissed failure counts only until the order changes on the channel. */
+async function isStillFinal(
+   tx: Tx,
+   stored: Order,
+   { sourceUpdatedAt }: ChannelOrderFailure,
+): Promise<boolean> {
+   const { importFailure } = await loadOrderFacts(tx, stored.id);
+
+   return (
+      isRecorded(stored.status) ||
+      Boolean(
+         importFailure?.dismissedAt &&
+            sourceUpdatedAt <= importFailure.dismissedAt,
+      )
+   );
 }
 
 async function saveOrder(
@@ -204,7 +221,7 @@ async function saveOrder(
 
    const order = stored ?? (await createOrder(tx, channel.id, incoming));
 
-   await saveShipments(tx, order, incoming.shipments);
+   await saveShipments(tx, order.id, incoming);
    await clearFailure(tx, channel.id, incoming.externalId);
    await applyChannelCancellation(
       tx,
@@ -221,8 +238,8 @@ async function saveOrder(
 
 /**
  * Saves what the channel's pulls returned: the only way orders get into the
- * database. Run both pulls of a job in one transaction, the later one last:
- * the later copy of an order wins. Safe to repeat.
+ * database. Save the later pull last: the later copy of an order wins. Safe to
+ * repeat.
  */
 export async function saveChannelOrders(
    tx: Tx,
@@ -262,12 +279,16 @@ export async function saveChannelOrders(
          continue;
       }
 
-      // A recorded order's data is frozen, so its full check doesn't matter.
-      // The next trackOrders brings the rest with the lighter check.
-      if (stored && isRecorded(stored.status)) {
-         await settleOrder(tx, stored.id);
-         await moveTrackedDate(tx, channelId, failure);
-         continue;
+      // Staff have to see a cancellation or a parcel, whatever else fails.
+      if (stored && failure.recordedOrder) {
+         const isFinal = await isStillFinal(tx, stored, failure);
+
+         await saveRecordedOrder(tx, stored, failure.recordedOrder);
+
+         // Our copy is final, so what fails doesn't matter.
+         if (isFinal) {
+            continue;
+         }
       }
 
       // Usually the buyer never got to choosing a delivery.

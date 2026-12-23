@@ -24,7 +24,10 @@ export const shipmentsTable = sqliteTable(
    ],
 );
 
-/** The positions a shipment holds. Only for the shipping status. */
+/**
+ * How many items of a position a shipment holds: what staff say, or else the
+ * channel. Only itemsOf() and sentQuantity() of @wae/kernel read the counts.
+ */
 export const shipmentPositionsTable = sqliteTable(
    'shipment_positions',
    {
@@ -35,11 +38,19 @@ export const shipmentPositionsTable = sqliteTable(
       positionId: text('position_id')
          .notNull()
          .references(() => positionsTable.id),
+      /** null = it holds the position, but the channel gives no count. */
+      channelQuantity: int('channel_quantity'),
+      /** Set when staff changed it. The channel never overwrites it. */
+      staffQuantity: int('staff_quantity'),
    },
    (t) => [
       unique('shipment_positions_shipment_id_position_id').on(
          t.shipmentId,
          t.positionId,
+      ),
+      check(
+         'shipment_positions_quantities',
+         sql`${t.channelQuantity} >= 0 AND ${t.staffQuantity} >= 0`,
       ),
    ],
 );
@@ -55,7 +66,10 @@ export const trackingNumbersTable = sqliteTable(
       number: text().notNull(),
       carrier: text().notNull(),
       source: text({ enum: TRACKING_SOURCES }).notNull(),
-      /** Whether the channel had it last time. Marked when it disappears. */
+      /**
+       * Whether the channel had it last time. One it added itself is marked
+       * when it disappears; one staff added waits to be sent while it's false.
+       */
       onChannel: int('on_channel', { mode: 'boolean' }).notNull(),
       markedAt: time('marked_at'),
       /** The channel marks only its own numbers; a staff mark stays. */

@@ -1,5 +1,12 @@
 import { CHANNEL_FULFILLMENT_STATUSES } from '@wae/contract';
 import type { Fulfillment, Order, Position } from '@wae/contract';
+import type { ParcelFacts } from './parcels';
+import {
+   hasItemsLeft,
+   isEverythingSent,
+   isSending,
+   leftQuantity,
+} from './parcels';
 
 type FulfillmentStatus = Fulfillment['status'];
 
@@ -12,74 +19,64 @@ export const isBeforeShipping = (
 /** What says whether the buyer got something. A FullOrder fits. */
 export type HandoverFacts = {
    fulfillment: Pick<Fulfillment, 'deliveredAt'> | null;
-   shipments: Array<{ trackingNumbers: Array<{ markedAt: Date | null }> }>;
+   shipments: Array<Parameters<typeof isSending>[0]>;
 };
 
 /** Everything the shipping status follows from. A FullOrder fits. */
 export type ShippingFacts = Pick<Order, 'status'> & {
-   fulfillment: Pick<Fulfillment, 'status' | 'deliveredAt'>;
+   fulfillment: Pick<Fulfillment, 'status' | 'channelStatus' | 'deliveredAt'>;
    positions: Array<
-      Pick<
-         Position,
-         'id' | 'kind' | 'quantity' | 'removedQuantity' | 'returnedQuantity'
-      >
+      ParcelFacts['positions'][number] & Pick<Position, 'returnedQuantity'>
    >;
-   shipments: Array<{
-      positions: Array<Pick<Position, 'id'>>;
-      trackingNumbers: Array<{ markedAt: Date | null }>;
-   }>;
+   shipments: ParcelFacts['shipments'];
 };
-
-/** A shipment is valid while one of its numbers isn't marked. */
-export const isValidShipment = (
-   shipment: HandoverFacts['shipments'][number],
-) => shipment.trackingNumbers.some((number) => number.markedAt === null);
 
 /** Whether the buyer got, or is getting, something: a parcel or a handover. */
 export const isHandedOver = (facts: HandoverFacts) =>
    Boolean(facts.fulfillment?.deliveredAt) ||
-   facts.shipments.some(isValidShipment);
+   facts.shipments.some(isSending);
 
 /**
- * The shipping status, as in docs/architecture/orders.md. Before anything is
- * handed over it keeps the stored status (set by staff or the channel), or
- * falls back to PENDING when the stored one came from a shipment.
+ * The status while nothing is sent: the stored one, or after a shipment or a
+ * cancellation replaced it, the last one the channel had.
+ */
+function statusBeforeShipping({
+   status,
+   channelStatus,
+}: ShippingFacts['fulfillment']): FulfillmentStatus {
+   if (isBeforeShipping(status)) {
+      return status;
+   }
+
+   return channelStatus && isBeforeShipping(channelStatus)
+      ? channelStatus
+      : 'PENDING';
+}
+
+/**
+ * The shipping status, as in docs/architecture/orders.md. It follows from the
+ * items and the parcels that hold them.
  */
 export function shippingStatusOf(facts: ShippingFacts): FulfillmentStatus {
    const products = facts.positions.filter((p) => p.kind === 'PRODUCT');
 
    if (!isHandedOver(facts)) {
-      const allRemoved = products.every(
-         (p) => p.removedQuantity >= p.quantity,
-      );
-
-      if (facts.status === 'CANCELLED' || allRemoved) {
+      if (facts.status === 'CANCELLED' || !hasItemsLeft(facts)) {
          return 'CANCELLED';
       }
 
-      const stored = facts.fulfillment.status;
-
-      return isBeforeShipping(stored) ? stored : 'PENDING';
+      return statusBeforeShipping(facts.fulfillment);
    }
 
-   // Every item delivered without a parcel, or the ones valid parcels hold.
-   const handedOverIds = new Set(
-      facts.fulfillment.deliveredAt
-         ? products.map((p) => p.id)
-         : facts.shipments
-              .filter(isValidShipment)
-              .flatMap((s) => s.positions.map((p) => p.id)),
-   );
+   const isAllSent = isEverythingSent(facts);
    // Removed items aren't expected back.
-   const expected = products
-      .filter((p) => handedOverIds.has(p.id))
-      .map((p) => ({
-         count: p.quantity - p.removedQuantity,
-         returned: p.returnedQuantity,
-      }))
-      .filter((p) => p.count > 0);
+   const expected = products.filter((p) => leftQuantity(p) > 0);
 
-   if (expected.length > 0 && expected.every((p) => p.returned >= p.count)) {
+   if (
+      isAllSent &&
+      expected.length > 0 &&
+      expected.every((p) => p.returnedQuantity >= leftQuantity(p))
+   ) {
       return 'RETURNED';
    }
 
@@ -87,5 +84,9 @@ export function shippingStatusOf(facts: ShippingFacts): FulfillmentStatus {
       return 'PARTIALLY_RETURNED';
    }
 
-   return facts.fulfillment.deliveredAt ? 'DELIVERED' : 'SHIPPED';
+   if (facts.fulfillment.deliveredAt) {
+      return 'DELIVERED';
+   }
+
+   return isAllSent ? 'SHIPPED' : 'PARTIALLY_SHIPPED';
 }

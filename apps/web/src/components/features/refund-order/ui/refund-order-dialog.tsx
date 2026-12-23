@@ -114,6 +114,9 @@ function RefundRow({
             </span>
             <span className="text-xs text-muted-foreground tabular-nums">
                Up to {formatGrosze(line.left)}
+               {line.leftForRefunded > 0
+                  ? `, ${formatGrosze(line.leftForRefunded)} of it for 0 more items`
+                  : null}
             </span>
          </div>
          {line.kind === 'PRODUCT' ? (
@@ -136,7 +139,7 @@ function RefundRow({
             inputMode="decimal"
             autoComplete="off"
             placeholder="0,00"
-            disabled={line.quantity === 0}
+            disabled={line.quantity === 0 && line.leftForRefunded === 0}
             value={line.amount}
             onChange={(e) => onChange({ ...line, amount: e.target.value })}
          />

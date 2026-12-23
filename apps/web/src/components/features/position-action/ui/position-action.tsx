@@ -39,6 +39,6 @@ export function PositionAction({
    }
 
    return restorable > 0 ? (
-      <RestoreItems position={position} max={restorable} />
+      <RestoreItems order={order} position={position} max={restorable} />
    ) : null;
 }

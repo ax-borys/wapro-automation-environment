@@ -23,13 +23,20 @@ import {
 } from '@/entities/order';
 import { FinishedOrder } from './finished-order';
 
+type Loaded = {
+   /** The days they're of. Others are chosen = still loading. */
+   date: DateRange | undefined;
+   /** null = they couldn't be loaded. */
+   ids: Array<OrderModel['id']> | null;
+};
+
 /** Orders recorded or cancelled within the chosen days. */
 export function OrdersDataTable() {
    const [date, setDate] = useState<DateRange | undefined>(() => ({
       from: new Date(),
       to: new Date(),
    }));
-   const [orderIds, setOrderIds] = useState<Array<OrderModel['id']>>([]);
+   const [loaded, setLoaded] = useState<Loaded>();
    const orders = useOrdersStore((s) => s.orders);
    const loadOrders = useLoadOrders();
    const { raiseError } = useError();
@@ -45,7 +52,7 @@ export function OrdersDataTable() {
          );
       } catch (error) {
          raiseError(error);
-         return [];
+         return null;
       }
    });
 
@@ -55,7 +62,7 @@ export function OrdersDataTable() {
       void load().then((ids) => {
          // Another range was picked in the meantime.
          if (isCurrent) {
-            setOrderIds(ids);
+            setLoaded({ date, ids });
          }
       });
 
@@ -65,9 +72,12 @@ export function OrdersDataTable() {
    }, [date]);
 
    const data = useMemo(
-      () => orderIds.map((id) => orders[id]),
-      [orderIds, orders],
+      () => (loaded?.ids ?? []).map((id) => orders[id]),
+      [loaded, orders],
    );
+
+   const settled = loaded?.ids ? 'loaded' : 'failed';
+   const status = loaded && loaded.date === date ? settled : 'loading';
 
    const { globalFilter, table, setGlobalFilter } = useDataTable(
       data,
@@ -115,6 +125,7 @@ export function OrdersDataTable() {
             <div className="max-h-full min-h-0  overflow-auto shrink">
                <DataTable
                   table={table}
+                  status={status}
                   expandedRender={(row) => (
                      <FinishedOrder order={row.original.original} />
                   )}

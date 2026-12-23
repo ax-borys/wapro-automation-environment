@@ -1,7 +1,9 @@
+import type { Tx } from '@wae/db';
 import { db, ordersTable } from '@wae/db';
 import { newId } from '@wae/lib';
+import type { RecordingCopy } from '@wae/contract';
 import type { OrderMove, OrderStatus } from '@wae/kernel';
-import { canMoveOrder, isMoveDone } from '@wae/kernel';
+import { canMoveOrder, isMoveDone, recordingCopyOf } from '@wae/kernel';
 import { seedChannel, seedOrder } from '@wae/test';
 import { eq } from 'drizzle-orm';
 import {
@@ -9,9 +11,32 @@ import {
    recordOrders,
    restoreOrders,
 } from '../application/move-orders';
+import { getOrders } from '../services/get-orders';
+
+/** For ids that don't exist. */
+const nothing: Omit<RecordingCopy, 'orderId'> = {
+   documentType: 'RECEIPT',
+   paymentType: 'PREPAID',
+   total: 0,
+   positions: [],
+};
+
+/** Records the orders as they are now. */
+const recordIds = async (tx: Tx, ids: Array<string>) => {
+   const copies = (await getOrders(tx, ids)).map((o) => recordingCopyOf(o));
+
+   return recordOrders(
+      tx,
+      ids.map((orderId) => ({
+         ...nothing,
+         ...copies.find((copy) => copy.orderId === orderId),
+         orderId,
+      })),
+   );
+};
 
 const moves = {
-   record: recordOrders,
+   record: recordIds,
    cancel: cancelOrders,
    restore: restoreOrders,
 };

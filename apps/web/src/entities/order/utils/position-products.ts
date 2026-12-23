@@ -1,5 +1,5 @@
 import type { Product } from '@wae/contract';
-import { refundableQuantity } from '@wae/kernel';
+import { leftQuantity } from '@wae/kernel';
 import type { PositionModel } from '../types';
 
 /** The WAPRO products one piece of the position is recorded as. */
@@ -21,7 +21,7 @@ export function productsOfPosition({
 
 /** How many pieces the buyer is charged for: frozen once it's recorded. */
 export const chargedQuantityOf = (position: PositionModel): number =>
-   position.chargedQuantity ?? refundableQuantity(position);
+   position.chargedQuantity ?? leftQuantity(position);
 
 /** Whether the position is, or would be, on the receipt. A free delivery isn't. */
 export const isOnReceipt = (position: PositionModel) =>

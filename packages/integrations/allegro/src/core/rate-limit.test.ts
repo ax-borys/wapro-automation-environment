@@ -2,6 +2,7 @@ import { jsonResponse, mockFetch } from '@wae/test';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as v from 'valibot';
 import { fetchWithValidation, sendWithoutAnswer } from './better-fetch';
+import { fetchInTime } from './rate-limit';
 
 const MINUTE = 60_000;
 const API = 'https://api.allegro.pl/thing';
@@ -75,4 +76,19 @@ describe('the pause after a 429', () => {
       ).rejects.toMatchObject({ cause: { code: 'RATE_LIMITED' } });
       expect(requests).toHaveLength(1);
    });
+});
+
+it('gives up on an answer that does not come', async () => {
+   const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(AbortSignal.abort(new Error('Too late')));
+   const { fetchMock } = mockFetch(() => jsonResponse({}));
+
+   await fetchInTime(new Request(API)).catch(() => undefined);
+
+   expect(timeout).toHaveBeenCalledWith(30_000);
+   expect(fetchMock).toHaveBeenCalledWith(expect.any(Request), {
+      signal: expect.objectContaining({ aborted: true }),
+   });
+   timeout.mockRestore();
 });

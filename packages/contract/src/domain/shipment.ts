@@ -5,13 +5,15 @@ import {
 } from '@wae/db/schemas';
 import { createInsertSchema, createSelectSchema } from 'drizzle-orm/valibot';
 import * as v from 'valibot';
-import { positionSchema } from './position';
 import { idSchema } from './id';
 
 export const shipmentSchema = createSelectSchema(shipmentsTable);
 export const shipmentInputSchema = createInsertSchema(shipmentsTable, {
    id: idSchema,
 });
+export const shipmentPositionSchema = createSelectSchema(
+   shipmentPositionsTable,
+);
 export const shipmentPositionInputSchema = createInsertSchema(
    shipmentPositionsTable,
    { id: idSchema },
@@ -30,11 +32,11 @@ export type TrackingNumberInput = v.InferInput<
    typeof trackingNumberInputSchema
 >;
 
-/** A shipment with its tracking numbers and the positions it holds. */
+/** A shipment with its tracking numbers and items: read them with itemsOf(). */
 export const fullShipmentSchema = v.object({
    ...shipmentSchema.entries,
    trackingNumbers: v.array(trackingNumberSchema),
-   positions: v.array(positionSchema),
+   items: v.array(shipmentPositionSchema),
 });
 
 export type FullShipment = v.InferOutput<typeof fullShipmentSchema>;

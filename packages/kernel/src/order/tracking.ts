@@ -7,7 +7,7 @@ import type {
 } from '@wae/contract';
 import { isRecorded } from './order-moves';
 import type { ShippingFacts } from './shipping-status';
-import { isValidShipment } from './shipping-status';
+import { isEverythingSent, isSending } from './parcels';
 import { isOver, NO_END, windowEnd } from './windows';
 
 /** What the rules say about the order's row in tracked_orders. */
@@ -19,7 +19,10 @@ export type TrackingFacts = Pick<
    Order,
    'status' | 'cancelledBy' | 'cancelledAt'
 > & {
-   fulfillment: Pick<Fulfillment, 'status' | 'shippedAt'> | null;
+   fulfillment: Pick<
+      Fulfillment,
+      'status' | 'shippedAt' | 'deliveredAt'
+   > | null;
    positions: ShippingFacts['positions'];
    shipments: Array<ShippingFacts['shipments'][number] & { createdAt: Date }>;
    importFailure: Pick<ImportFailure, 'dismissedAt'> | null;
@@ -40,16 +43,9 @@ const ALWAYS_TRACKED: Tracking = { tracked: true, until: null };
  */
 function allShippedAt(facts: TrackingFacts): Date | null {
    const shippedAt = facts.fulfillment?.shippedAt;
-   const parcels = facts.shipments.filter(isValidShipment);
-   const shipped = new Set(parcels.flatMap((s) => s.positions.map((p) => p.id)));
-   const isWaiting = facts.positions.some(
-      (p) =>
-         p.kind === 'PRODUCT' &&
-         p.quantity > p.removedQuantity &&
-         !shipped.has(p.id),
-   );
+   const parcels = facts.shipments.filter(isSending);
 
-   if (!shippedAt || isWaiting) {
+   if (!shippedAt || !isEverythingSent(facts)) {
       return null;
    }
 
@@ -77,10 +73,6 @@ export function trackingOf(
       return ALWAYS_TRACKED;
    }
 
-   if (facts.status === 'REFUNDED') {
-      return NOT_TRACKED;
-   }
-
    if (facts.status === 'CANCELLED') {
       return facts.cancelledBy === 'CHANNEL' && facts.cancelledAt
          ? {
@@ -93,6 +85,11 @@ export function trackingOf(
    const status = facts.fulfillment?.status;
 
    if (status === 'RETURNED' || status === 'DELIVERED') {
+      return NOT_TRACKED;
+   }
+
+   // Refunded before it was sent: nothing to wait for.
+   if (status === 'CANCELLED' && isRecorded(facts.status)) {
       return NOT_TRACKED;
    }
 

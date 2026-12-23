@@ -19,7 +19,7 @@ export function MarkTrackingNumber({
    const { markTrackingNumbers } = useOrderChanges();
    const isMarked = number.markedAt !== null;
 
-   return markingProblem(order, shipment.positions) === null ? (
+   return markingProblem(order, shipment) === null ? (
       <Button
          size="xs"
          variant="ghost"

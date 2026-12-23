@@ -13,7 +13,7 @@ const recordedOrder = {
       {
          externalId: 'parcel',
          trackingNumbers: [{ number: 'TRACK1', carrier: 'INPOST' }],
-         positionExternalIds: ['line-1'],
+         positions: [{ externalId: 'line-1', quantity: null }],
       },
    ],
    fulfillmentStatus: null,
@@ -32,6 +32,7 @@ describe('parseChannelOrders()', () => {
                sourceUpdatedAt,
                cancelled: false,
                reason: expect.stringContaining('placedAt'),
+               recordedOrder: null,
             },
          ],
       });
@@ -65,11 +66,27 @@ describe('parseChannelOrders()', () => {
       ]);
    });
 
+   it('gives what still counts of an order that fails the full check', () => {
+      expect(parseChannelOrders([recordedOrder])).toMatchObject({
+         orders: [],
+         recordedOrders: [],
+         failures: [
+            {
+               externalId: 'order-1',
+               recordedOrder: { shipments: recordedOrder.shipments },
+            },
+         ],
+      });
+   });
+
    it('fails a recorded order whose shipment holds a strange item', () => {
       const strange = {
          ...recordedOrder,
          shipments: [
-            { ...recordedOrder.shipments[0], positionExternalIds: ['other'] },
+            {
+               ...recordedOrder.shipments[0],
+               positions: [{ externalId: 'other', quantity: 1 }],
+            },
          ],
       };
 

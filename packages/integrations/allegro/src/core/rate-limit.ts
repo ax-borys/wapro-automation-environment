@@ -11,6 +11,9 @@ const TOO_MANY_REQUESTS = 429;
 /** Allegro blocks the whole app, not one account, for a minute. */
 const BLOCK_MS = 60_000;
 
+/** Without it a hanging Allegro would hold up syncing for minutes. */
+const ANSWER_WITHIN_MS = 30_000;
+
 /** Shared by all accounts and requests, because they share the Client ID. */
 let blockedUntil = 0;
 
@@ -22,10 +25,14 @@ async function waitWhileBlocked(): Promise<void> {
    }
 }
 
+/** fetch() that gives up when the whole answer isn't there in time. */
+export const fetchInTime = (request: Request): Promise<Response> =>
+   fetch(request, { signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
+
 async function send(request: Request): Promise<Response> {
    await waitWhileBlocked();
 
-   const response = await fetch(request);
+   const response = await fetchInTime(request);
 
    if (response.status === TOO_MANY_REQUESTS) {
       blockedUntil = Date.now() + BLOCK_MS;

@@ -18,7 +18,7 @@ export type OrderStage =
    | 'ready'
    | 'recording'
    | 'recorded'
-   /** The channel removed items of a shipped order: staff confirm the refund. */
+   /** The channel cancelled items of a recorded order: staff confirm the refund. */
    | 'refund-needed'
    | 'partially-refunded'
    | 'refunded';

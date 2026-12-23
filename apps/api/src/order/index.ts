@@ -29,6 +29,8 @@ import {
    setDeliveredInputSchema,
    setReturnedItems,
    setReturnedItemsInputSchema,
+   setShipmentItems,
+   setShipmentItemsInputSchema,
    setDismissWindow,
    setDismissWindowInputSchema,
    setTrackingWindow,
@@ -127,6 +129,9 @@ export const order = new Hono()
    )
    .put('/tracking-numbers', json(markTrackingNumbersInputSchema), async (c) =>
       c.json(ok(await change(markTrackingNumbers, c.req.valid('json')))),
+   )
+   .put('/shipment-items', json(setShipmentItemsInputSchema), async (c) =>
+      c.json(ok(await change(setShipmentItems, c.req.valid('json')))),
    )
    .put('/delivered', json(setDeliveredInputSchema), async (c) =>
       c.json(ok(await change(setDelivered, c.req.valid('json')))),

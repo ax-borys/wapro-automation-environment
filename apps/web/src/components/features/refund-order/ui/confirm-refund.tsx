@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { RefundOrderDialog } from './refund-order-dialog';
 
-/** For an order whose items the channel removed after shipping. */
+/** For an order whose items the channel cancelled after recording. */
 export function ConfirmRefund({ order }: { order: FullOrder }) {
    const [isOpen, setIsOpen] = useState(false);
 

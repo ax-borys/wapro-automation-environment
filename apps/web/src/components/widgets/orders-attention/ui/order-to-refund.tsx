@@ -1,3 +1,4 @@
+import { ChangeParcelItems } from '@/components/features/change-parcel-items';
 import { MarkTrackingNumber } from '@/components/features/mark-tracking-number';
 import { OrderActions } from '@/components/features/order-actions';
 import { ConfirmRefund } from '@/components/features/refund-order';
@@ -44,6 +45,9 @@ export function OrderToRefund({ order }: { order: OrderModel }) {
             <OrderCardItems order={original} />
             <OrderCardParcels
                order={original}
+               renderItemsAction={(shipment) => (
+                  <ChangeParcelItems order={original} shipment={shipment} />
+               )}
                renderAction={(number, shipment) => (
                   <MarkTrackingNumber
                      order={original}

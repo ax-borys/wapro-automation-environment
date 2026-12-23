@@ -128,6 +128,7 @@ describe('pullNewOrders(): which orders', () => {
          sourceUpdatedAt: new Date(day(1)),
          cancelled: false,
          reason: 'summary.totalToPay.currency: Only PLN is supported',
+         recordedOrder: null,
       });
    });
 
@@ -183,6 +184,8 @@ const withParcels = (id: string, lineItemsSent: string, status = 'NEW') => ({
    fulfillment: { status, shipmentSummary: { lineItemsSent } },
 });
 
+const noAnswer = () => Promise.reject(new TypeError('fetch failed'));
+
 describe('pullNewOrders(): parcels', () => {
    it('returns each order with its own parcels', async () => {
       setUp([rawOrder('a'), rawOrder('b')], { b: [rawShipment('parcel')] });
@@ -220,9 +223,35 @@ describe('pullNewOrders(): parcels', () => {
       ).toEqual(['some', 'all', 'unknown', 'sent']);
    });
 
+   it('leaves an order out while Allegro cannot give its parcels', async () => {
+      setUp([rawOrder('a'), withParcels('b', 'NONE')], {
+         a: new Error('Connection lost'),
+      });
+
+      const { orders, failures, leftOut } = await pull();
+
+      expect(ids(orders)).toEqual(['b']);
+      expect(failures).toEqual([]);
+      expect(leftOut).toBe(
+         "Orders whose parcels Allegro couldn't give: 1. " +
+            'Failed to obtain shipments. Connection lost',
+      );
+   });
+
+   it('stops asking for parcels once Allegro does not answer', async () => {
+      const names = Array.from({ length: 12 }, (_, i) => `o${i}`);
+      const api = setUp(
+         names.map((name) => rawOrder(name)),
+         Object.fromEntries(names.map((name) => [name, noAnswer])),
+      );
+
+      expect((await pull()).leftOut).toContain("couldn't give: 12.");
+      expect(api.shipmentsRequests()).toHaveLength(5);
+   });
+
    it('fails only the order whose parcels cannot be read', async () => {
       setUp([rawOrder('a'), rawOrder('b')], {
-         a: new Error('Too many requests'),
+         a: () => jsonResponse({ errors: [{ message: 'Not found' }] }, 404),
       });
 
       const { orders, failures } = await pull();
@@ -231,7 +260,7 @@ describe('pullNewOrders(): parcels', () => {
       expect(failures).toMatchObject([
          {
             externalId: 'a',
-            reason: 'Failed to obtain shipments. Too many requests',
+            reason: 'Failed to obtain shipments. Not found',
          },
       ]);
    });
@@ -321,6 +350,7 @@ describe('trackOrders()', () => {
          recordedOrders: [],
          failures: [],
          offers: [],
+         leftOut: null,
       });
       expect(api.requests).toEqual([]);
    });
@@ -384,7 +414,9 @@ describe('trackOrders()', () => {
                   trackingNumbers: [
                      { number: 'waybill-parcel', carrier: 'INPOST' },
                   ],
-                  positionExternalIds: ['recorded-line-0'],
+                  positions: [
+                     { externalId: 'recorded-line-0', quantity: null },
+                  ],
                },
             ],
             fulfillmentStatus: 'PENDING',

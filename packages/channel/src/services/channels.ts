@@ -60,7 +60,7 @@ export const saveSyncCursorInputSchema = v.object({
    syncCursor: v.string(),
 });
 
-/** Call it in the transaction that saves the pulled orders. */
+/** Call it once every pulled order is saved or on the failures list. */
 export async function saveSyncCursor(
    tx: Tx,
    {

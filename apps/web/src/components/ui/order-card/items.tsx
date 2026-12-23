@@ -1,4 +1,8 @@
-import { refundNeededQuantity, refundableQuantity } from '@wae/kernel';
+import {
+   leftQuantity,
+   refundNeededQuantity,
+   refundedQuantity,
+} from '@wae/kernel';
 import { formatGrosze } from '@wae/lib';
 import type React from 'react';
 import type { OrderModel, PositionModel } from '@/entities/order';
@@ -62,14 +66,21 @@ function ItemsTable({
 }
 
 /** What happened to the position's items, e.g. "1 returned". */
-function notesOf(position: PositionModel): Array<ItemNote> {
+function notesOf(
+   order: OrderModel['original'],
+   position: PositionModel,
+): Array<ItemNote> {
    const notes: Array<[number, string, ItemNote['tone']]> = [
-      // A refund of shipped items takes over from here.
-      [refundNeededQuantity(position), 'removed by the channel', 'danger'],
+      // Still in the order: recorded, or held by a parcel.
+      [
+         refundNeededQuantity(order, position),
+         'cancelled on the channel',
+         'danger',
+      ],
       // The card's quantity is what's left, so say how many there were.
       [position.removedQuantity, `of ${position.quantity} removed`, 'warning'],
       [position.restoredQuantity, 'restored', 'muted'],
-      [position.refundedQuantity, 'refunded', 'muted'],
+      [refundedQuantity(order, position), 'refunded', 'muted'],
       [position.returnedQuantity, 'returned', 'muted'],
    ];
 
@@ -95,7 +106,7 @@ export function OrderCardItems({
    return (
       <ItemsTable totalGross={order.total}>
          {order.positions.map((position) => {
-            const left = refundableQuantity(position);
+            const left = leftQuantity(position);
             const isRemoved = left === 0;
 
             return (
@@ -117,7 +128,7 @@ export function OrderCardItems({
                      }),
                   )}
                   isLinkMissing={isPending && isMissingProduct(position)}
-                  notes={notesOf(position)}
+                  notes={notesOf(order, position)}
                   action={renderAction?.(position)}
                   vat={vatOfPosition(position)}
                   quantity={isRemoved ? position.quantity : left}

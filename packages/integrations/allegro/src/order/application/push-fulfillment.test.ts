@@ -26,6 +26,7 @@ const order = (
 ): FulfillmentPush => ({
    externalId,
    status,
+   newTrackingNumbers: [],
    invalidTrackingNumbers: [],
    validTrackingNumbers: [],
 });
@@ -59,6 +60,7 @@ describe('pushFulfillment()', () => {
          pushed: orders.map(({ externalId, status }) => ({
             externalId,
             status,
+            addedTrackingNumbers: [],
          })),
          failures: [],
       });
@@ -83,7 +85,9 @@ describe('pushFulfillment()', () => {
          const api = setUp({ orders: [rawOrder('a', { fulfillmentStatus })] });
 
          expect(await push(order('a', 'SHIPPED'))).toEqual({
-            pushed: [{ externalId: 'a', status: 'SHIPPED' }],
+            pushed: [
+               { externalId: 'a', status: 'SHIPPED', addedTrackingNumbers: [] },
+            ],
             failures: [],
          });
          expect(api.pushes()).toEqual(sent);
@@ -104,7 +108,9 @@ describe('pushFulfillment()', () => {
       const marked = { ...order('a', null), invalidTrackingNumbers: ['1'] };
 
       expect(await push(marked)).toEqual({
-         pushed: [{ externalId: 'a', status: null }],
+         pushed: [
+            { externalId: 'a', status: null, addedTrackingNumbers: [] },
+         ],
          failures: [],
       });
       expect(api.requests).toEqual([]);
@@ -124,7 +130,13 @@ describe('pushFulfillment()', () => {
       });
 
       expect(await push(order('bad'), order('good'))).toEqual({
-         pushed: [{ externalId: 'good', status: 'READY' }],
+         pushed: [
+               {
+                  externalId: 'good',
+                  status: 'READY',
+                  addedTrackingNumbers: [],
+               },
+            ],
          failures: [
             {
                externalId: 'bad',

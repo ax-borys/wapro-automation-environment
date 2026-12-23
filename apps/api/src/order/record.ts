@@ -1,31 +1,49 @@
 import type { FullOrder } from '@wae/contract';
 import { db } from '@wae/db';
 import { approveInvoices, approveInvoicesInputSchema } from '@wae/invoice';
-import { getOrders, recordOrders } from '@wae/order';
+import {
+   getOrders,
+   recordOrders,
+   recordOrdersInputSchema,
+} from '@wae/order';
 import { createReceipts, createReceiptsInputSchema } from '@wae/receipt';
+import { checkWapro } from '@wae/wapro';
 import * as v from 'valibot';
 import { waproConfig } from '../config/wapro-config';
 
 export const recordInputSchema = v.pipe(
    v.object({
+      /** What staff saw of each order: it may have changed since. */
+      orders: recordOrdersInputSchema,
       receipts: v.optional(createReceiptsInputSchema),
       invoices: v.optional(approveInvoicesInputSchema),
    }),
    v.check(
-      ({ receipts, invoices }) => Boolean(receipts ?? invoices),
-      'Choose at least one order.',
+      ({ orders, receipts = [], invoices = [] }) => {
+         const ids = new Set(orders.map(({ orderId }) => orderId));
+
+         return (
+            receipts.length + invoices.length === ids.size &&
+            [...receipts, ...invoices].every((d) => ids.has(d.orderId))
+         );
+      },
+      'Each order needs one receipt or invoice.',
    ),
 );
 
 /** Records the orders with their receipts and invoices: all or none. */
 export async function recordWithDocuments({
+   orders,
    receipts = [],
    invoices = [],
 }: v.InferOutput<typeof recordInputSchema>): Promise<Array<FullOrder>> {
-   const ids = [...receipts, ...invoices].map(({ orderId }) => orderId);
+   const ids = orders.map(({ orderId }) => orderId);
+
+   // Before our transaction: everything else in WAE waits for that one.
+   await checkWapro();
 
    await db.transaction(async (tx) => {
-      await recordOrders(tx, ids);
+      await recordOrders(tx, orders);
       await approveInvoices(tx, invoices);
 
       // Last: WAPRO commits inside, right before our transaction does.

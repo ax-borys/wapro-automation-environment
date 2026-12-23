@@ -34,7 +34,6 @@ export const item = (
    restoredQuantity: 0,
    sourceQuantity: 2,
    chargedQuantity: null,
-   refundedQuantity: 0,
    returnedQuantity: 0,
    deliveryMethod: null,
    offer: {
@@ -83,7 +82,7 @@ export const shipment = (): FullOrder['shipments'][number] => ({
    orderId: 'order',
    externalId: 'parcel',
    trackingNumbers: [],
-   positions: [],
+   items: [],
    ...dates,
 });
 

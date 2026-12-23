@@ -3,7 +3,7 @@ import type { GenericSchema, InferOutput } from 'valibot';
 import * as v from 'valibot';
 import { statusToCode } from '@wae/error';
 import { AllegroError, contractMismatch } from '../error/';
-import { fetchWithinLimit } from './rate-limit';
+import { fetchInTime, fetchWithinLimit } from './rate-limit';
 
 type Body = { isJson: true; value: unknown } | { isJson: false; value: string };
 
@@ -81,7 +81,7 @@ async function send(
    try {
       response = await (isRestApi(request)
          ? fetchWithinLimit(request)
-         : fetch(request));
+         : fetchInTime(request));
       body = await readBody(response);
    } catch (error) {
       throw new AllegroError(
@@ -135,8 +135,8 @@ export async function sendWithoutAnswer(
  *   Allegro's status (`originalStatus`), its body and a code mapped from that status.
  * - Allegro answered 2xx with a body that is not JSON or does not match `schema`:
  *   code UNAVAILABLE (502); the cause carries the status and the validation issues.
- * - Allegro could not be reached: code UPSTREAM_TIMEOUT (504); the cause is the
- *   network error.
+ * - Allegro could not be reached, or took over 30 s: code UPSTREAM_TIMEOUT (504);
+ *   the cause is the network error.
  * A 429 of the REST API is waited out and tried once more before it fails.
  */
 export async function fetchWithValidation<

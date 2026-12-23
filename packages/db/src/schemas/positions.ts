@@ -29,16 +29,17 @@ export const positionsTable = sqliteTable(
       quantity: int().notNull(),
       /** For one piece, in grosze. */
       unitPrice: int('unit_price').notNull(),
-      /** Removed by the channel or a refund; counts if not handed over. */
+      /**
+       * No longer in the order: the channel cancelled them, or they were
+       * refunded, and nothing holds them. Calculated by removalOf().
+       */
       removedQuantity: int('removed_quantity').notNull().default(0),
-      /** Removed by the channel, but staff restored them before recording. */
+      /** Cancelled on the channel or refunded, but staff keep them. */
       restoredQuantity: int('restored_quantity').notNull().default(0),
       /** What the channel had left the last time. null = it doesn't say. */
       sourceQuantity: int('source_quantity'),
       /** What the buyer was charged for. Set once, by recording the order. */
       chargedQuantity: int('charged_quantity'),
-      /** Refunded items the buyer had been sent; the others are removed. */
-      refundedQuantity: int('refunded_quantity').notNull().default(0),
       /** Items that came back, refunded or not. */
       returnedQuantity: int('returned_quantity').notNull().default(0),
       ...timestamps(),
@@ -62,10 +63,6 @@ export const positionsTable = sqliteTable(
       check(
          'positions_charged_quantity',
          sql`${t.chargedQuantity} BETWEEN 0 AND ${t.quantity}`,
-      ),
-      check(
-         'positions_refunded_quantity',
-         sql`${t.refundedQuantity} BETWEEN 0 AND ${t.quantity}`,
       ),
       check(
          'positions_returned_quantity',

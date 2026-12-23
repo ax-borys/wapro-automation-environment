@@ -76,7 +76,7 @@ const stageMeta: Record<
    },
    'refund-needed': {
       label: 'Refund needed',
-      hint: () => 'Items were removed after shipping. Confirm the refund.',
+      hint: () => 'Items were cancelled after recording. Confirm the refund.',
       dot: 'bg-red-500',
       chip: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
    },

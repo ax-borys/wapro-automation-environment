@@ -18,20 +18,39 @@ import {
    EmptyMedia,
    EmptyTitle,
 } from '../empty';
+import { Skeleton } from '../skeleton';
 import { FileTextIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import React, { Fragment } from 'react';
 
 interface DataTableProps<TData extends RowData> {
    table: TableType<typeof features, TData>;
+   /** Why there are no rows, when it isn't the search or the filters. */
+   status?: 'loading' | 'failed' | 'loaded';
 }
+
+const EMPTY_TEXTS = {
+   failed: {
+      title: 'Records couldn’t be loaded',
+      description: 'Try again in a moment.',
+   },
+   loaded: {
+      title: 'No records found',
+      description: 'No records match the search and filters.',
+   },
+} as const;
 
 export function DataTable<TData extends RowData>({
    table,
+   status = 'loaded',
    expandedRender,
 }: DataTableProps<TData> & {
    expandedRender?: (row: Row<typeof features, TData>) => ReactNode;
 }) {
+   if (status === 'loading') {
+      return <Skeleton className="m-6 h-24" aria-label="Loading records" />;
+   }
+
    return (
       <div className="overflow-hidden">
          {table.getRowModel()?.rows.length ? (
@@ -100,9 +119,9 @@ export function DataTable<TData extends RowData>({
                   <EmptyMedia variant={'icon'}>
                      <FileTextIcon />
                   </EmptyMedia>
-                  <EmptyTitle>No records found</EmptyTitle>
+                  <EmptyTitle>{EMPTY_TEXTS[status].title}</EmptyTitle>
                   <EmptyDescription>
-                     No records match the search and filters.
+                     {EMPTY_TEXTS[status].description}
                   </EmptyDescription>
                </EmptyHeader>
             </Empty>

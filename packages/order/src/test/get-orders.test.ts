@@ -1,5 +1,5 @@
 import { seedChannel } from '@wae/test';
-import { db } from '@wae/db';
+import { db, trackedOrdersTable } from '@wae/db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
    cancelOrders,
@@ -9,6 +9,7 @@ import {
    getImportFailures,
    getOrdersToRefund,
    getWorklist,
+   setTrackingWindow,
 } from '../index';
 import {
    channelOrder,
@@ -39,9 +40,14 @@ const finished = (from: Date, to: Date) =>
 const toRefund = () => db.transaction(getOrdersToRefund);
 const failures = () => db.transaction(getImportFailures);
 
+/** Without the ones finished lately. */
+const listed = async () => externalIds(await worklist(ago(-1)));
+
 describe('getWorklist() and getFinishedOrders()', () => {
    it('keep finished orders by when they were finished', async () => {
-      await save(channelId, [channelOrder({ externalId: 'recorded' })]);
+      await save(channelId, [
+         channelOrder({ externalId: 'recorded', shipments: [parcel()] }),
+      ]);
       await record((await storedOrder()).id);
       await save(channelId, [
          channelOrder({ externalId: 'cancelled', cancelledAt: later(0) }),
@@ -59,6 +65,42 @@ describe('getWorklist() and getFinishedOrders()', () => {
          'recorded',
       ]);
       expect(await finished(ago(3), ago(2))).toEqual([]);
+   });
+
+   it('keeps a recorded order until every item has a parcel', async () => {
+      const pull = (shipments: ReturnType<typeof channelOrder>['shipments']) =>
+         save(channelId, [channelOrder({ shipments })], ['order-1']);
+
+      await save(channelId, [channelOrder()]);
+      const { id } = await storedOrder();
+      await record(id);
+      expect(await listed()).toEqual(['order-1']);
+
+      await pull([parcel('A', ['line-1'])]);
+      expect(await listed()).toEqual(['order-1']);
+
+      await pull([parcel('A', ['line-1']), parcel('B', ['line-2'])]);
+      expect(await listed()).toEqual([]);
+   });
+
+   it('drops a recorded order staff stopped following', async () => {
+      await save(channelId, [channelOrder()]);
+      const { id: orderId } = await storedOrder();
+      await record(orderId);
+      await db.transaction((tx) =>
+         setTrackingWindow(tx, { orderId, window: 0 }),
+      );
+
+      expect(await worklist(ago(-1))).toEqual([]);
+   });
+
+   it('leaves out unshipped orders of the old database', async () => {
+      await save(channelId, [channelOrder()]);
+      await record((await storedOrder()).id);
+      // Converted orders have no row here: nothing fetches them.
+      await db.delete(trackedOrdersTable);
+
+      expect(await worklist(ago(-1))).toEqual([]);
    });
 });
 

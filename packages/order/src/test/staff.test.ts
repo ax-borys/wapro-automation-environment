@@ -2,9 +2,13 @@ import {
    channelsTable,
    db,
    importFailuresTable,
+   shipmentPositionsTable,
+   shipmentsTable,
    trackedOrdersTable,
+   trackingNumbersTable,
 } from '@wae/db';
 import type { Tx } from '@wae/db';
+import { recordingCopyOf } from '@wae/kernel';
 import { newId } from '@wae/lib';
 import { seedChannel } from '@wae/test';
 import {
@@ -20,9 +24,12 @@ import {
    savePushedOrders,
    setDelivered,
    setDismissWindow,
+   recordOrders,
    setReturnedItems,
+   setShipmentItems,
    setTrackingWindow,
 } from '../index';
+import { requestPush } from '../services/request-push';
 import { settleOrder } from '../services/settle-order';
 import {
    channelOrder,
@@ -84,7 +91,7 @@ const answered = (
    );
 
 const accepted = (status: Answer['pushed'][number]['status']) => ({
-   pushed: [{ externalId: 'order-1', status }],
+   pushed: [{ externalId: 'order-1', status, addedTrackingNumbers: [] }],
 });
 
 const shipping = async () => (await storedOrder()).fulfillment?.status;
@@ -110,6 +117,7 @@ describe('cancelling', () => {
             push: {
                externalId: 'order-1',
                status: 'CANCELLED',
+               newTrackingNumbers: [],
                invalidTrackingNumbers: [],
                validTrackingNumbers: [],
             },
@@ -119,7 +127,7 @@ describe('cancelling', () => {
 });
 
 describe('tracking numbers', () => {
-   it('falls back to PENDING when staff mark every number', async () => {
+   it('falls back to the status before when staff mark every number', async () => {
       const { order, numberIds } = await savedOrder();
       const changed = await run((tx) =>
          markTrackingNumbers(tx, { ids: numberIds, marked: true }),
@@ -146,6 +154,26 @@ describe('tracking numbers', () => {
       await answered(again, accepted('SHIPPED'));
       expect(await toPush()).toEqual([]);
       expect((await storedOrder()).fulfillment?.channelStatus).toBe('PENDING');
+   });
+
+   it('goes back to the last status before the parcel', async () => {
+      const { order } = await savedOrder(false);
+      await run((tx) =>
+         changeShippingStatus(tx, { orderId: order.id, status: 'READY' }),
+      );
+      await answered(await toPush(), accepted('READY'));
+      // Allegro's own SENT is no status WAE follows.
+      await pull(
+         channelOrder({ shipments: [parcel()], fulfillmentStatus: null }),
+      );
+      expect(await shipping()).toBe('SHIPPED');
+
+      const { shipments } = await storedOrder();
+      const ids = shipments.flatMap((s) => s.trackingNumbers.map((n) => n.id));
+      await run((tx) => markTrackingNumbers(tx, { ids, marked: true }));
+
+      expect(await shipping()).toBe('READY');
+      expect(await toPush()).toMatchObject([{ push: { status: 'READY' } }]);
    });
 
    it('refuses while the order is cancelled', async () => {
@@ -222,6 +250,20 @@ describe('delivered without a shipment', () => {
       expect(await shipping()).toBe('PENDING');
    });
 
+   it('is not cleared while items came back', async () => {
+      const { order, mug } = await savedOrder(false);
+      const deliver = (delivered: boolean) =>
+         run((tx) => setDelivered(tx, { orderId: order.id, delivered }));
+
+      await deliver(true);
+      await setReturned(mug.id, 1);
+      await expect(deliver(false)).rejects.toThrow('Undo their return');
+
+      await setReturned(mug.id, 0);
+      await deliver(false);
+      expect(await shipping()).toBe('PENDING');
+   });
+
    it('refuses while a shipment is valid', async () => {
       const { order } = await savedOrder();
 
@@ -267,7 +309,349 @@ const fiveMugs = async () => {
 const returnedMugs = async () =>
    (await storedOrder()).positions[0].returnedQuantity;
 
+/** What the order's parcels hold, by title. */
+const held = async () => (await storedOrder()).shipments.map((s) => s.held);
+
+const setItems = (shipmentId: string, items: Record<string, number>) =>
+   run((tx) =>
+      setShipmentItems(tx, {
+         shipmentId,
+         items: Object.entries(items).map(([positionId, quantity]) => ({
+            positionId,
+            quantity,
+         })),
+      }),
+   );
+
+const shipped = (lines?: Array<string>) =>
+   channelOrder({ shipments: [parcel('A', lines)] });
+
+/** A parcel whose channel counts its mugs. */
+const withMugs = (quantity: number) =>
+   channelOrder({
+      shipments: [
+         {
+            ...parcel('A'),
+            positions: [{ externalId: 'line-1', quantity }],
+         },
+      ],
+   });
+
+describe('the items of a parcel', () => {
+   it('makes the order partly shipped while an item has no parcel', async () => {
+      await pull(channelOrder({ shipments: [parcel('A', ['line-1'])] }));
+      const { positions, shipments } = await storedOrder();
+      const [mug, spoon] = positions;
+
+      expect(await shipping()).toBe('PARTIALLY_SHIPPED');
+      expect((await trackedRows())[0].until).toBeNull();
+
+      // Not picked up yet, so the spoon goes into the same parcel.
+      await setItems(shipments[0].id, { [spoon.id]: 1 });
+      expect(await shipping()).toBe('SHIPPED');
+      expect(await held()).toEqual([
+         [
+            { title: 'Mug', quantity: 2 },
+            { title: 'Spoon', quantity: 1 },
+         ],
+      ]);
+
+      await setItems(shipments[0].id, { [mug.id]: 1 });
+      expect(await shipping()).toBe('PARTIALLY_SHIPPED');
+   });
+
+   it('is never overwritten by the channel once staff changed it', async () => {
+      await pull(shipped());
+      const { positions, shipments } = await storedOrder();
+      await setItems(shipments[0].id, { [positions[0].id]: 1 });
+
+      await pull(shipped());
+      await pull(shipped(['line-2']));
+      await pull(shipped());
+      expect((await held())[0]).toContainEqual({ title: 'Mug', quantity: 1 });
+   });
+
+   it('follows the channel again once staff set what it says', async () => {
+      await pull(withMugs(2));
+      const { positions, shipments } = await storedOrder();
+      await setItems(shipments[0].id, { [positions[0].id]: 1 });
+      await setItems(shipments[0].id, { [positions[0].id]: 2 });
+      await pull(withMugs(1));
+
+      expect(await held()).toEqual([[{ title: 'Mug', quantity: 1 }]]);
+   });
+
+   it('can be in two parcels, e.g. after a wrong address', async () => {
+      await pull(channelOrder({ shipments: [parcel('A'), parcel('B')] }));
+      const { positions, shipments } = await storedOrder();
+
+      for (const { id } of shipments) {
+         await setItems(id, { [positions[0].id]: 2 });
+      }
+
+      expect((await held()).map(([mugs]) => mugs.quantity)).toEqual([2, 2]);
+      expect(await shipping()).toBe('SHIPPED');
+   });
+
+   it('changes nothing when repeated', async () => {
+      await savedOrder();
+      const { positions, shipments } = await storedOrder();
+      await setItems(shipments[0].id, { [positions[0].id]: 1 });
+      const before = withoutUpdatedAt(await storedOrder());
+      await setItems(shipments[0].id, { [positions[0].id]: 1 });
+
+      expect(withoutUpdatedAt(await storedOrder())).toBe(before);
+   });
+
+   it('refuses what cannot be in it', async () => {
+      const { mug, spoon, delivery } = await savedOrder();
+      const [{ id }] = (await storedOrder()).shipments;
+
+      await expect(setItems(id, { [mug.id]: 3 })).rejects.toThrow('only 2');
+      await expect(setItems(id, { [delivery.id]: 0 })).resolves.toBeDefined();
+      await expect(setItems(id, { [delivery.id]: 1 })).rejects.toThrow(
+         'only items',
+      );
+      await expect(setItems(newId(), { [mug.id]: 1 })).rejects.toThrow(
+         'no shipment',
+      );
+
+      await setReturned(mug.id, 1);
+      await expect(setItems(id, { [mug.id]: 1 })).rejects.toThrow('Undo');
+      await setItems(id, { [spoon.id]: 0 });
+
+      await setReturned(mug.id, 0);
+      await setItems(id, { [spoon.id]: 1 });
+      await setReturned(mug.id, 2);
+      await setReturned(spoon.id, 1);
+      await expect(setItems(id, { [spoon.id]: 0 })).rejects.toThrow(
+         'RETURNED',
+      );
+   });
+});
+
+/** What the future "add a tracking number" will save. */
+const addNumber = async () => {
+   const { order, mug } = await savedOrder(false);
+   const shipmentId = newId();
+
+   await db.insert(shipmentsTable).values({
+      id: shipmentId,
+      orderId: order.id,
+   });
+   await db.insert(shipmentPositionsTable).values({
+      id: newId(),
+      shipmentId,
+      positionId: mug.id,
+      channelQuantity: 0,
+      staffQuantity: 2,
+   });
+   await db.insert(trackingNumbersTable).values({
+      id: newId(),
+      shipmentId,
+      number: 'OWN-1',
+      carrier: 'DPD',
+      source: 'STAFF',
+      onChannel: false,
+   });
+   await run((tx) => settleOrder(tx, order.id));
+   await run((tx) => requestPush(tx, [order.id]));
+
+   return shipmentId;
+};
+
+describe('tracking numbers staff add', () => {
+   it('are sent until the channel has them', async () => {
+      await addNumber();
+      const first = await toPush();
+
+      expect(first).toMatchObject([
+         {
+            push: {
+               status: 'SHIPPED',
+               newTrackingNumbers: [
+                  {
+                     number: 'OWN-1',
+                     carrier: 'DPD',
+                     positions: [{ externalId: 'line-1', quantity: 2 }],
+                  },
+               ],
+               validTrackingNumbers: [],
+            },
+         },
+      ]);
+
+      await answered(first, accepted('SHIPPED'));
+      const second = await toPush();
+      expect(second).toHaveLength(1);
+
+      await answered(second, {
+         pushed: [
+            {
+               externalId: 'order-1',
+               status: 'SHIPPED',
+               addedTrackingNumbers: ['OWN-1'],
+            },
+         ],
+      });
+      expect(await toPush()).toEqual([]);
+      expect((await storedOrder()).shipments[0].trackingNumbers).toMatchObject([
+         { onChannel: true, markedAt: null },
+      ]);
+   });
+
+   it('come back from the channel as the same parcel', async () => {
+      const shipmentId = await addNumber();
+      await pull(channelOrder({ shipments: [parcel('OWN-1')] }));
+
+      expect((await storedOrder()).shipments).toMatchObject([
+         {
+            id: shipmentId,
+            externalId: 'OWN-1',
+            trackingNumbers: [{ number: 'OWN-1', source: 'STAFF' }],
+         },
+      ]);
+   });
+});
+
+describe('recording what staff saw', () => {
+   it('refuses an order that changed meanwhile, and says what', async () => {
+      const { order } = await savedOrder(false);
+      const seen = recordingCopyOf(order);
+      const recordSeen = () => run((tx) => recordOrders(tx, [seen]));
+
+      const [mug, spoon] = channelOrder().positions;
+      await pull(
+         channelOrder({
+            sourceUpdatedAt: later(1),
+            positions: [{ ...mug, quantity: 1 }, spoon],
+         }),
+      );
+
+      await expect(recordSeen()).rejects.toThrow(
+         'order-1 (Mug: 1 item, not 2; the total is 32,99 zł, not 50,99 zł)',
+      );
+      expect((await storedOrder()).status).toBe('PENDING');
+
+      await record(order.id);
+      // Recorded already: a repeated request isn't compared again.
+      await expect(recordSeen()).resolves.toEqual([order.id]);
+   });
+});
+
 describe('refunds', () => {
+   it('name what differs when an id is used again', async () => {
+      const { order, mug, spoon } = await recordedOrder();
+      const id = newId();
+      const again = (change: Partial<Parameters<typeof refund>[1]> = {}) =>
+         run((tx) =>
+            refund(tx, {
+               id,
+               orderId: order.id,
+               positionId: mug.id,
+               amount: 1000,
+               quantity: 1,
+               ...change,
+            }),
+         );
+
+      await again();
+      await again();
+      expect((await storedOrder()).refunds).toMatchObject([
+         { positionId: mug.id, quantity: 1, amount: 1000 },
+      ]);
+
+      await expect(again({ quantity: 2 })).rejects.toThrow('1, not 2');
+      await expect(again({ amount: 900 })).rejects.toThrow(
+         'with 10,00 zł, not 9,00 zł',
+      );
+      await expect(again({ positionId: spoon.id })).rejects.toThrow(
+         'another position',
+      );
+   });
+
+   it('take items that were not sent before the sent ones', async () => {
+      const { order, mug } = await recordedOrder(false);
+      await pull(channelOrder({ shipments: [parcel()] }));
+      const [{ id }] = (await storedOrder()).shipments;
+      await setItems(id, { [mug.id]: 1 });
+
+      const refundOne = () =>
+         run((tx) =>
+            refund(tx, {
+               id: newId(),
+               orderId: order.id,
+               positionId: mug.id,
+               amount: 1800,
+               quantity: 1,
+            }),
+         );
+
+      await refundOne();
+      expect((await storedOrder()).positions[0]).toMatchObject({
+         removedQuantity: 1,
+         returnedQuantity: 0,
+      });
+      await refundOne();
+      expect((await storedOrder()).positions[0]).toMatchObject({
+         removedQuantity: 1,
+         returnedQuantity: 1,
+      });
+   });
+
+   it('give one item back in parts', async () => {
+      const { order, mug } = await recordedOrder(false);
+      const part = (quantity: number, amount: number) =>
+         run((tx) =>
+            refund(tx, {
+               id: newId(),
+               orderId: order.id,
+               positionId: mug.id,
+               amount,
+               quantity,
+            }),
+         );
+
+      await expect(part(0, 100)).rejects.toThrow('higher than the price');
+      await part(1, 1000);
+      await expect(part(0, 801)).rejects.toThrow('higher than the price');
+      await part(0, 800);
+
+      expect((await storedOrder()).positions[0]).toMatchObject({
+         quantity: 2,
+         removedQuantity: 1,
+      });
+   });
+
+   it('of everything that was not sent end the order, and tell the channel', async () => {
+      const { order, mug, spoon } = await recordedOrder(false);
+      await run((tx) =>
+         refundOrder(tx, {
+            orderId: order.id,
+            refunds: [
+               { id: newId(), positionId: mug.id, amount: 3600, quantity: 2 },
+               { id: newId(), positionId: spoon.id, amount: 500, quantity: 1 },
+            ],
+         }),
+      );
+
+      expect((await storedOrder()).status).toBe('PARTIALLY_REFUNDED');
+      expect(await trackedRows()).toEqual([]);
+      expect(
+         (await run((tx) => ordersToPush(tx, { channelId }))).map(
+            ({ push }) => push.status,
+         ),
+      ).toEqual(['CANCELLED']);
+      await expect(
+         run((tx) =>
+            changeShippingStatus(tx, { orderId: order.id, status: 'READY' }),
+         ),
+      ).rejects.toThrow('CANCELLED');
+      await expect(
+         run((tx) => setDelivered(tx, { orderId: order.id, delivered: true })),
+      ).rejects.toThrow('no items left');
+   });
+
    it('refuses an order that is not recorded', async () => {
       const { order, delivery } = await savedOrder();
 
@@ -351,7 +735,6 @@ describe('refunds', () => {
       expect((await storedOrder()).positions[0]).toMatchObject({
          quantity: 2,
          chargedQuantity: 1,
-         refundedQuantity: 1,
       });
    });
 
@@ -654,19 +1037,23 @@ describe('dismissing orders that never got into WAE', () => {
 });
 
 describe('restoring an order', () => {
-   it('forgets the channel status when restoring an order', async () => {
+   it('goes back to the last status the channel had', async () => {
       const { order } = await savedOrder(false);
       await pull(channelOrder({ fulfillmentStatus: 'READY' }));
       await run((tx) => cancelOrders(tx, [order.id]));
       await run((tx) => restoreOrders(tx, [order.id]));
 
-      expect((await storedOrder()).fulfillment).toMatchObject({
-         status: 'PENDING',
-         channelStatus: null,
-      });
-
-      await pull(channelOrder({ fulfillmentStatus: 'READY' }));
       expect(await shipping()).toBe('READY');
+   });
+
+   it('starts at PENDING once the channel had our cancellation', async () => {
+      const { order } = await savedOrder(false);
+      await pull(channelOrder({ fulfillmentStatus: 'READY' }));
+      await run((tx) => cancelOrders(tx, [order.id]));
+      await answered(await toPush(), accepted('CANCELLED'));
+      await run((tx) => restoreOrders(tx, [order.id]));
+
+      expect(await shipping()).toBe('PENDING');
    });
 });
 

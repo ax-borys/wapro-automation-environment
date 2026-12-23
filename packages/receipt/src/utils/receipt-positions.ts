@@ -1,6 +1,6 @@
 import type { DeliveryMethod, Order, Position, Product } from '@wae/contract';
 import { businessRuleViolation } from '@wae/error';
-import { refundableQuantity } from '@wae/kernel';
+import { leftQuantity } from '@wae/kernel';
 import { distributeNumber, formatGrosze } from '@wae/lib';
 import type { ReceiptPosition } from '@wae/wapro';
 
@@ -66,7 +66,7 @@ export function receiptPositions(order: ReceiptOrder): Array<ReceiptPosition> {
    let total = 0;
 
    for (const position of order.positions) {
-      const pieces = refundableQuantity(position);
+      const pieces = leftQuantity(position);
 
       if (pieces === 0) {
          continue;

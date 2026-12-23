@@ -202,8 +202,8 @@ describe('convertOldDb()', () => {
                      {
                         externalId: 'parcel',
                         trackingNumbers: [{ number: 'T1', carrier: 'INPOST' }],
-                        positionExternalIds: incoming.positions.map(
-                           (p) => p.externalId,
+                        positions: incoming.positions.map(
+                           ({ externalId }) => ({ externalId, quantity: null }),
                         ),
                      },
                   ],
@@ -219,8 +219,8 @@ describe('convertOldDb()', () => {
       );
 
       expect(order?.fulfillment?.status).toBe('SHIPPED');
-      expect(order?.shipments[0].positions).toMatchObject([
-         { kind: 'PRODUCT' },
+      expect(order?.shipments[0].items).toMatchObject([
+         { channelQuantity: null, staffQuantity: null },
       ]);
    });
 

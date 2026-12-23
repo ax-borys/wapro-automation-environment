@@ -10,7 +10,7 @@ import { settleOrder } from '../../services/settle-order';
  * trackOrders finds an order by its date, so the row needs the latest one, even
  * when that version of the order couldn't be saved.
  */
-export async function moveTrackedDate(
+async function moveTrackedDate(
    tx: Tx,
    channelId: string,
    { externalId, sourceUpdatedAt }: ChannelOrderFailure,
@@ -60,7 +60,14 @@ export async function saveFailure(
    if (!existing) {
       await tx
          .insert(importFailuresTable)
-         .values({ id: newId(), channelId: channel.id, externalId, reason });
+         .values({
+            id: newId(),
+            channelId: channel.id,
+            externalId,
+            reason,
+            // The same "now" as below: a window of 0 is over at once.
+            createdAt: now,
+         });
    } else {
       await tx
          .update(importFailuresTable)

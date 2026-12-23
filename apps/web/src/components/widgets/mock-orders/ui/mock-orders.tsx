@@ -46,6 +46,10 @@ const changes: Array<{ change: MockChange; label: string }> = [
    { change: 'REMOVE_ONE_ITEM', label: 'One item is removed' },
    { change: 'REMOVE_ALL_ITEMS', label: 'All items are removed' },
    { change: 'ADD_PARCEL', label: 'A parcel is created' },
+   {
+      change: 'ADD_PARCEL_WITH_ONE_ITEM',
+      label: 'A parcel with only the first item is created',
+   },
    { change: 'REMOVE_PARCEL', label: 'A parcel is removed' },
    { change: 'SUSPEND', label: 'Shipping is suspended' },
    { change: 'PREPARE', label: 'Packing starts' },

@@ -11,6 +11,7 @@ import {
    allegroStatusOf,
    describeWithCause,
    isRateLimited,
+   isUnanswered,
 } from '../../error';
 import type { User } from '../../store/store';
 import { store } from '../../store/store';
@@ -58,6 +59,13 @@ async function sendStatus(
 }
 
 /**
+ * A placeholder: staff can't add tracking numbers yet. Will send them with
+ * POST /order/checkout-forms/{id}/shipments and return the ones Allegro took.
+ */
+const addTrackingNumbers = (_order: FulfillmentPush): Promise<Array<string>> =>
+   Promise.resolve([]);
+
+/**
  * Answers about the order itself, which would be the same next time. Others
  * pass or get fixed, e.g. a revoked token or a missing permission.
  */
@@ -66,20 +74,27 @@ const REFUSALS: ReadonlySet<number | undefined> = new Set([400, 404, 409, 422]);
 /**
  * Sets the orders' shipping statuses on Allegro, a few at once. Tracking
  * numbers aren't sent: Allegro can only add one, not mark it invalid. Once
- * Allegro keeps asking for a break, the rest is left for the next push.
+ * Allegro keeps asking for a break, or doesn't answer, the rest is left for the
+ * next push.
  */
 export async function pushFulfillment(
    userName: User['name'],
    { orders }: PushFulfillmentInput,
 ): Promise<PushedFulfillments> {
    const result: PushedFulfillments = { pushed: [], failures: [] };
-   const toSend: Array<{ externalId: string; status: SentStatus }> = [];
+   const toSend: Array<{ order: FulfillmentPush; status: SentStatus }> = [];
 
-   for (const { externalId, status } of orders) {
+   for (const order of orders) {
+      const { externalId, status } = order;
+
       if (status) {
-         toSend.push({ externalId, status });
+         toSend.push({ order, status });
       } else {
-         result.pushed.push({ externalId, status });
+         result.pushed.push({
+            externalId,
+            status,
+            addedTrackingNumbers: await addTrackingNumbers(order),
+         });
       }
    }
 
@@ -91,16 +106,20 @@ export async function pushFulfillment(
    const auth = { accessToken: await obtainAccessToken(userName), userAgent };
    let mustStop = false;
 
-   const push = async ({ externalId, status }: (typeof toSend)[number]) => {
+   const push = async ({ order, status }: (typeof toSend)[number]) => {
+      const { externalId } = order;
+
       try {
+         const addedTrackingNumbers = await addTrackingNumbers(order);
+
          await sendStatus(auth, externalId, status);
-         result.pushed.push({ externalId, status });
+         result.pushed.push({ externalId, status, addedTrackingNumbers });
       } catch (error) {
          if (!(error instanceof AllegroError)) {
             throw error;
          }
 
-         mustStop ||= isRateLimited(error);
+         mustStop ||= isRateLimited(error) || isUnanswered(error);
          result.failures.push({
             externalId,
             reason: describeWithCause(error),
@@ -110,7 +129,7 @@ export async function pushFulfillment(
    };
 
    for (const batch of chunk(toSend, REQUESTS_AT_ONCE)) {
-      await Promise.all(batch.map((order) => push(order)));
+      await Promise.all(batch.map((item) => push(item)));
 
       if (mustStop) {
          break;

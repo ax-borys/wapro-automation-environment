@@ -7,7 +7,6 @@ import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { loadOrderFacts, orderOfPosition } from '../services/order-facts';
 import { requestPush } from '../services/request-push';
-import { saveOrderTotal } from '../services/save-order-total';
 import { settleOrder } from '../services/settle-order';
 
 export const restoreItemsInputSchema = v.object({
@@ -17,10 +16,12 @@ export const restoreItemsInputSchema = v.object({
 });
 
 /**
- * Staff keep items the channel removed: they're shipped, and on the receipt.
- * Later pulls don't remove them again. Only before recording: after that,
- * removed items aren't on the receipt, or are refunded. The channel has to be
- * told when that changes the shipping status.
+ * Staff keep items the channel cancelled, or that left with a refund: they're
+ * shipped, and before recording they go on the receipt. A refund stays. Later
+ * pulls don't remove them again. Undone, they're removed again once nothing
+ * holds them. Items removed before recording can't be restored after it: they
+ * aren't on the receipt. The channel has to be told when that changes the
+ * shipping status.
  */
 export async function restoreItems(
    tx: Tx,
@@ -33,34 +34,31 @@ export async function restoreItems(
       return [order.id];
    }
 
-   if (order.status !== 'PENDING') {
+   if (order.status === 'CANCELLED') {
       throw businessRuleViolation(
-         `Order ${order.externalId} is ${order.status}: removed items can be ` +
-            'restored only while it is PENDING.',
+         `Order ${order.externalId} is cancelled. Restore it first.`,
       );
    }
 
-   const removed = restorableQuantity(order, position);
+   const most = restorableQuantity(order, position);
 
-   if (input.quantity > removed) {
+   if (input.quantity > most) {
       throw businessRuleViolation(
-         `At most ${removed} items of this position can be restored.`,
-      );
-   }
-
-   const removedQuantity = removed - input.quantity;
-
-   if (position.quantity - removedQuantity < position.returnedQuantity) {
-      throw businessRuleViolation(
-         'Some of these items came back. Undo their return first.',
+         `At most ${most} items of this position can be restored.`,
       );
    }
 
    await tx
       .update(positionsTable)
-      .set({ removedQuantity, restoredQuantity: input.quantity })
+      .set({
+         // An item can't be both. settleOrder() decides about the others.
+         removedQuantity: Math.min(
+            position.removedQuantity,
+            position.quantity - input.quantity,
+         ),
+         restoredQuantity: input.quantity,
+      })
       .where(eq(positionsTable.id, position.id));
-   await saveOrderTotal(tx, order.id);
    await settleOrder(tx, order.id);
 
    const { fulfillment } = await loadOrderFacts(tx, order.id);

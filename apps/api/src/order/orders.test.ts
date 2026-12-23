@@ -1,12 +1,18 @@
 import type { FakeAccount } from '@wae/allegro/testing';
 import { fakeAllegro, rawOrder, rawShipment } from '@wae/allegro/testing';
 import { channelsTable, db } from '@wae/db';
+import { recordingCopyOf } from '@wae/kernel';
 import { newId } from '@wae/lib';
+import { getOrders } from '@wae/order';
+import { checkWapro, WaproError } from '@wae/wapro';
+import { sql } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { app } from '../app';
 import { addAllegroUser } from '../test/allegro';
 import { parseErrorBody } from '../test/error-body';
+
+vi.mock('@wae/wapro', { spy: true });
 
 const client = testClient(app);
 const { order } = client;
@@ -44,8 +50,19 @@ async function linkOffers() {
    }
 }
 
-const record = (orderId: string, fiscalNumber = 'W000001') =>
-   order.record.$post({ json: { receipts: [{ orderId, fiscalNumber }] } });
+/** What the web app sends along when it records the order. */
+const seen = (orderId: string) =>
+   db.transaction(async (tx) =>
+      (await getOrders(tx, [orderId])).map((shown) => recordingCopyOf(shown)),
+   );
+
+const record = async (orderId: string, fiscalNumber = 'W000001') =>
+   order.record.$post({
+      json: {
+         orders: await seen(orderId),
+         receipts: [{ orderId, fiscalNumber }],
+      },
+   });
 
 /** One order of alice's, pulled and ready to be recorded. */
 async function pulledOrder() {
@@ -109,6 +126,26 @@ describe('POST /order/sync', () => {
       ).toEqual({ alice: null, bob: '2026-12-01T10:00:00.000Z' });
    });
 
+   it('saves the rest when Allegro cannot give some parcels, and pulls again', async () => {
+      vi.spyOn(console, 'error').mockReturnValue();
+      const alice = connect('alice', [rawOrder('order-1'), rawOrder('order-2')]);
+      fakeAllegro({
+         alice: { ...alice, shipments: { 'order-1': new Error('Down') } },
+      });
+
+      expect(await sync()).toEqual([
+         { channel: 'alice', error: expect.stringContaining('Down') },
+      ]);
+      expect((await worklist()).map((o) => o.externalId)).toEqual(['order-2']);
+      expect(await db.select().from(channelsTable)).toMatchObject([
+         { syncCursor: null, lastSyncedAt: null },
+      ]);
+
+      fakeAllegro({ alice });
+      expect(await sync()).toEqual([{ channel: 'alice', error: null }]);
+      expect(await worklist()).toHaveLength(2);
+   });
+
    it('pulls a seller connected under two names once', async () => {
       const alice = connect('alice', [rawOrder('order-1')]);
 
@@ -143,6 +180,36 @@ describe('POST /order/sync', () => {
    });
 });
 
+describe('an order WAE cannot save', () => {
+   it('is listed with the reason, and the others are saved', async () => {
+      vi.spyOn(console, 'error').mockReturnValue();
+      fakeAllegro({
+         alice: connect('alice', [rawOrder('order-1'), rawOrder('order-2')]),
+      });
+      await db.run(sql`
+         CREATE TRIGGER refuse BEFORE INSERT ON orders
+         WHEN NEW.external_id = 'order-1'
+         BEGIN SELECT RAISE(ABORT, 'no room'); END
+      `);
+
+      try {
+         expect(await sync()).toEqual([{ channel: 'alice', error: null }]);
+      } finally {
+         await db.run(sql`DROP TRIGGER refuse`);
+      }
+
+      expect((await worklist()).map((o) => o.externalId)).toEqual(['order-2']);
+      expect((await attention())?.failures).toMatchObject([
+         { externalId: 'order-1', reason: expect.stringContaining('no room') },
+      ]);
+
+      // It's fetched again, though the cursor has moved past it.
+      await sync();
+      expect(await worklist()).toHaveLength(2);
+      expect((await attention())?.failures).toEqual([]);
+   });
+});
+
 describe('POST /order/record', () => {
    it('records a receipt, and again changes nothing', async () => {
       const { id } = await pulledOrder();
@@ -160,9 +227,12 @@ describe('POST /order/record', () => {
       await sync();
 
       const [{ id }] = await worklist();
-      const use = (number: string) =>
+      const use = async (number: string) =>
          order.record.$post({
-            json: { receipts: [{ orderId: id, fiscalNumber: 'W000001', number }] },
+            json: {
+               orders: await seen(id),
+               receipts: [{ orderId: id, fiscalNumber: 'W000001', number }],
+            },
          });
 
       expect((await use(' ')).status).toBe(400);
@@ -180,14 +250,42 @@ describe('POST /order/record', () => {
          json: { orderId: id, requiredDocumentType: 'INVOICE' },
       });
 
-      const approve = (number: string) =>
-         order.record.$post({ json: { invoices: [{ orderId: id, number }] } });
+      const approve = async (number: string) =>
+         order.record.$post({
+            json: {
+               orders: await seen(id),
+               invoices: [{ orderId: id, number }],
+            },
+         });
 
       expect((await approve('XX 1/2026')).status).toBe(422);
       expect((await worklist())[0].status).toBe('PENDING');
       expect((await (await approve('FV 1/2026')).json()).data).toMatchObject([
          { status: 'RECORDED', invoice: { number: 'FV 1/2026' } },
       ]);
+   });
+
+   it('refuses an order that changed since staff saw it', async () => {
+      const { id, alice } = await pulledOrder();
+      const orders = await seen(id);
+
+      alice.orders = [
+         rawOrder('order-1', {
+            offerIds: ['offer-1'],
+            updatedAt: '2026-12-02T10:00:00.000Z',
+         }),
+      ];
+      await sync();
+
+      const response = await order.record.$post({
+         json: { orders, receipts: [{ orderId: id, fiscalNumber: 'W000001' }] },
+      });
+
+      expect(response.status).toBe(409);
+      expect(parseErrorBody(await response.json()).error.message).toContain(
+         '0 items, not 1',
+      );
+      expect((await worklist())[0].status).toBe('PENDING');
    });
 
    it('leaves the order pending when its receipt fails', async () => {
@@ -206,6 +304,33 @@ describe('POST /order/record', () => {
          status: 'PENDING',
          receipt: null,
       });
+   });
+
+   it('changes nothing when WAPRO does not answer', async () => {
+      fakeAllegro({ alice: connect('alice', [rawOrder('order-1')]) });
+      await sync();
+      const [{ id }] = await worklist();
+      vi.mocked(checkWapro).mockRejectedValueOnce(
+         new WaproError('UPSTREAM_TIMEOUT', "WAPRO isn't answering."),
+      );
+
+      const response = await record(id);
+
+      expect(response.status).toBe(504);
+      expect(parseErrorBody(await response.json()).error.message).toBe(
+         "WAPRO isn't answering.",
+      );
+      expect((await worklist())[0].status).toBe('PENDING');
+   });
+
+   it.each(['', '{'])('answers 400 for a body that is not JSON: "%s"', async (body) => {
+      const response = await app.request('/order/record', {
+         method: 'POST',
+         body,
+         headers: { 'Content-Type': 'application/json' },
+      });
+
+      expect(response.status).toBe(400);
    });
 
    it.each([[{}], [{ receipts: [] }]])('refuses %o', async (json) => {

@@ -270,25 +270,25 @@ describe('parcels', () => {
          {
             externalId: 'a',
             trackingNumbers: [{ number: 'waybill-a', carrier: 'INPOST' }],
-            positionExternalIds: [first],
+            positions: [{ externalId: first, quantity: null }],
          },
          {
             externalId: 'b',
             trackingNumbers: [{ number: 'waybill-b', carrier: 'INPOST' }],
-            positionExternalIds: [second],
+            positions: [{ externalId: second, quantity: null }],
          },
       ]);
    });
 
    it('puts every item in a parcel without a list', () => {
       expect(parcels(rawShipment('a'))).toMatchObject([
-         { positionExternalIds: [first, second] },
+         { positions: [{ externalId: first, quantity: null }, { externalId: second, quantity: null }] },
       ]);
    });
 
    it('leaves out items the order no longer has', () => {
       expect(parcels(rawShipment('a', [first, 'gone']))).toMatchObject([
-         { positionExternalIds: [first] },
+         { positions: [{ externalId: first, quantity: null }] },
       ]);
    });
 

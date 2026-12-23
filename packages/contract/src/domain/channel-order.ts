@@ -45,7 +45,14 @@ const shipmentsSchema = v.pipe(
          trackingNumbers: v.array(
             v.object({ number: externalIdSchema, carrier: v.string() }),
          ),
-         positionExternalIds: v.array(externalIdSchema),
+         /** What it holds. A position missing here isn't in it. */
+         positions: v.array(
+            v.object({
+               externalId: externalIdSchema,
+               /** null = the channel gives no counts: the core splits them. */
+               quantity: v.nullable(countSchema),
+            }),
+         ),
       }),
    ),
    v.check(
@@ -59,12 +66,12 @@ const holdsOwnPositions = ({
    shipments,
 }: {
    positions: Array<{ externalId: string }>;
-   shipments: Array<{ positionExternalIds: Array<string> }>;
+   shipments: Array<{ positions: Array<{ externalId: string }> }>;
 }) => {
    const ids = new Set(positions.map((p) => p.externalId));
 
    return shipments.every((s) =>
-      s.positionExternalIds.every((id) => ids.has(id)),
+      s.positions.every((p) => ids.has(p.externalId)),
    );
 };
 
@@ -246,6 +253,11 @@ export const channelOrderFailureSchema = v.object({
    /** Ignored for an order WAE never had: there's nothing to do about it. */
    cancelled: v.boolean(),
    reason: v.string(),
+   /**
+    * What still passes the lighter check: enough for an order whose copy in
+    * WAE is final. null = not even that.
+    */
+   recordedOrder: v.nullable(recordedChannelOrderSchema),
 });
 
 /** What one pull of an adapter gives the core: checked orders and failures. */
@@ -268,6 +280,8 @@ export const pushedFulfillmentsSchema = v.object({
          status: v.nullable(
             v.picklist([...LAST_SEEN_STATUSES, 'SHIPPED']),
          ),
+         /** Staff's numbers the channel has now. The others are sent again. */
+         addedTrackingNumbers: v.array(externalIdSchema),
       }),
    ),
    failures: v.array(
