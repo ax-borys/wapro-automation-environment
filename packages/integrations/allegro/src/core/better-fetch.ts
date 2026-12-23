@@ -3,6 +3,7 @@ import type { GenericSchema, InferOutput } from 'valibot';
 import * as v from 'valibot';
 import { statusToCode } from '@wae/error';
 import { AllegroError, contractMismatch } from '../error/';
+import { fetchWithinLimit } from './rate-limit';
 
 type Body = { isJson: true; value: unknown } | { isJson: false; value: string };
 
@@ -64,6 +65,67 @@ export function describeAllegroError(status: number, body: unknown): string {
    return `Allegro answered with status ${status}.`;
 }
 
+/** Signing in is another host, and a person waits for it: no pause there. */
+const isRestApi = (request: Request) =>
+   new URL(request.url).hostname === 'api.allegro.pl';
+
+/** Sends the request, and turns an error status into an AllegroError. */
+async function send(
+   errorSchema: GenericSchema,
+   request: Request,
+   message: string,
+): Promise<{ status: number; body: Body }> {
+   let response: Response;
+   let body: Body;
+
+   try {
+      response = await (isRestApi(request)
+         ? fetchWithinLimit(request)
+         : fetch(request));
+      body = await readBody(response);
+   } catch (error) {
+      throw new AllegroError(
+         'UPSTREAM_TIMEOUT',
+         message,
+         error instanceof Error ? error : new Error(String(error)),
+      );
+   }
+
+   if (!response.ok) {
+      const knownErrorShape = v.safeParse(errorSchema, body.value);
+
+      throw new AllegroError(
+         'UNAVAILABLE',
+         message,
+         new AllegroError(
+            statusToCode(response.status),
+            describeAllegroError(response.status, body.value),
+            undefined,
+            {
+               originalStatus: response.status,
+               body: body.value,
+               ...(!knownErrorShape.success && {
+                  issues: knownErrorShape.issues,
+               }),
+            },
+         ),
+      );
+   }
+
+   return { status: response.status, body };
+}
+
+/**
+ * Sends a request Allegro answers with nothing but a status. Fails the way
+ * fetchWithValidation() does.
+ */
+export async function sendWithoutAnswer(
+   request: Request,
+   generalErrorMessage: string,
+): Promise<void> {
+   await send(v.any(), request, generalErrorMessage);
+}
+
 /**
  * Sends a request to Allegro and validates the answer.
  *
@@ -75,6 +137,7 @@ export function describeAllegroError(status: number, body: unknown): string {
  *   code UNAVAILABLE (502); the cause carries the status and the validation issues.
  * - Allegro could not be reached: code UPSTREAM_TIMEOUT (504); the cause is the
  *   network error.
+ * A 429 of the REST API is waited out and tried once more before it fails.
  */
 export async function fetchWithValidation<
    TSchema extends GenericSchema,
@@ -123,47 +186,14 @@ export async function fetchWithValidation<
 
    const message = generalErrorMessage || 'Request to Allegro failed.';
 
-   let response: Response;
-   let body: Body;
-
-   try {
-      response = await fetch(request);
-      body = await readBody(response);
-   } catch (error) {
-      throw new AllegroError(
-         'UPSTREAM_TIMEOUT',
-         message,
-         error instanceof Error ? error : new Error(String(error)),
-      );
-   }
-
-   if (!response.ok) {
-      const knownErrorShape = v.safeParse(errorSchema, body.value);
-
-      throw new AllegroError(
-         'UNAVAILABLE',
-         message,
-         new AllegroError(
-            statusToCode(response.status),
-            describeAllegroError(response.status, body.value),
-            undefined,
-            {
-               originalStatus: response.status,
-               body: body.value,
-               ...(!knownErrorShape.success && {
-                  issues: knownErrorShape.issues,
-               }),
-            },
-         ),
-      );
-   }
+   const { status, body } = await send(errorSchema, request, message);
 
    if (!body.isJson) {
       throw new AllegroError(
          'UNAVAILABLE',
          message,
          contractMismatch('Allegro answered with a body that is not JSON.', {
-            originalStatus: response.status,
+            originalStatus: status,
             body: body.value,
          }),
       );
@@ -177,7 +207,7 @@ export async function fetchWithValidation<
          message,
          contractMismatch(
             'Allegro answered with data in an unexpected shape. Its API may have changed.',
-            { originalStatus: response.status, issues: parsed.issues },
+            { originalStatus: status, issues: parsed.issues },
          ),
       );
    }

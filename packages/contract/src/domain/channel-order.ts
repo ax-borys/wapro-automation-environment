@@ -228,8 +228,30 @@ export const parsedOrdersSchema = v.object({
    failures: v.array(channelOrderFailureSchema),
 });
 
-/** The channel's answer to pushFulfillment. */
-export const pushedFulfillmentSchema = v.object({
-   /** The status the channel has now. null = one WAE doesn't follow. */
-   status: fulfillmentStatusSchema,
+/**
+ * The channel's answer to pushFulfillment, order by order. One in neither list
+ * wasn't sent, e.g. because the channel wants a break: it's sent next time.
+ */
+export const pushedFulfillmentsSchema = v.object({
+   pushed: v.array(
+      v.object({
+         externalId: externalIdSchema,
+         /** The status the channel has now. null = the adapter sent none. */
+         status: v.nullable(
+            v.picklist([
+               ...CHANNEL_FULFILLMENT_STATUSES,
+               'SHIPPED',
+               'CANCELLED',
+            ]),
+         ),
+      }),
+   ),
+   failures: v.array(
+      v.object({
+         externalId: externalIdSchema,
+         reason: v.string(),
+         /** false = the channel refused it, and would again. */
+         retryable: v.boolean(),
+      }),
+   ),
 });

@@ -1,3 +1,4 @@
+import { AllegroError } from '../error';
 import type { FetchOrdersOptions } from '../order/api/fetch-orders';
 import type { AuthOptions } from '../order/api/headers';
 import type { RawOrder, RawShipment, UncheckedOrder } from '../order/types';
@@ -58,6 +59,39 @@ export const fetchShipments = (
    orderId: string,
 ): Promise<Array<RawShipment>> =>
    Promise.resolve(mockOrders.get(orderId)?.shipments ?? []);
+
+/** Unknown e.g. when the order was added before the API was restarted. */
+function mockOrder(orderId: string): RawOrder {
+   const mock = mockOrders.get(orderId);
+
+   if (!mock) {
+      throw new AllegroError(
+         'UNAVAILABLE',
+         'There is no such mock order.',
+         new AllegroError('NOT_FOUND', 'No such order.', undefined, {
+            originalStatus: 404,
+         }),
+      );
+   }
+
+   return mock.order;
+}
+
+// Async, so that an unknown order rejects like a real request.
+export async function fetchFulfillmentStatus(
+   _auth: AuthOptions,
+   orderId: string,
+): Promise<RawOrder['fulfillment']['status']> {
+   return mockOrder(orderId).fulfillment.status;
+}
+
+export async function setFulfillment(
+   _auth: AuthOptions,
+   orderId: string,
+   status: RawOrder['fulfillment']['status'],
+): Promise<void> {
+   mockOrder(orderId).fulfillment.status = status;
+}
 
 export function fetchOffers(_accessToken: string, queryParams?: QueryParams) {
    const ids = queryParams?.['offer.id'];

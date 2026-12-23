@@ -117,6 +117,7 @@ export const shipping = (status: Fulfillment['status']): Fulfillment => ({
    orderId: 'order',
    status,
    channelStatus: null,
+   pushNeededAt: null,
    recipientId: 'contact',
    recipient: contact,
    deliveryMethodId: 'courier',

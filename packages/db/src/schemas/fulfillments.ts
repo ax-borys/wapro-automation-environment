@@ -74,6 +74,8 @@ export const fulfillmentsTable = sqliteTable('fulfillments', {
    channelStatus: text('channel_status', {
       enum: CHANNEL_FULFILLMENT_STATUSES,
    }),
+   /** When staff last changed something the channel wasn't told yet. */
+   pushNeededAt: time('push_needed_at'),
    recipientId: text('recipient_id')
       .notNull()
       .references(() => contactsTable.id),

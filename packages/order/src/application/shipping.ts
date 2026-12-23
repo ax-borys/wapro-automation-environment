@@ -10,6 +10,7 @@ import type { Tx } from '@wae/db';
 import { eq, inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 import { loadOrderFacts } from '../services/order-facts';
+import { requestPush } from '../services/request-push';
 import { settleOrder } from '../services/settle-order';
 
 export const changeShippingStatusInputSchema = v.object({
@@ -17,10 +18,7 @@ export const changeShippingStatusInputSchema = v.object({
    status: v.picklist(CHANNEL_FULFILLMENT_STATUSES),
 });
 
-/**
- * Staff set the status before shipping. The caller then tells the channel
- * (fulfillmentPushOf).
- */
+/** Staff set the status before shipping, and the channel has to be told. */
 export async function changeShippingStatus(
    tx: Tx,
    input: v.InferOutput<typeof changeShippingStatusInputSchema>,
@@ -36,11 +34,16 @@ export async function changeShippingStatus(
       );
    }
 
+   if (order.fulfillment.status === input.status) {
+      return [order.id];
+   }
+
    await tx
       .update(fulfillmentsTable)
       .set({ status: input.status })
       .where(eq(fulfillmentsTable.id, order.fulfillment.id));
    await settleOrder(tx, order.id);
+   await requestPush(tx, [order.id]);
 
    return [order.id];
 }
@@ -53,9 +56,7 @@ export const markTrackingNumbersInputSchema = v.object({
 
 /**
  * Staff mark tracking numbers invalid, or valid again. Marking a shipment =
- * marking all its numbers. The caller then tells the orders' channels
- * (fulfillmentPushOf): also when nothing changed, because telling them may be
- * what failed the last time.
+ * marking all its numbers. The channels of the changed orders have to be told.
  */
 export async function markTrackingNumbers(
    tx: Tx,
@@ -113,6 +114,11 @@ export async function markTrackingNumbers(
       await settleOrder(tx, orderId);
    }
 
+   await requestPush(
+      tx,
+      changing.map((n) => n.shipment.orderId),
+   );
+
    return orderIds;
 }
 
@@ -124,7 +130,8 @@ export const setDeliveredInputSchema = v.object({
 
 /**
  * Staff saw the buyer get the items without a parcel, e.g. picked up in
- * person. Only while there's no valid shipment.
+ * person. Only while there's no valid shipment. The channel has to be told,
+ * because the shipping status changes.
  */
 export async function setDelivered(
    tx: Tx,
@@ -148,6 +155,7 @@ export async function setDelivered(
       .set({ deliveredAt: input.delivered ? new Date() : null })
       .where(eq(fulfillmentsTable.orderId, order.id));
    await settleOrder(tx, order.id);
+   await requestPush(tx, [order.id]);
 
    return [order.id];
 }

@@ -3,7 +3,7 @@ import type * as v from 'valibot';
 import type {
    channelOrderFailureSchema,
    parsedOrdersSchema,
-   pushedFulfillmentSchema,
+   pushedFulfillmentsSchema,
 } from './channel-order';
 import type { ChannelOffer } from './offer';
 import type { TrackedOrder } from './tracked-order';
@@ -48,20 +48,26 @@ export type TrackOrdersInput = {
    >;
 };
 
-export type PushFulfillmentInput = {
+/** WAE's whole view of one order's shipping, so sending it twice is harmless. */
+export type FulfillmentPush = {
    externalId: string;
    /**
+    * SHIPPED = has a valid tracking number, e.g. again after staff unmarked it.
     * CANCELLED = staff cancelled the order. null = leave the channel's status
-    * alone, e.g. for a shipped order.
+    * alone, e.g. for a returned order.
     */
-   status: ChannelFulfillmentStatus | 'CANCELLED' | null;
+   status: ChannelFulfillmentStatus | 'SHIPPED' | 'CANCELLED' | null;
    /** Channel numbers staff marked invalid. */
    invalidTrackingNumbers: Array<string>;
-   /** Channel numbers staff unmarked. */
+   /** Channel numbers that aren't marked. */
    validTrackingNumbers: Array<string>;
 };
 
-export type PushedFulfillment = v.InferOutput<typeof pushedFulfillmentSchema>;
+export type PushFulfillmentInput = { orders: Array<FulfillmentPush> };
+
+export type PushedFulfillments = v.InferOutput<
+   typeof pushedFulfillmentsSchema
+>;
 
 /** One connected account or shop. See docs/architecture/orders.md. */
 export type SalesChannelAdapter = {
@@ -69,6 +75,11 @@ export type SalesChannelAdapter = {
    pullNewOrders: (input: PullNewOrdersInput) => Promise<PulledNewOrders>;
    /** The current state of exactly the given orders. */
    trackOrders: (input: TrackOrdersInput) => Promise<PulledOrders>;
-   /** Tells the channel what staff changed. WAE keeps its change either way. */
-   pushFulfillment: (input: PushFulfillmentInput) => Promise<PushedFulfillment>;
+   /**
+    * Tells the channel what staff changed. WAE keeps its change either way.
+    * The adapter sends what its channel accepts, at the pace it allows.
+    */
+   pushFulfillment: (
+      input: PushFulfillmentInput,
+   ) => Promise<PushedFulfillments>;
 };

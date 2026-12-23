@@ -1,4 +1,5 @@
 import { db, importFailuresTable, trackedOrdersTable } from '@wae/db';
+import type { Tx } from '@wae/db';
 import { newId } from '@wae/lib';
 import { seedChannel } from '@wae/test';
 import {
@@ -6,12 +7,12 @@ import {
    changeRequiredDocumentType,
    changeShippingStatus,
    dismissFailure,
-   fulfillmentPushOf,
    markTrackingNumbers,
+   ordersToPush,
    ordersToTrack,
    refundOrder,
    restoreOrders,
-   savePushedFulfillment,
+   savePushedOrders,
    setDelivered,
    setReturnedItems,
 } from '../index';
@@ -59,6 +60,24 @@ const recordedOrder = async (shipped = true) => {
    return saved;
 };
 
+/** What the API's next push would send. */
+const toPush = () => run((tx) => ordersToPush(tx, { channelId }));
+
+type Answer = Omit<Parameters<typeof savePushedOrders>[1], 'sent'>;
+
+/** Saves the channel's answer to a push that sent the given orders. */
+const answered = (
+   sent: Awaited<ReturnType<typeof toPush>>,
+   answer: Partial<Answer>,
+) =>
+   run((tx) =>
+      savePushedOrders(tx, { pushed: [], failures: [], ...answer, sent }),
+   );
+
+const accepted = (status: Answer['pushed'][number]['status']) => ({
+   pushed: [{ externalId: 'order-1', status }],
+});
+
 const shipping = async () => (await storedOrder()).fulfillment?.status;
 
 describe('cancelling', () => {
@@ -75,16 +94,18 @@ describe('cancelling', () => {
       await run((tx) => cancelOrders(tx, [order.id]));
 
       expect(await trackedRows()).toEqual([]);
-      const push = await run((tx) =>
-         fulfillmentPushOf(tx, { orderId: order.id }),
-      );
-
-      expect(push).toEqual({
-         externalId: 'order-1',
-         status: 'CANCELLED',
-         invalidTrackingNumbers: [],
-         validTrackingNumbers: [],
-      });
+      expect(await toPush()).toEqual([
+         {
+            orderId: order.id,
+            pushNeededAt: expect.any(Date),
+            push: {
+               externalId: 'order-1',
+               status: 'CANCELLED',
+               invalidTrackingNumbers: [],
+               validTrackingNumbers: [],
+            },
+         },
+      ]);
    });
 });
 
@@ -97,19 +118,25 @@ describe('tracking numbers', () => {
 
       expect(changed).toEqual([order.id]);
       expect(await shipping()).toBe('PENDING');
-      const push = await run((tx) =>
-         fulfillmentPushOf(tx, { orderId: order.id }),
-      );
-
-      expect(push).toMatchObject({
-         status: 'PENDING',
-         invalidTrackingNumbers: ['TRACK-1'],
-      });
+      expect(await toPush()).toMatchObject([
+         { push: { status: 'PENDING', invalidTrackingNumbers: ['TRACK-1'] } },
+      ]);
 
       await run((tx) =>
          markTrackingNumbers(tx, { ids: numberIds, marked: false }),
       );
       expect(await shipping()).toBe('SHIPPED');
+
+      const again = await toPush();
+
+      expect(again).toMatchObject([
+         { push: { status: 'SHIPPED', validTrackingNumbers: ['TRACK-1'] } },
+      ]);
+
+      // Not a status the channel sets, so it isn't "last seen".
+      await answered(again, accepted('SHIPPED'));
+      expect(await toPush()).toEqual([]);
+      expect((await storedOrder()).fulfillment?.channelStatus).toBe('PENDING');
    });
 
    it('refuses while the order is cancelled', async () => {
@@ -153,9 +180,7 @@ describe('shipping before a parcel', () => {
       await run((tx) =>
          changeShippingStatus(tx, { orderId: order.id, status: 'READY' }),
       );
-      await run((tx) =>
-         savePushedFulfillment(tx, { orderId: order.id, status: 'READY' }),
-      );
+      await answered(await toPush(), accepted('READY'));
       await pull(channelOrder({ fulfillmentStatus: 'READY' }));
 
       expect(await shipping()).toBe('READY');
@@ -464,6 +489,131 @@ describe('tracked orders and failures', () => {
 
       await pull(channelOrder({ fulfillmentStatus: 'READY' }));
       expect(await shipping()).toBe('READY');
+   });
+});
+
+const setStatus = (orderId: string, status: 'SUSPENDED' | 'READY') =>
+   run((tx) => changeShippingStatus(tx, { orderId, status }));
+
+const failed = (retryable: boolean) => ({
+   failures: [{ externalId: 'order-1', reason: 'No.', retryable }],
+});
+
+describe('telling the channel', () => {
+   it('is needed after every change of shipping by staff', async () => {
+      const { order, numberIds } = await savedOrder();
+      const change = async (
+         service: (tx: Tx) => Promise<Array<string>>,
+      ): Promise<number> => {
+         await run(service);
+
+         const sent = await toPush();
+
+         await answered(sent, accepted(null));
+
+         return sent.length;
+      };
+
+      expect(await toPush()).toEqual([]);
+      expect([
+         await change((tx) =>
+            markTrackingNumbers(tx, { ids: numberIds, marked: true }),
+         ),
+         await change((tx) =>
+            changeShippingStatus(tx, { orderId: order.id, status: 'READY' }),
+         ),
+         await change((tx) =>
+            setDelivered(tx, { orderId: order.id, delivered: true }),
+         ),
+         await change((tx) =>
+            setDelivered(tx, { orderId: order.id, delivered: false }),
+         ),
+         await change((tx) => cancelOrders(tx, [order.id])),
+         await change((tx) => restoreOrders(tx, [order.id])),
+      ]).toEqual([1, 1, 1, 1, 1, 1]);
+   });
+
+   it("isn't needed when a call is repeated, or the channel cancels", async () => {
+      const { order } = await savedOrder(false);
+
+      await setStatus(order.id, 'READY');
+      await run((tx) => cancelOrders(tx, [order.id]));
+      await answered(await toPush(), accepted('CANCELLED'));
+      await run((tx) => cancelOrders(tx, [order.id]));
+      expect(await toPush()).toEqual([]);
+
+      await run((tx) => restoreOrders(tx, [order.id]));
+      await answered(await toPush(), accepted('PENDING'));
+      await run((tx) => restoreOrders(tx, [order.id]));
+      expect(await toPush()).toEqual([]);
+
+      await pull(channelOrder());
+      await pull(channelOrder({ cancelledAt: later(1) }));
+      expect(await storedOrder()).toMatchObject({
+         status: 'CANCELLED',
+         cancelledBy: 'CHANNEL',
+      });
+      expect(await toPush()).toEqual([]);
+   });
+
+   it('is still needed after a failure, but not after a refusal', async () => {
+      const { order } = await savedOrder(false);
+
+      await setStatus(order.id, 'SUSPENDED');
+      await answered(await toPush(), failed(true));
+      expect(await toPush()).toHaveLength(1);
+
+      // Not mentioned = not sent.
+      await answered(await toPush(), {});
+      expect(await toPush()).toHaveLength(1);
+
+      await answered(await toPush(), failed(false));
+      expect(await toPush()).toEqual([]);
+      expect(await shipping()).toBe('SUSPENDED');
+   });
+
+   it('is needed again when staff change the order meanwhile', async () => {
+      const { order } = await savedOrder(false);
+
+      vi.useFakeTimers({ toFake: ['Date'] });
+
+      try {
+         await setStatus(order.id, 'SUSPENDED');
+
+         const sent = await toPush();
+
+         vi.advanceTimersByTime(1);
+         await setStatus(order.id, 'READY');
+         await answered(sent, accepted('SUSPENDED'));
+      } finally {
+         vi.useRealTimers();
+      }
+
+      expect(await toPush()).toMatchObject([{ push: { status: 'READY' } }]);
+      await pull(channelOrder({ fulfillmentStatus: 'SUSPENDED' }));
+      expect(await shipping()).toBe('READY');
+   });
+
+   it("doesn't take our own cancellation for the channel's", async () => {
+      const { order } = await savedOrder(false);
+
+      await run((tx) => cancelOrders(tx, [order.id]));
+      await answered(await toPush(), accepted('CANCELLED'));
+      await run((tx) => restoreOrders(tx, [order.id]));
+      // The channel wasn't told about restoring yet.
+      await pull(channelOrder({ cancelledAt: later(1) }));
+
+      expect((await storedOrder()).status).toBe('PENDING');
+   });
+
+   it('is about the orders of one channel', async () => {
+      const { order } = await savedOrder(false);
+      const other = await seedChannel({ externalId: 'other' });
+
+      await setStatus(order.id, 'READY');
+      expect(
+         await run((tx) => ordersToPush(tx, { channelId: other.id })),
+      ).toEqual([]);
    });
 });
 

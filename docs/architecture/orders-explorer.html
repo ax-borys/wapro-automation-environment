@@ -340,7 +340,7 @@ const TABLES = [
    ['fulfillments', 'shipping', 3, 0, [
       'id text PK', 'orderId text FK orders',
       'status enum(PENDING|PREPARING|READY|SUSPENDED|SHIPPED|PARTIALLY_RETURNED|RETURNED|DELIVERED|CANCELLED)',
-      'channelStatus enum(PENDING|PREPARING|READY|SUSPENDED) ?', 'recipientId text FK contacts',
+      'channelStatus enum(PENDING|PREPARING|READY|SUSPENDED) ?', 'pushNeededAt time ?', 'recipientId text FK contacts',
       'deliveryMethodId text FK delivery_methods', 'pickupPointId text FK pickup_points ?',
       'packages int', 'shippedAt time ?', 'deliveredAt time ?', 'returnedAt time ?',
       'cancelledAt time ?', 'createdAt time', 'updatedAt time',
@@ -1284,7 +1284,7 @@ const EVENTS = [
          n.status = 'CANCELLED';
          n.cancelledBy = 'STAFF';
          n.untracked = false;
-         return end('applied', 'Cancelled by staff', ['Shipping becomes CANCELLED.', 'Deleted from tracked_orders.'], ['CANCELLED is sent to the channel with pushFulfillment (Allegro: mock, nothing changes there).']);
+         return end('applied', 'Cancelled by staff', ['Shipping becomes CANCELLED.', 'Deleted from tracked_orders.'], ['CANCELLED is sent to the channel with pushFulfillment.']);
       },
    },
    {
@@ -1300,7 +1300,7 @@ const EVENTS = [
             'cancelledAt and cancelledBy are cleared. sourceCancelledAt stays, so the channel\'s cancellation doesn\'t cancel it again.',
             `Shipping is calculated again: ${shippingOf(n)}.`,
             'Tracked again, with no end.',
-         ], ['The shipping status is sent to the channel (mock).']);
+         ], ['The shipping status is sent to the channel.']);
       },
    },
    {
@@ -1312,7 +1312,7 @@ const EVENTS = [
             return end('refused', 'Refused: the status comes from shipments and returns');
          }
          n.pre = p.to;
-         return end('applied', `Shipping becomes ${p.to}`, ['The mock returns the channel\'s old status, so last seen stays and staff\'s change stays.'], [`${p.to} is sent to the channel (pushFulfillment).`]);
+         return end('applied', `Shipping becomes ${p.to}`, ['Once the channel accepts it, it becomes last seen. Until then the channel shows the same as before, so staff\'s change stays.'], [`${p.to} is sent to the channel (pushFulfillment).`]);
       },
    },
    {
@@ -1323,7 +1323,7 @@ const EVENTS = [
          n.shipments = s.shipments === 'one' ? 'marked' : 'one';
          const notes = ['All its numbers are marked invalid by staff. The channel can\'t undo that.'];
          afterHandOverChange(n, t, notes);
-         return end('applied', 'Shipment marked invalid', notes, ['Its channel numbers are sent to the channel as invalid (mock).']);
+         return end('applied', 'Shipment marked invalid', notes, ['Its channel numbers go to the adapter as invalid. Allegro can\'t mark a number, so only the shipping status is sent there.']);
       },
    },
    {
@@ -1334,12 +1334,12 @@ const EVENTS = [
          const first = !isValid(s);
          n.shipments = first ? 'one' : 'several';
          if (t.ask('Was the order delivered without a shipment?', s.delivered, 'Valid again, and the order stays DELIVERED', GO_ON)) {
-            return end('applied', 'Valid again; the order stays DELIVERED', ['Staff saw the handover, which is newer than a tracking number.'], ['Its channel numbers are sent to the channel again (mock).']);
+            return end('applied', 'Valid again; the order stays DELIVERED', ['Staff saw the handover, which is newer than a tracking number.'], ['Its channel numbers go to the adapter as valid again. The shipping status isn\'t sent for a delivered order.']);
          }
          return end('applied', 'The shipment is valid again', [
             `Shipping becomes ${shippingOf(n)}.`,
             first ? 'Tracked until shippedAt + the shipping window.' : 'Tracking doesn\'t change.',
-         ], ['Its channel numbers are sent to the channel again (mock).']);
+         ], ['Its channel numbers go to the adapter as valid again. Allegro can\'t mark a number, so a shipped order is set to SENT there instead.']);
       },
    },
    {
@@ -1450,7 +1450,7 @@ const EVENTS = [
             n.pre = 'PENDING';
             notes.push('Shipping: PENDING instead of CANCELLED.');
          }
-         return end('applied', rest ? 'Some items restored' : 'Items restored', notes, wasCancelled ? ['The shipping status is sent to the channel (mock).'] : []);
+         return end('applied', rest ? 'Some items restored' : 'Items restored', notes, wasCancelled ? ['The shipping status is sent to the channel.'] : []);
       },
    },
    {
@@ -2029,7 +2029,7 @@ const PKGS = [
       holds: [
          '<b>Sync job</b> per channel: <code>ordersToTrack</code> → <code>pullNewOrders</code> + <code>trackOrders</code> → <code>saveChannelOrders</code> twice, in one transaction, with the new cursor',
          '<b>Staff routes</b>: record, cancel, restore, mark numbers, shipping status, delivered, refund, returns, failures, tracking',
-         'After a staff shipping change: <code>fulfillmentPushOf</code> → <code>adapter.pushFulfillment</code> → <code>savePushedFulfillment</code>',
+         'After a staff shipping change, in the background, and before every pull: <code>ordersToPush</code> → <code>adapter.pushFulfillment</code> → <code>savePushedOrders</code>',
          'Runs every 5 minutes and on request, one run at a time; makes a channel for every connected account',
          'Creates the database on startup; <code>convert-old-db</code> copies the old one into a new file',
       ],
@@ -2047,7 +2047,7 @@ const PKGS = [
          'Moves: <code>recordOrders</code>, <code>cancelOrders</code>, <code>restoreOrders</code>',
          'Staff: <code>changeShippingStatus</code>, <code>markTrackingNumbers</code>, <code>setDelivered</code>, <code>refundOrder</code>, <code>setReturnedItems</code>, <code>restoreItems</code>',
          'Tracking: <code>ordersToTrack</code>, <code>setTracked</code>, <code>dismissFailure</code>',
-         'Push helpers: <code>fulfillmentPushOf</code>, <code>savePushedFulfillment</code>',
+         'Push helpers: <code>ordersToPush</code>, <code>savePushedOrders</code>',
          'Reading: <code>getOrders</code>, <code>getWorklist</code>, <code>getFinishedOrders</code>',
          'An input schema for every service (<code>refundOrderInputSchema</code>, …). Every service is safe to repeat',
       ],
@@ -2089,7 +2089,7 @@ const PKGS = [
          '<code>createAllegroAdapter(account)</code> → <code>{ pullNewOrders, trackOrders, pushFulfillment }</code>',
          '<code>pullNewOrders</code>: ready orders since the cursor (Allegro\'s <code>updatedAt</code>), any shipping status',
          '<code>trackOrders</code>: exactly the given orders, fetched by date ranges from <code>chunkRanges</code>; recorded ones get the lighter check',
-         '<code>pushFulfillment</code>: a mock for now, returns Allegro\'s old status',
+         '<code>pushFulfillment</code>: sets the shipping statuses, a few orders at once; after a 429 every request waits a minute',
          'Mapping: <code>READY_FOR_SHIPMENT</code> → <code>READY</code>, <code>SENT</code> → not followed, one shipment per tracking number',
          'Auth and tokens, offers',
       ],
@@ -2302,14 +2302,14 @@ const SCENARIOS = [
          {
             title: 'Tell the channel, after commit',
             actors: ['api', 'order', 'allegro', 'allegroApi'],
-            calls: [['api', 'order', 'fulfillmentPushOf'], ['api', 'allegro', 'pushFulfillment(push)'], ['allegro', 'allegroApi', '(mock for now)']],
-            text: 'After our transaction commits, the API builds WAE\'s whole view with <code>fulfillmentPushOf</code> and sends it. WAE keeps its change whether or not the channel accepts it; sending twice is harmless.',
+            calls: [['api', 'order', 'ordersToPush'], ['api', 'allegro', 'pushFulfillment(orders)'], ['allegro', 'allegroApi', 'PUT fulfillment']],
+            text: 'The change also set <code>pushNeededAt</code>. In the background, the API sends WAE\'s whole view of every such order, from <code>ordersToPush</code>. WAE keeps its change whether or not the channel accepts it; what fails is sent again with the next sync.',
          },
          {
             title: 'Remember the channel\'s answer',
             actors: ['api', 'order', 'sqlite'],
-            calls: [['api', 'order', 'savePushedFulfillment'], ['order', 'sqlite', 'channelStatus']],
-            text: 'The status the channel returns becomes "last seen", so the next pull doesn\'t take the old status back.',
+            calls: [['api', 'order', 'savePushedOrders'], ['order', 'sqlite', 'channelStatus, pushNeededAt']],
+            text: 'The status the channel accepted becomes "last seen", so the next pull doesn\'t take the old status back. <code>pushNeededAt</code> is cleared, unless staff changed the order again meanwhile.',
          },
       ],
    },

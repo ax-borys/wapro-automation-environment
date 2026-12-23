@@ -6,6 +6,7 @@ import {
    markPending,
    markRecorded,
 } from '../services/move-orders';
+import { requestPush } from '../services/request-push';
 
 const orderIdsSchema = v.pipe(v.array(idSchema), v.nonEmpty());
 
@@ -24,12 +25,24 @@ export const recordOrders = (tx: Tx, ids: OrderIds): Promise<Array<string>> =>
 
 export const cancelOrdersInputSchema = orderIdsSchema;
 
-/** Staff cancel; the caller then tells the channel (fulfillmentPushOf). */
-export const cancelOrders = (tx: Tx, ids: OrderIds): Promise<Array<string>> =>
-   markCancelled(tx, ids, 'STAFF');
+/** Staff cancel, and the channel has to be told. */
+export async function cancelOrders(
+   tx: Tx,
+   ids: OrderIds,
+): Promise<Array<string>> {
+   await requestPush(tx, await markCancelled(tx, ids, 'STAFF'));
+
+   return [...new Set(ids)];
+}
 
 export const restoreOrdersInputSchema = orderIdsSchema;
 
-/** Puts cancelled orders back to pending. */
-export const restoreOrders = (tx: Tx, ids: OrderIds): Promise<Array<string>> =>
-   markPending(tx, ids);
+/** Puts cancelled orders back to pending, and the channel has to be told. */
+export async function restoreOrders(
+   tx: Tx,
+   ids: OrderIds,
+): Promise<Array<string>> {
+   await requestPush(tx, await markPending(tx, ids));
+
+   return [...new Set(ids)];
+}

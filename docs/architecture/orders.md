@@ -42,13 +42,19 @@ type SalesChannelAdapter = {
       offers: ChannelOffer[];
    }>;
 
-   // Tells the channel what staff changed. Returns the status the channel has now.
-   pushFulfillment: (input: {
-      externalId: string;
-      status: ChannelFulfillmentStatus | 'CANCELLED' | null; // CANCELLED = staff cancelled it; null = leave it
-      invalidTrackingNumbers: string[]; // channel numbers staff marked
-      validTrackingNumbers: string[];   // channel numbers staff unmarked
-   }) => Promise<{ status: ChannelFulfillmentStatus | null }>;
+   // Tells the channel what staff changed. The adapter sends what its channel
+   // accepts, at the pace it allows. An order in neither list wasn't sent.
+   pushFulfillment: (input: { orders: FulfillmentPush[] }) => Promise<{
+      pushed: { externalId: string; status: FulfillmentPush['status'] }[];
+      failures: { externalId: string; reason: string; retryable: boolean }[];
+   }>;
+};
+
+type FulfillmentPush = {
+   externalId: string;
+   status: ChannelFulfillmentStatus | 'SHIPPED' | 'CANCELLED' | null; // CANCELLED = staff cancelled it; null = leave it
+   invalidTrackingNumbers: string[]; // channel numbers staff marked
+   validTrackingNumbers: string[];   // channel numbers that aren't marked
 };
 
 type TrackedOrder = {
@@ -92,8 +98,13 @@ The list of channel orders to fetch again. How a row got there doesn't matter: t
 
 ### pushFulfillment
 
-- Called when staff change the shipping status, mark tracking numbers, cancel an order (`CANCELLED`) or restore one (the status before shipping again). WAE saves the change whether or not the channel accepts it.
-- For now it tells Allegro nothing and returns `null`: WAE keeps the status it last saw there.
+- Needed when staff change the shipping status, mark tracking numbers, deliver by hand, cancel an order (`CANCELLED`) or restore one (the status before shipping again). WAE saves the change whether or not the channel accepts it.
+- **The core remembers, the adapter sends.** The service that saves the change also sets `fulfillments.pushNeededAt`, in the same transaction. The adapter knows the channel's limits and what it accepts, but never what is still to be sent.
+- The API pushes in the background, so staff don't wait for the channel. Every sync first pushes what is left, e.g. after a failure, a restart, or connecting the account again.
+- `ordersToPush()` gives each order's current state, not a list of changes: ten changes of one order are one push. `savePushedOrders()` clears `pushNeededAt` once the channel accepted or refused it, unless staff changed the order again meanwhile.
+- `retryable: false` = the channel refused this order and would again: it's logged and not sent any more.
+- A channel's pushes and pulls run one after another (`oneAtATime()`). Otherwise a pull that read the old status before a push would save it after.
+- Once the channel accepts `CANCELLED`, `sourceCancelledAt` is set: a pull that still shows our own cancellation doesn't cancel an order staff restored.
 
 ### Allegro
 
@@ -104,6 +115,8 @@ One adapter per account: `createAllegroAdapter(accountName)`.
 - **Cancelled:** the order's `status` is `CANCELLED` (final on Allegro), or `fulfillment.status` is `CANCELLED` (can be taken back). Either way, the adapter reports the order as cancelled. Allegro gives no date, so `cancelledAt` is when the adapter saw it.
 - **Shipping status:** `NEW` → `PENDING`, `PROCESSING` → `PREPARING`, `READY_FOR_SHIPMENT` and `READY_FOR_PICKUP` → `READY`, `SUSPENDED` → `SUSPENDED`. `SENT`, `PICKED_UP` and `RETURNED` are ignored: WAE decides those from tracking numbers and returns.
 - **Shipments:** one per Allegro tracking number (`/order/checkout-forms/{id}/shipments`), holding the items Allegro lists for it. Allegro lists items without quantities, so a shipment holds whole positions. Orders whose `shipmentSummary` says `NONE` aren't asked for. If an order's parcels can't be read, the order fails: without them WAE would think they were removed.
+- **Pushing:** one `PUT /order/checkout-forms/{id}/fulfillment` per order, 5 at once; Allegro has no request for several. `PENDING` → `NEW`, `PREPARING` → `PROCESSING`, `READY` → `READY_FOR_SHIPMENT`. The app needs the permission `allegro:api:orders:write`. Marked tracking numbers aren't sent: Allegro can only add a number. So when staff mark the last valid one the order becomes `NEW`, and `SHIPPED` (valid again) becomes `SENT`, unless Allegro already shows `SENT`, `PICKED_UP` or `RETURNED`: the adapter asks first.
+- **Limits:** 9000 requests a minute for the whole app (Client ID), all accounts together; going over blocks it for a minute. After a 429 every request waits a minute and the refused one is tried once more. A second 429 stops the push (the rest goes with the next sync) or fails the pull (nothing is wrong with the orders).
 - Pages are fetched by date, not by offset, so an order changing between two pages can't make us skip another one.
 - `placedAt` is the earliest `lineItems.boughtAt`.
 - A guest (`buyer.guest`) has no `buyerExternalId`. For others it's the login, because that's what staff see.
@@ -205,7 +218,7 @@ The core turns `delivery.cost` into a `DELIVERY` position.
 
 - The channel shows something different from last time → the channel changed it, which is newer than anything WAE saw. WAE takes it, if nothing is handed over and the order isn't cancelled.
 - The channel shows the same as last time → WAE's status stays, also when staff changed it in the meantime.
-- After `pushFulfillment`, `channelStatus` becomes what the channel returned. With the mock, that's the old status, so staff's change stays.
+- After `pushFulfillment`, `channelStatus` becomes what the channel accepted. If it didn't, the channel still shows the same as last time, so staff's change stays.
 - No last seen yet (a new or migrated order) → WAE takes the channel's status.
 
 ### Positions removed by the channel
@@ -369,7 +382,7 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 | `orders` | see below | `channelId` + `externalId` |
 | `positions` | `orderId`, `kind` (`PRODUCT`, `DELIVERY`), `offerId?`, `deliveryMethodId?`, `externalId?`, `title`, `imgSrc?`, `quantity`, `unitPrice`, `removedQuantity`, `restoredQuantity`, `sourceQuantity?`, `chargedQuantity?`, `refundedQuantity`, `returnedQuantity` | `orderId` + `externalId` |
 | `payments` | `orderId`, `externalId?`, `status`, `amount`, `paidAt?`, `cancelledAt?` | `orderId` + `externalId` |
-| `fulfillments` | `orderId`, `status`, `channelStatus?`, `recipientId`, `deliveryMethodId`, `pickupPointId?`, `packages`, `shippedAt?`, `deliveredAt?`, `returnedAt?`, `cancelledAt?` | `orderId` |
+| `fulfillments` | `orderId`, `status`, `channelStatus?`, `pushNeededAt?`, `recipientId`, `deliveryMethodId`, `pickupPointId?`, `packages`, `shippedAt?`, `deliveredAt?`, `returnedAt?`, `cancelledAt?` | `orderId` |
 | `shipments` | `orderId`, `externalId?` | `orderId` + `externalId` |
 | `shipment_positions` | `shipmentId`, `positionId` | both |
 | `tracking_numbers` | `shipmentId`, `number`, `carrier`, `source` (`CHANNEL`, `STAFF`), `onChannel`, `markedAt?`, `markedBy?` (`CHANNEL`, `STAFF`) | `shipmentId` + `number` |
@@ -406,6 +419,8 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 - **`onChannel` on tracking numbers:** the channel marks a number only when it disappears, so staff's unmarking isn't undone by the next pull.
 - **`tracked_orders` separate from the rules:** the save rules only add and remove rows, `trackOrders` only fetches what it's given. Staff can add or remove an order directly.
 - **`channelStatus` (last seen):** "newest wins" without timestamps, which Allegro doesn't give for shipping.
+- **`pushNeededAt` on the fulfillment:** a failed push would be lost if it was only logged or kept in memory. A date and not a yes/no, so a change made during a push isn't taken for sent.
+- **Adapters get the wanted state and have no store for orders:** the core says `SHIPPED`, and the adapter asks its channel for the rest. Notes of its own could go out of date, and pushes can be merged, so it may never see each step. Add a store only for something neither the core nor the channel can tell, and pass it in when the adapter is created.
 - **`contacts` for buyer and recipient:** same shape, often different people. Each order has its own rows, never shared.
 - **`total` on the order:** an order can have several payments but owes one amount.
 - **`paymentType` on the order:** agreed once, and the WAPRO receipt needs exactly one value.
@@ -414,7 +429,6 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 
 - **Courier tracking.** Connect InPost, DPD, DHL, Orlen and Allegro One. WAE then sets `DELIVERED` and `PARTIALLY_DELIVERED` for shipped orders, and tracks them until they're delivered instead of for a fixed window.
 - **Staff add tracking numbers**, with a carrier, and WAE sends them to the channel.
-- **A real `pushFulfillment` for Allegro** (`PUT /order/checkout-forms/{id}/fulfillment`). Only the adapter changes.
 - **Refunds from channels.** Staff enter refunds by hand for now. Once a channel's refunds are connected, the adapter reports them as `refunds` rows. Then add `refunds.source`, so one refund isn't counted twice, and `refunds.paymentId` if the refunds page needs it.
 - **Correction documents in WAPRO** after a refund. The WAPRO package needs a large refactor first.
 - `order_events` (history of status changes), `settledAt` (when the courier transferred the money).
@@ -424,7 +438,7 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 1. Schema: new tables, app-generated ids, no `clientTag`; the matching types in `@wae/contract`. Done.
 2. Core: status rules, `ChannelOrder` validation, saving. Done, reworked in step 3.
 3. Core for this model: schema changes (delivery positions, shipments, tracking numbers, refunds, tracked orders, channel settings), the shipping calculation, `saveChannelOrders`, `chunkRanges`, refunds and returns. Done, with the `contract`, `lib` and `kernel` packages.
-4. Allegro adapter: `pullNewOrders`, `trackOrders`, a mock `pushFulfillment`, offers by `channelId`. Done.
+4. Allegro adapter: `pullNewOrders`, `trackOrders`, `pushFulfillment`, offers by `channelId`. Done.
 5. Receipts and invoices: all our writes inside the WAPRO transaction, one document per order, delivery positions. Done.
 6. API and web app: text ids, delivery method mapping, failures, shipments, refunds and returns ("Refund needed", with the delivery offered), channel settings. Done.
 7. Data migration. Done, see below.

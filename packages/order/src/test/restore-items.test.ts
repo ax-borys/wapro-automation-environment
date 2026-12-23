@@ -3,6 +3,7 @@ import { newId } from '@wae/lib';
 import { seedChannel } from '@wae/test';
 import {
    cancelOrders,
+   ordersToPush,
    restoreItems,
    restoreItemsInputSchema,
    setReturnedItems,
@@ -58,6 +59,12 @@ const mugCounts = async () => {
 
    return [position.removedQuantity, position.restoredQuantity];
 };
+
+/** The shipping statuses the channel still has to be told. */
+const statusesToPush = async () =>
+   (await db.transaction((tx) => ordersToPush(tx, { channelId }))).map(
+      ({ push }) => push.status,
+   );
 
 describe('restoreItems()', () => {
    it('gives removed items back, with their price', async () => {
@@ -176,6 +183,18 @@ describe('restoreItems()', () => {
 
       await restore(0, 0);
       expect(withoutUpdatedAt(await storedOrder())).toBe(before);
+   });
+
+   it('tells the channel only when the shipping status changes', async () => {
+      await pullLeft(0, [2, 1]);
+      await pullLeft(1, [1, 1]);
+      await restore(0, 1);
+      expect(await statusesToPush()).toEqual([]);
+
+      await restore(0, 0);
+      await pullLeft(2, [0, 0]);
+      await restore(0, 1);
+      expect(await statusesToPush()).toEqual(['PENDING']);
    });
 
    it('refuses more items than were removed', async () => {

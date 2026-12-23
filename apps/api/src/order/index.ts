@@ -42,30 +42,24 @@ import {
    valibotJsonMiddleware as json,
    valibotQueryMiddleware as query,
 } from '../helpers/valibot-middleware';
-import { pushShipping } from '../sync/push-shipping';
+import { pushInBackground } from '../sync/push-shipping';
 import { syncChannels } from '../sync/sync-channels';
 import { recordInputSchema, recordWithDocuments } from './record';
 
 type OrderService<TInput> = (tx: Tx, input: TInput) => Promise<Array<string>>;
 
-/** Runs a service that changes orders, then loads the ones it changed. */
+/**
+ * Runs a service that changes orders, then loads the ones it changed. Their
+ * channels are told in the background, if there's something to tell them.
+ */
 async function change<TInput>(
    service: OrderService<TInput>,
    input: TInput,
 ): Promise<Array<FullOrder>> {
    const ids = await db.transaction((tx) => service(tx, input));
+   const orders = await db.transaction((tx) => getOrders(tx, ids));
 
-   return db.transaction((tx) => getOrders(tx, ids));
-}
-
-/** Like change(), and tells the orders' channels. */
-async function changeAndPush<TInput>(
-   service: OrderService<TInput>,
-   input: TInput,
-): Promise<Array<FullOrder>> {
-   const orders = await change(service, input);
-
-   await pushShipping(orders);
+   pushInBackground(orders);
 
    return orders;
 }
@@ -111,10 +105,10 @@ export const order = new Hono()
       ),
    )
    .post('/cancel', json(cancelOrdersInputSchema), async (c) =>
-      c.json(ok(await changeAndPush(cancelOrders, c.req.valid('json')))),
+      c.json(ok(await change(cancelOrders, c.req.valid('json')))),
    )
    .post('/restore', json(restoreOrdersInputSchema), async (c) =>
-      c.json(ok(await changeAndPush(restoreOrders, c.req.valid('json')))),
+      c.json(ok(await change(restoreOrders, c.req.valid('json')))),
    )
    .put(
       '/document-type',
@@ -126,17 +120,17 @@ export const order = new Hono()
    )
    .put('/shipping-status', json(changeShippingStatusInputSchema), async (c) =>
       c.json(
-         ok(await changeAndPush(changeShippingStatus, c.req.valid('json'))),
+         ok(await change(changeShippingStatus, c.req.valid('json'))),
       ),
    )
    .put('/tracking-numbers', json(markTrackingNumbersInputSchema), async (c) =>
-      c.json(ok(await changeAndPush(markTrackingNumbers, c.req.valid('json')))),
+      c.json(ok(await change(markTrackingNumbers, c.req.valid('json')))),
    )
    .put('/delivered', json(setDeliveredInputSchema), async (c) =>
-      c.json(ok(await changeAndPush(setDelivered, c.req.valid('json')))),
+      c.json(ok(await change(setDelivered, c.req.valid('json')))),
    )
    .put('/restored-items', json(restoreItemsInputSchema), async (c) =>
-      c.json(ok(await changeAndPush(restoreItems, c.req.valid('json')))),
+      c.json(ok(await change(restoreItems, c.req.valid('json')))),
    )
    .post('/refunds', json(refundOrderInputSchema), async (c) =>
       c.json(ok(await change(refundOrder, c.req.valid('json')))),

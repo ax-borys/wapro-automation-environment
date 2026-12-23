@@ -386,22 +386,6 @@ describe('trackOrders()', () => {
    });
 });
 
-describe('pushFulfillment()', () => {
-   it('tells Allegro nothing yet', async () => {
-      const api = setUp([]);
-
-      await expect(
-         adapter.pushFulfillment({
-            externalId: 'a',
-            status: 'READY',
-            invalidTrackingNumbers: [],
-            validTrackingNumbers: [],
-         }),
-      ).resolves.toEqual({ status: null });
-      expect(api.requests).toEqual([]);
-   });
-});
-
 describe('account', () => {
    it('refreshes an expired access token before pulling', async () => {
       const token = freshToken('alice');

@@ -11,6 +11,8 @@ import {
 import * as v from 'valibot';
 import type { ConnectedChannel } from './accounts';
 import { connectedChannels } from './accounts';
+import { oneAtATime } from './one-at-a-time';
+import { pushShipping } from './push-shipping';
 
 export type SyncResult = {
    channel: string;
@@ -30,9 +32,16 @@ async function savePulled(tx: Tx, channelId: string, pulled: PulledOrders) {
    );
 }
 
-/** Asks the channel outside any transaction, then saves all of it in one. */
-async function syncChannel({ channel, adapter }: ConnectedChannel) {
+/**
+ * First tells the channel what staff changed, so that the pull already sees it.
+ * Asks the channel outside any transaction, then saves all of it in one.
+ */
+async function syncChannel(connected: ConnectedChannel) {
+   const { channel, adapter } = connected;
    const channelId = channel.id;
+
+   await pushShipping(connected);
+
    const pulled = await adapter.pullNewOrders({ cursor: channel.syncCursor });
    const tracked = await adapter.trackOrders(
       await db.transaction((tx) => ordersToTrack(tx, { channelId })),
@@ -55,7 +64,9 @@ async function syncAll(): Promise<Array<SyncResult>> {
          const result = { channel: connected.channel.name, error: null };
 
          try {
-            await syncChannel(connected);
+            await oneAtATime(connected.channel.id, () =>
+               syncChannel(connected),
+            );
             return result;
          } catch (error) {
             console.error(`Syncing ${result.channel} failed:`, error);

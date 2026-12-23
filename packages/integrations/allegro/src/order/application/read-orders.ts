@@ -2,7 +2,8 @@ import type { PulledOrders } from '@wae/contract';
 import { describeIssues, parseChannelOrders } from '@wae/kernel';
 import { chunk } from '@wae/lib';
 import * as v from 'valibot';
-import { AllegroError } from '../../error';
+import { REQUESTS_AT_ONCE } from '../../core';
+import { AllegroError, describeWithCause, isRateLimited } from '../../error';
 import { getOffersById } from '../../offer';
 import type { User } from '../../store/store';
 import { fetchShipments } from '../api';
@@ -12,9 +13,6 @@ import { rawOrderSchema } from '../schema';
 import type { RawOrder, RawShipment, UncheckedOrder } from '../types';
 
 type Failure = PulledOrders['failures'][number];
-
-/** Keeps us well below Allegro's 50 requests a second. */
-const SHIPMENT_REQUESTS_AT_ONCE = 5;
 
 const failureOf = (order: UncheckedOrder, reason: string): Failure => ({
    externalId: order.id,
@@ -58,6 +56,8 @@ const mayHaveShipments = ({ fulfillment }: RawOrder) =>
 /**
  * Adds the parcels. An order whose parcels can't be read is a failure, not an
  * order without parcels: WAE would take that for parcels that were removed.
+ * When Allegro asks for a break the whole pull fails instead: nothing is wrong
+ * with the orders, and the next pull reads them again.
  */
 async function addShipments(auth: AuthOptions, orders: Array<RawOrder>) {
    const complete: Array<{ order: RawOrder; shipments: Array<RawShipment> }> =
@@ -72,17 +72,15 @@ async function addShipments(auth: AuthOptions, orders: Array<RawOrder>) {
 
          complete.push({ order, shipments });
       } catch (error) {
-         if (!(error instanceof AllegroError)) {
+         if (!(error instanceof AllegroError) || isRateLimited(error)) {
             throw error;
          }
 
-         const cause = error.cause instanceof Error ? error.cause.message : '';
-
-         failures.push(failureOf(order, `${error.message} ${cause}`.trim()));
+         failures.push(failureOf(order, describeWithCause(error)));
       }
    };
 
-   for (const batch of chunk(orders, SHIPMENT_REQUESTS_AT_ONCE)) {
+   for (const batch of chunk(orders, REQUESTS_AT_ONCE)) {
       await Promise.all(batch.map((order) => add(order)));
    }
 

@@ -23,6 +23,18 @@ export class AllegroError extends UpstreamError<AllegroErrorDetails> {
    }
 }
 
+/** The HTTP status Allegro refused a request with, if it answered at all. */
+export const allegroStatusOf = ({ cause }: AllegroError): number | undefined =>
+   cause instanceof AllegroError ? cause.details?.originalStatus : undefined;
+
+/** Not the order's fault: any other request would be refused as well. */
+export const isRateLimited = (error: AllegroError): boolean =>
+   allegroStatusOf(error) === 429;
+
+/** What failed, and why. */
+export const describeWithCause = ({ message, cause }: AllegroError): string =>
+   `${message} ${cause?.message ?? ''}`.trim();
+
 /** Allegro answered, but not with what this package expects (its API may have changed). */
 export const contractMismatch = (msg: string, details?: AllegroErrorDetails) =>
    new AllegroError('UNAVAILABLE', msg, undefined, details);

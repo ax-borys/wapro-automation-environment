@@ -184,3 +184,8 @@ export const orderShipmentsSchema = v.object({
       [],
    ),
 });
+
+/** What pushing needs of one order: GET /order/checkout-forms/{id}. */
+export const orderFulfillmentSchema = v.object({
+   fulfillment: rawOrderSchema.entries.fulfillment,
+});

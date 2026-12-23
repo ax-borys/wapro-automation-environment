@@ -96,23 +96,23 @@ export async function markRecorded(
    return uniqueIds(ids);
 }
 
-export async function markCancelled(
+/** Returns the ids of the orders it cancelled now. */
+export function markCancelled(
    tx: Tx,
    ids: Array<string>,
    cancelledBy: NonNullable<Order['cancelledBy']>,
 ): Promise<Array<string>> {
-   await moveOrders(tx, ids, 'cancel', {
+   return moveOrders(tx, ids, 'cancel', {
       cancelledAt: new Date(),
       cancelledBy,
    });
-
-   return uniqueIds(ids);
 }
 
 /**
  * Keeps sourceCancelledAt, so the next import doesn't cancel them again.
  * Shipping falls back to PENDING, and last seen is forgotten, so the next pull
- * takes the channel's status again.
+ * takes the channel's status again. Returns the ids of the orders it restored
+ * now.
  */
 export async function markPending(
    tx: Tx,
@@ -128,5 +128,5 @@ export async function markPending(
       .set({ channelStatus: null })
       .where(inArray(fulfillmentsTable.orderId, restored));
 
-   return uniqueIds(ids);
+   return restored;
 }

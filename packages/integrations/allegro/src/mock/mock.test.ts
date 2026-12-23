@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as v from 'valibot';
 import { mapOrder } from '../order/mappers/map-order';
 import { rawOrderSchema } from '../order/schema';
-import { fetchOrders, fetchShipments } from './allegro';
+import { fetchOrders, fetchShipments, setFulfillment } from './allegro';
 import type { MockChange } from './index';
 import { addMockOrder, changeMockOrder, getMockOrders } from './index';
 
@@ -86,6 +86,15 @@ describe('the Allegro mock', () => {
       expect(await pulled()).toHaveProperty('reason');
       expect(change('REPAIR').isBroken).toBe(false);
       expect(await pulled()).toHaveProperty('positions');
+   });
+
+   it('takes the shipping status WAE sends', async () => {
+      await setFulfillment(auth, externalId, 'READY_FOR_SHIPMENT');
+      expect(await pulled()).toMatchObject({ fulfillmentStatus: 'READY' });
+
+      await expect(setFulfillment(auth, 'unknown', 'NEW')).rejects.toThrow(
+         'There is no such mock order.',
+      );
    });
 
    it('changes the date only when the buyer cancels', () => {

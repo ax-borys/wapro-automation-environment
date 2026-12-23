@@ -5,7 +5,8 @@ import { businessRuleViolation } from '@wae/error';
 import { restorableQuantity } from '@wae/kernel';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
-import { orderOfPosition } from '../services/order-facts';
+import { loadOrderFacts, orderOfPosition } from '../services/order-facts';
+import { requestPush } from '../services/request-push';
 import { saveOrderTotal } from '../services/save-order-total';
 import { settleOrder } from '../services/settle-order';
 
@@ -18,8 +19,8 @@ export const restoreItemsInputSchema = v.object({
 /**
  * Staff keep items the channel removed: they're shipped, and on the receipt.
  * Later pulls don't remove them again. Only before recording: after that,
- * removed items aren't on the receipt, or are refunded. The caller then tells
- * the channel (fulfillmentPushOf), because the shipping status may change.
+ * removed items aren't on the receipt, or are refunded. The channel has to be
+ * told when that changes the shipping status.
  */
 export async function restoreItems(
    tx: Tx,
@@ -61,6 +62,12 @@ export async function restoreItems(
       .where(eq(positionsTable.id, position.id));
    await saveOrderTotal(tx, order.id);
    await settleOrder(tx, order.id);
+
+   const { fulfillment } = await loadOrderFacts(tx, order.id);
+
+   if (fulfillment?.status !== order.fulfillment?.status) {
+      await requestPush(tx, [order.id]);
+   }
 
    return [order.id];
 }

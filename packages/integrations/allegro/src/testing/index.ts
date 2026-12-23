@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import * as v from 'valibot';
 import { bearer, jsonResponse, mockFetch } from '@wae/test';
 import { AllegroError } from '../error';
 import type { User } from '../store/store';
@@ -190,12 +191,16 @@ export type RawOrderOverrides = { [Key in keyof RawOrder]?: unknown };
 export type FakeOrder = RawOrderOverrides &
    Pick<RawOrder, 'id' | 'status' | 'updatedAt'>;
 
+const pushBodySchema = v.object({ status: v.string() });
+
 export type FakeAccount = {
    token: string;
    orders: Array<FakeOrder>;
    offers: Array<string>;
    /** By order id. An Error's message is answered as Allegro's refusal. */
    shipments?: Record<string, Array<RawShipment> | Error>;
+   /** Answers a new shipping status instead of accepting it. */
+   answerPush?: (orderId: string) => Response | Promise<Response> | undefined;
 };
 
 /**
@@ -203,7 +208,7 @@ export type FakeAccount = {
  * The access token decides which account a request belongs to, as on the real API.
  */
 export function fakeAllegro(accounts: Record<string, FakeAccount>) {
-   const { fetchMock, requests } = mockFetch((request) => {
+   const { fetchMock, requests } = mockFetch(async (request) => {
       const url = new URL(request.url);
       const owner = Object.keys(accounts).find(
          (name) => accounts[name].token === bearer(request),
@@ -236,6 +241,14 @@ export function fakeAllegro(accounts: Record<string, FakeAccount>) {
          return ordersPage(found.slice(offset, offset + limit), found.length);
       }
 
+      const [, askedId] =
+         /^\/order\/checkout-forms\/([^/]+)$/.exec(url.pathname) ?? [];
+      const asked = account.orders.find((order) => order.id === askedId);
+
+      if (asked) {
+         return jsonResponse(asked);
+      }
+
       const [, orderId] =
          /^\/order\/checkout-forms\/([^/]+)\/shipments$/.exec(url.pathname) ??
          [];
@@ -244,8 +257,30 @@ export function fakeAllegro(accounts: Record<string, FakeAccount>) {
          const shipments = account.shipments?.[orderId] ?? [];
 
          return shipments instanceof Error
-            ? jsonResponse({ errors: [{ message: shipments.message }] }, 429)
+            ? jsonResponse({ errors: [{ message: shipments.message }] }, 500)
             : jsonResponse({ shipments });
+      }
+
+      const [, pushedId] =
+         /^\/order\/checkout-forms\/([^/]+)\/fulfillment$/.exec(url.pathname) ??
+         [];
+
+      if (pushedId && request.method === 'PUT') {
+         const answer = await account.answerPush?.(pushedId);
+
+         if (answer) {
+            return answer;
+         }
+
+         const { status } = v.parse(pushBodySchema, await request.json());
+
+         account.orders = account.orders.map((order) =>
+            order.id === pushedId
+               ? { ...order, fulfillment: { status, shipmentSummary: null } }
+               : order,
+         );
+
+         return new Response(null, { status: 204 });
       }
 
       if (url.pathname === '/sale/offers') {
@@ -266,5 +301,15 @@ export function fakeAllegro(accounts: Record<string, FakeAccount>) {
    const shipmentsRequests = () =>
       requestsTo((pathname) => pathname.endsWith('/shipments'));
 
-   return { fetchMock, requests, ordersRequests, shipmentsRequests };
+   /** Every shipping status that was sent, e.g. "order-1 CANCELLED". */
+   const pushes = () =>
+      requestsTo((pathname) => pathname.endsWith('/fulfillment')).map(
+         ({ request, body }) => {
+            const { status } = v.parse(pushBodySchema, JSON.parse(body));
+
+            return `${new URL(request.url).pathname.split('/')[3]} ${status}`;
+         },
+      );
+
+   return { fetchMock, requests, ordersRequests, shipmentsRequests, pushes };
 }

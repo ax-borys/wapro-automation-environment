@@ -54,7 +54,6 @@ describe('fetchWithValidation: Allegro answers with an error status', () => {
       [403, 'FORBIDDEN'],
       [404, 'NOT_FOUND'],
       [422, 'UNPROCESSABLE'],
-      [429, 'RATE_LIMITED'],
       [500, 'INTERNAL'],
       [503, 'UNAVAILABLE'],
    ] as const)(
