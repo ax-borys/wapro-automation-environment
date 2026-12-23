@@ -303,6 +303,7 @@ Each `shipment_positions` row has what the channel says (`channelQuantity`, empt
 - **Nobody changes** the items of an order that is `DELIVERED` or `RETURNED`, or items that came back. Staff undo the return first.
 - An item cancelled on the channel stays in a parcel that's on its way, and so in the order.
 - **A parcel without items** (staff took everything out) counts as none: nothing is sent by it.
+- **When staff's change moves the shipping status,** the channel is told, e.g. that an order isn't sent after all.
 
 ### Failures
 
@@ -354,6 +355,8 @@ Each `shipment_positions` row has what the channel says (`channelQuantity`, empt
 **WAPRO may be down:** the API starts without it and connects when it's needed. `checkWapro()` asks whether it answers before our transaction opens, because everything else waits for that one. Connecting may take 10 seconds, each request 30. Staff then see "WAPRO isn't answering", and simply try again.
 
 **Staff record what they see.** A sync may change an order while it's on their screen. So the web app sends its copy of everything the document follows from: items with what's left, prices, linked products, document and payment type, total (`recordingCopyOf()`). WAE makes the same copy and refuses when they differ, naming each difference, e.g. "Mug: 1 item, not 2". An order that's recorded already isn't compared again, so a repeated request still succeeds.
+
+**Every order needs its own document.** `recordInputSchema` compares which orders have one, not only how many: the same document listed twice would hide that another order has none.
 
 Recording a batch is all or nothing:
 
@@ -496,6 +499,8 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 - **`paymentType` on the order:** agreed once, and the WAPRO receipt needs exactly one value.
 
 ## Future work
+
+The home page has its own list: `home-page.md`.
 
 - **Courier tracking.** Connect InPost, DPD, DHL, Orlen and Allegro One. WAE then sets `DELIVERED` and `PARTIALLY_DELIVERED` for shipped orders, and tracks them until they're delivered instead of for a fixed window.
 - **Staff add tracking numbers**, with a carrier, and WAE sends them to the channel. The contract, saving and `ordersToPush()` are ready. Left: a service that adds a shipment with source `STAFF`, its route and form, and the request in the Allegro adapter's `addTrackingNumbers()`.
