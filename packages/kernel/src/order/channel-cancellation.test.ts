@@ -1,4 +1,7 @@
-import { canChannelRestore } from './channel-cancellation';
+import {
+   canChannelRestore,
+   isCancelledAfterShipping,
+} from './channel-cancellation';
 
 const cancelledAt = new Date('2026-12-20T10:00:00Z');
 const at = (seconds: number) =>
@@ -25,5 +28,44 @@ describe('canChannelRestore()', () => {
       expect(
          canChannelRestore(byStaff, { cancellationWindow: 60 }, at(0)),
       ).toBe(false);
+   });
+});
+
+describe('isCancelledAfterShipping()', () => {
+   const item = {
+      kind: 'PRODUCT' as const,
+      sourceQuantity: 0,
+      restoredQuantity: 0,
+   };
+   const delivery = {
+      kind: 'DELIVERY' as const,
+      sourceQuantity: null,
+      restoredQuantity: 0,
+   };
+   const shipped = {
+      status: 'PENDING' as const,
+      fulfillment: { deliveredAt: null },
+      shipments: [{ trackingNumbers: [{ markedAt: null }] }],
+      positions: [item, delivery],
+   };
+
+   it.each([
+      ['shipped, nothing left', {}, true],
+      ['not shipped', { shipments: [] }, false],
+      ['recorded', { status: 'RECORDED' as const }, false],
+      [
+         'some items left',
+         { positions: [item, { ...item, sourceQuantity: 1 }] },
+         false,
+      ],
+      [
+         'staff restored items',
+         { positions: [{ ...item, restoredQuantity: 1 }] },
+         false,
+      ],
+   ])('%s', (_, overrides, expected) => {
+      expect(isCancelledAfterShipping({ ...shipped, ...overrides })).toBe(
+         expected,
+      );
    });
 });

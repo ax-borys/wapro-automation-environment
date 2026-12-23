@@ -1,5 +1,5 @@
 import { parseChannelOrders } from '@wae/kernel';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import * as v from 'valibot';
 import { mapOrder } from '../order/mappers/map-order';
 import { rawOrderSchema } from '../order/schema';
@@ -34,7 +34,7 @@ const countOf = (items: Array<{ quantity: number }>) =>
 
 describe('the Allegro mock', () => {
    let externalId = '';
-   beforeAll(() => {
+   beforeEach(() => {
       ({ externalId } = addMockOrder());
    });
 
@@ -72,12 +72,12 @@ describe('the Allegro mock', () => {
       expect(await pulled()).toMatchObject({ shipments: [] });
 
       change('CANCEL_BY_SELLER');
-      expect(await pulled()).toMatchObject({ cancelledAt: expect.any(Date) });
+      expect(await pulled()).toMatchObject({ fulfillmentStatus: 'CANCELLED' });
       change('TAKE_BACK_CANCELLATION');
-      expect(await pulled()).toMatchObject({ cancelledAt: null });
+      expect(await pulled()).toMatchObject({ fulfillmentStatus: 'PENDING' });
 
       change('REMOVE_ALL_ITEMS');
-      expect(await pulled()).toHaveProperty('positions');
+      expect(await pulled()).toMatchObject({ cancelledAt: expect.any(Date) });
    });
 
    it('fails the checks from BREAK until REPAIR', async () => {

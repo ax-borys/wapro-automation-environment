@@ -6,6 +6,7 @@ const sourceUpdatedAt = new Date('2026-12-01T10:00:00Z');
 const recordedOrder = {
    externalId: 'order-1',
    sourceUpdatedAt,
+   cancelledAt: null,
    total: -1,
    positions: [{ externalId: 'line-1', quantity: 1, unitPrice: 'broken' }],
    shipments: [
@@ -36,6 +37,18 @@ describe('parseChannelOrders()', () => {
       });
    });
 
+   it('refuses an order without items that is not cancelled', () => {
+      const empty = { ...recordedOrder, positions: [], shipments: [] };
+      const parse = (overrides = {}) =>
+         parseChannelOrders([{ ...empty, ...overrides }], new Set(['order-1']));
+
+      expect(parse().failures).toMatchObject([
+         { reason: 'An order without items must be cancelled' },
+      ]);
+      expect(parse({ cancelledAt: sourceUpdatedAt }).failures).toEqual([]);
+      expect(parse({ fulfillmentStatus: 'CANCELLED' }).failures).toEqual([]);
+   });
+
    it('checks a recorded order only for what WAE still uses', () => {
       const result = parseChannelOrders([recordedOrder], new Set(['order-1']));
 
@@ -44,6 +57,7 @@ describe('parseChannelOrders()', () => {
          {
             externalId: 'order-1',
             sourceUpdatedAt,
+            cancelledAt: null,
             positions: [{ externalId: 'line-1', quantity: 1 }],
             shipments: recordedOrder.shipments,
             fulfillmentStatus: null,

@@ -4,7 +4,7 @@ import type { RawOrder, RawShipment } from '../types';
 
 type RawPayment = NonNullable<RawOrder['payment']>;
 
-/** null = WAE decides these itself, from parcels, returns and cancellations. */
+/** null = WAE decides these itself, from parcels and returns. */
 const FULFILLMENT_STATUSES = {
    NEW: 'PENDING',
    PROCESSING: 'PREPARING',
@@ -14,15 +14,19 @@ const FULFILLMENT_STATUSES = {
    SENT: null,
    PICKED_UP: null,
    RETURNED: null,
-   CANCELLED: null,
+   CANCELLED: 'CANCELLED',
 } satisfies Record<
    RawOrder['fulfillment']['status'],
    ChannelOrder['fulfillmentStatus']
 >;
 
-/** By the buyer or Allegro, or by us as the seller. */
-export const isCancelled = (order: RawOrder): boolean =>
-   order.status === 'CANCELLED' || order.fulfillment.status === 'CANCELLED';
+/** By the buyer or Allegro. An order without items left is cancelled too. */
+const isCancelledByBuyer = (order: RawOrder): boolean =>
+   order.status === 'CANCELLED' ||
+   order.lineItems.every(({ quantity }) => quantity === 0);
+
+const isCancelled = (order: RawOrder): boolean =>
+   isCancelledByBuyer(order) || order.fulfillment.status === 'CANCELLED';
 
 const toGrosze = (price: { amount: string }) => currency(price.amount).intValue;
 
@@ -159,8 +163,12 @@ const mapShipments = (
       };
    });
 
-/** When the first item was bought. */
-function mapPlacedAt({ lineItems }: RawOrder): Date | null {
+/** When the first item was bought. Without items nobody can tell any more. */
+function mapPlacedAt({ lineItems, updatedAt }: RawOrder): Date | null {
+   if (!lineItems.length) {
+      return new Date(updatedAt);
+   }
+
    const times = lineItems.flatMap(({ boughtAt }) =>
       boughtAt === null ? [] : [new Date(boughtAt).getTime()],
    );
@@ -184,7 +192,7 @@ export function mapOrder(
       sourceUpdatedAt: new Date(order.updatedAt),
       // Allegro doesn't say when, so it's when we saw it. The core keeps the
       // first one.
-      cancelledAt: isCancelled(order) ? new Date() : null,
+      cancelledAt: isCancelledByBuyer(order) ? new Date() : null,
       paymentType: isPostpaid(order) ? 'POSTPAID' : 'PREPAID',
       buyer: mapBuyer(order),
       recipient: mapRecipient(order),

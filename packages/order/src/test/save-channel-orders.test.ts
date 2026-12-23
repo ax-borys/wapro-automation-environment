@@ -5,12 +5,15 @@ import {
    ordersTable,
    trackingNumbersTable,
 } from '@wae/db';
-import { isRefundNeeded } from '@wae/kernel';
+import { isCancelledAfterShipping, isRefundNeeded } from '@wae/kernel';
+import type { ChannelOrder } from '@wae/contract';
+import type { Tx } from '@wae/db';
 import { newId } from '@wae/lib';
 import { seedChannel } from '@wae/test';
 import * as v from 'valibot';
 import {
    cancelOrders,
+   markTrackingNumbers,
    changeRequiredDocumentType,
    dismissFailure,
    restoreOrders,
@@ -53,6 +56,18 @@ const quantities = async () =>
          [p.quantity, p.removedQuantity],
       ]),
    );
+
+/** The channel's next version, with every item removed: that's cancelled. */
+const nothingLeft = (minutes: number, shipments: ChannelOrder['shipments'] = []) =>
+   channelOrder({
+      sourceUpdatedAt: later(minutes),
+      cancelledAt: later(minutes),
+      positions: [],
+      shipments,
+   });
+
+const staff = <T>(service: (tx: Tx) => Promise<T>) =>
+   db.transaction((tx) => service(tx));
 
 /** What parseChannelOrders returns for one good order. */
 const valid = {
@@ -191,14 +206,31 @@ describe('saveChannelOrders(), before recording', () => {
       });
    });
 
-   it('cancels the shipping when every item is removed', async () => {
+   it('cancels the order when every item is removed, until they are back', async () => {
       await pull(channelOrder());
-      await pull(channelOrder({ positions: [{ ...mug, quantity: 0 }] }));
+      await pull(nothingLeft(0));
+
+      expect(await storedOrder()).toMatchObject({
+         status: 'CANCELLED',
+         cancelledBy: 'CHANNEL',
+         fulfillment: { status: 'CANCELLED', cancelledAt: expect.any(Date) },
+      });
+
+      await pull(channelOrder());
 
       expect(await storedOrder()).toMatchObject({
          status: 'PENDING',
-         fulfillment: { status: 'CANCELLED', cancelledAt: expect.any(Date) },
+         total: 5099,
       });
+   });
+
+   it('does not import an order that never had items here', async () => {
+      await pull(broken());
+      await pull(nothingLeft(1));
+
+      expect(await db.select().from(ordersTable)).toEqual([]);
+      expect(await failureRows()).toEqual([]);
+      expect(await trackedRows()).toEqual([]);
    });
 
    it('ignores data older than what is stored', async () => {
@@ -436,6 +468,87 @@ describe('saveChannelOrders(), cancelled on the channel', () => {
          cancelledBy: 'CHANNEL',
       });
    });
+
+   it('says so while it is shipped, and cancels once the parcel is marked', async () => {
+      const cancelled = channelOrder({
+         cancelledAt: T0,
+         shipments: [parcel()],
+      });
+
+      await pull(channelOrder({ shipments: [parcel()] }));
+      expect(isCancelledAfterShipping(await storedOrder())).toBe(false);
+      await pull(cancelled);
+      expect(isCancelledAfterShipping(await storedOrder())).toBe(true);
+
+      const number = (await numbersOf()).get('TRACK-1');
+      await staff((tx) =>
+         markTrackingNumbers(tx, { ids: [number?.id ?? ''], marked: true }),
+      );
+      await pull(cancelled);
+
+      expect(await storedOrder()).toMatchObject({
+         status: 'CANCELLED',
+         cancelledBy: 'CHANNEL',
+         positions: [{ quantity: 2, removedQuantity: 0 }, {}, {}],
+      });
+   });
+
+   it('needs a refund at once when a cancelled, shipped order is recorded', async () => {
+      await pull(channelOrder({ shipments: [parcel()] }));
+      await pull(channelOrder({ cancelledAt: T0, shipments: [parcel()] }));
+      await record((await storedOrder()).id);
+
+      expect(isRefundNeeded(await storedOrder())).toBe(true);
+   });
+
+   it("cancels for the seller's cancellation, and restores with it", async () => {
+      await pull(channelOrder());
+      await pull(channelOrder({ fulfillmentStatus: 'CANCELLED' }));
+      // Still cancelled there: nothing was taken back.
+      await pull(channelOrder({ fulfillmentStatus: 'CANCELLED' }));
+      expect(await storedOrder()).toMatchObject({
+         status: 'CANCELLED',
+         cancelledBy: 'CHANNEL',
+         sourceCancelledAt: null,
+         fulfillment: { channelStatus: 'CANCELLED' },
+      });
+
+      await pull(channelOrder({ fulfillmentStatus: 'READY' }));
+      expect(await storedOrder()).toMatchObject({
+         status: 'PENDING',
+         fulfillment: { status: 'READY', channelStatus: 'READY' },
+      });
+   });
+
+   it('restores only once neither the buyer nor the seller cancels', async () => {
+      await pull(
+         channelOrder({ cancelledAt: T0, fulfillmentStatus: 'CANCELLED' }),
+      );
+      await pull(channelOrder({ cancelledAt: T0 }));
+      expect((await storedOrder()).status).toBe('CANCELLED');
+
+      await pull(channelOrder());
+      expect((await storedOrder()).status).toBe('PENDING');
+   });
+
+   it('keeps staff\'s cancellation when the buyer takes theirs back', async () => {
+      await pull(channelOrder());
+      const { id } = await storedOrder();
+      await staff((tx) => cancelOrders(tx, [id]));
+      await pull(channelOrder({ cancelledAt: T0 }));
+      // The order card says that the buyer cancelled it too.
+      expect(await storedOrder()).toMatchObject({
+         cancelledBy: 'STAFF',
+         sourceCancelledAt: T0,
+      });
+
+      await pull(channelOrder());
+      expect(await storedOrder()).toMatchObject({
+         status: 'CANCELLED',
+         cancelledBy: 'STAFF',
+         sourceCancelledAt: null,
+      });
+   });
 });
 
 /** A shipped order, recorded. */
@@ -454,12 +567,11 @@ const oneMugLeft = (shipments = [parcel()]) =>
    });
 
 describe('saveChannelOrders(), after recording', () => {
-   it('ignores order data and cancellation', async () => {
+   it('ignores order data', async () => {
       await recordIt();
       await pull(
          channelOrder({
             sourceUpdatedAt: later(1),
-            cancelledAt: later(1),
             shipments: [parcel()],
             buyerNote: 'changed',
             positions: [{ ...mug, unitPrice: 1 }, spoon],
@@ -474,67 +586,65 @@ describe('saveChannelOrders(), after recording', () => {
       });
    });
 
-   it('refunds removed items that were not shipped, once', async () => {
+   it.each<[string, Partial<ChannelOrder>]>([
+      ['the buyer', { cancelledAt: later(1) }],
+      ['the seller', { fulfillmentStatus: 'CANCELLED' }],
+   ])('needs a refund when %s cancels, until it is taken back', async (_, cancelled) => {
       await pull(channelOrder());
       await record((await storedOrder()).id);
-      await pull(oneMugLeft([]));
+      const next = { sourceUpdatedAt: later(1) };
+
+      // Repeating the pull changes nothing.
+      for (const _pull of [1, 2]) {
+         await pull(channelOrder({ ...next, ...cancelled }));
+         const order = await storedOrder();
+
+         expect(order).toMatchObject({ status: 'RECORDED', refunds: [] });
+         expect(isRefundNeeded(order)).toBe(true);
+      }
+
+      await pull(channelOrder(next));
+      expect(isRefundNeeded(await storedOrder())).toBe(false);
+   });
+
+   it('needs no refund for a cancellation staff overruled before', async () => {
+      await pull(channelOrder({ cancelledAt: T0 }));
+      const { id } = await storedOrder();
+      await staff((tx) => restoreOrders(tx, [id]));
+      await record(id);
+      await pull(channelOrder({ cancelledAt: T0 }));
+
+      expect(isRefundNeeded(await storedOrder())).toBe(false);
+   });
+
+   it('lets only staff refund items that were not shipped', async () => {
+      await pull(channelOrder());
+      const { id, positions } = await storedOrder();
+      await record(id);
       await pull(oneMugLeft([]));
       const order = await storedOrder();
 
-      expect(order).toMatchObject({
+      expect(order).toMatchObject({ status: 'RECORDED', refunds: [] });
+      expect(isRefundNeeded(order)).toBe(true);
+
+      await staff((tx) =>
+         refund(tx, {
+            id: newId(),
+            orderId: id,
+            positionId: positions[0].id,
+            amount: 1800,
+            quantity: 1,
+         }),
+      );
+      await pull(oneMugLeft([]));
+      const refunded = await storedOrder();
+
+      expect(refunded).toMatchObject({
          status: 'PARTIALLY_REFUNDED',
          refunds: [{ amount: 1800 }],
          positions: [{ title: 'Mug', removedQuantity: 1 }, {}, {}],
       });
-      expect(isRefundNeeded(order)).toBe(false);
-   });
-
-   it('refunds the delivery too when no items are left', async () => {
-      await pull(channelOrder());
-      await record((await storedOrder()).id);
-      const nothingLeft = channelOrder({
-         sourceUpdatedAt: later(1),
-         positions: [
-            { ...mug, quantity: 0 },
-            { ...spoon, quantity: 0 },
-         ],
-      });
-      await pull(nothingLeft);
-      await pull(nothingLeft);
-      const order = await storedOrder();
-
-      expect(order).toMatchObject({
-         status: 'REFUNDED',
-         fulfillment: { status: 'CANCELLED' },
-      });
-      expect(
-         order.refunds.map((r) => r.amount).sort((a, b) => a - b),
-      ).toEqual([500, 999, 3600]);
-      expect(await trackedRows()).toEqual([]);
-   });
-
-   it('refunds only what was charged for', async () => {
-      await pull(channelOrder());
-      await pull(
-         channelOrder({
-            sourceUpdatedAt: later(1),
-            positions: [{ ...mug, quantity: 1 }],
-         }),
-      );
-      await record((await storedOrder()).id);
-      await pull(
-         channelOrder({
-            sourceUpdatedAt: later(2),
-            positions: [{ ...mug, quantity: 0 }],
-         }),
-      );
-      const order = await storedOrder();
-
-      // One mug and the spoon were removed before recording.
-      expect(order).toMatchObject({ status: 'REFUNDED', total: 2799 });
-      expect(
-         order.refunds.map((r) => r.amount).sort((a, b) => a - b),
-      ).toEqual([999, 1800]);
+      expect(isRefundNeeded(refunded)).toBe(false);
    });
 
    it('leaves alone a delivery staff did not refund', async () => {
@@ -557,15 +667,7 @@ describe('saveChannelOrders(), after recording', () => {
          );
       }
 
-      await pull(
-         channelOrder({
-            sourceUpdatedAt: later(1),
-            positions: [
-               { ...mug, quantity: 0 },
-               { ...spoon, quantity: 0 },
-            ],
-         }),
-      );
+      await pull(nothingLeft(1));
 
       const refunded = await storedOrder();
 
@@ -699,6 +801,7 @@ describe('saveChannelOrders(), after recording', () => {
       const light = {
          externalId: 'order-1',
          sourceUpdatedAt: later(1),
+         cancelledAt: null,
          total: -1,
          positions: [
             { externalId: 'line-1', quantity: 2 },

@@ -103,6 +103,24 @@ describe('telling the channel what staff changed', () => {
       });
    });
 
+   it('lets the buyer cancel right after staff cancelled and restored', async () => {
+      const { alice, api, ids } = await pulledOrders();
+
+      await order.cancel.$post({ json: ids });
+      await pushesDone();
+      await order.restore.$post({ json: ids });
+      await pushesDone();
+      expect(api.pushes()).toEqual(['order-1 CANCELLED', 'order-1 NEW']);
+
+      // No pull has shown the order as restored yet.
+      alice.orders[0].status = 'CANCELLED';
+      await sync();
+
+      expect(await worklist()).toMatchObject([
+         { status: 'CANCELLED', cancelledBy: 'CHANNEL' },
+      ]);
+   });
+
    it("doesn't repeat what the channel refused", async () => {
       const { alice, api, ids } = await pulledOrders();
 

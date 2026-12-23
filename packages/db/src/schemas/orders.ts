@@ -71,9 +71,10 @@ export const ordersTable = sqliteTable(
       cancelledAt: time('cancelled_at'),
       cancelledBy: text('cancelled_by', { enum: CANCELLED_BY }),
       /**
-       * When the channel cancelled the order. Kept when staff restore it, so
-       * the next import doesn't cancel it again. null once the channel takes
-       * it back.
+       * When the buyer, or the channel itself, cancelled the order and it took
+       * effect here. Kept when staff restore it, so the next import doesn't
+       * cancel it again. null once the channel takes it back. What the seller
+       * cancelled is in fulfillments.channelStatus.
        */
       sourceCancelledAt: time('source_cancelled_at'),
       ...timestamps(),

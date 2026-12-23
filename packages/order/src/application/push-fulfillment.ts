@@ -93,7 +93,7 @@ export const savePushedOrdersInputSchema = v.object({
 
 /**
  * What the channel accepted becomes "last seen", so the next pull doesn't take
- * the old status back. An order is done when the channel accepted or refused
+ * the old status back, or our own cancellation for a new one. An order is done when the channel accepted or refused
  * it, unless staff changed it again meanwhile. The others are sent next time.
  */
 export async function savePushedOrders(
@@ -112,14 +112,7 @@ export async function savePushedOrders(
    for (const { orderId, pushNeededAt, push } of sent) {
       const status = statuses.get(push.externalId);
 
-      if (status === 'CANCELLED') {
-         // Else the next pull would take our own cancellation for a new one,
-         // and cancel an order staff restored meanwhile.
-         await tx
-            .update(ordersTable)
-            .set({ sourceCancelledAt: new Date() })
-            .where(eq(ordersTable.id, orderId));
-      } else if (status && status !== 'SHIPPED') {
+      if (status && status !== 'SHIPPED') {
          await tx
             .update(fulfillmentsTable)
             .set({ channelStatus: status })

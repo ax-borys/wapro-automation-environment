@@ -184,15 +184,20 @@ describe('mapOrder()', () => {
    });
 
    it.each([
-      ['the buyer', { status: 'CANCELLED' }],
-      ['the seller', { fulfillment: { status: 'CANCELLED' } }],
-   ])('maps an unpaid order cancelled by %s', (_, overrides) => {
+      ['the buyer', { status: 'CANCELLED' }, expect.any(Date), 'PENDING'],
+      [
+         'the seller',
+         { fulfillment: { status: 'CANCELLED' } },
+         null,
+         'CANCELLED',
+      ],
+   ])('maps an unpaid order cancelled by %s', (_, overrides, cancelledAt, fulfillmentStatus) => {
       const order = mapped({
          ...overrides,
          payment: { ...base.payment, paidAmount: null },
       });
 
-      expect(order.cancelledAt).toBeInstanceOf(Date);
+      expect(order).toMatchObject({ cancelledAt, fulfillmentStatus });
       expect(order.payments).toMatchObject([{ status: 'CANCELLED' }]);
    });
 
@@ -240,11 +245,11 @@ describe('shipping status', () => {
       ['READY_FOR_SHIPMENT', 'READY'],
       ['READY_FOR_PICKUP', 'READY'],
       ['SUSPENDED', 'SUSPENDED'],
+      ['CANCELLED', 'CANCELLED'],
       // WAE decides these itself.
       ['SENT', null],
       ['PICKED_UP', null],
       ['RETURNED', null],
-      ['CANCELLED', null],
    ])('maps %s to %s', (status, expected) => {
       expect(mapped({ fulfillment: { status } }).fulfillmentStatus).toBe(
          expected,

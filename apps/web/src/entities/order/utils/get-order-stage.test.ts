@@ -78,7 +78,7 @@ describe('getOrderStage()', () => {
          'an item removed before shipping',
          { ...recorded, ...oneRemoved },
          {},
-         'recorded',
+         'refund-needed',
       ],
       ['partly refunded', { status: 'PARTIALLY_REFUNDED' }, {}, 'partially-refunded'],
       ['refunded', { status: 'REFUNDED' }, {}, 'refunded'],

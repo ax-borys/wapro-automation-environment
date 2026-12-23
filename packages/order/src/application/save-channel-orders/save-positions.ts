@@ -17,6 +17,11 @@ async function obtainOfferIds(
    channelId: string,
    positions: Array<ChannelPosition>,
 ): Promise<Map<string, string>> {
+   // A cancelled order may have no items left.
+   if (!positions.length) {
+      return new Map();
+   }
+
    const externalIds = positions.map((position) => position.offerExternalId);
 
    await tx
@@ -169,10 +174,13 @@ export async function saveSourceQuantities(
       .where(eq(positionsTable.orderId, orderId));
 
    for (const { id, kind, externalId } of stored) {
-      if (kind === 'PRODUCT' && externalId) {
+      if (kind === 'PRODUCT') {
          await tx
             .update(positionsTable)
-            .set({ sourceQuantity: left.get(externalId) ?? 0 })
+            .set({
+               // Without the channel's id nobody can tell what's left.
+               sourceQuantity: externalId ? (left.get(externalId) ?? 0) : null,
+            })
             .where(eq(positionsTable.id, id));
       }
    }

@@ -90,7 +90,22 @@ describe('pullNewOrders(): which orders', () => {
 
       expect((await pull()).orders).toMatchObject([
          { externalId: 'by-buyer', cancelledAt: expect.any(Date) },
-         { externalId: 'by-seller', cancelledAt: expect.any(Date) },
+         {
+            externalId: 'by-seller',
+            cancelledAt: null,
+            fulfillmentStatus: 'CANCELLED',
+         },
+      ]);
+   });
+
+   it.each([
+      ['no items', []],
+      ['only removed items', [{ ...rawOrder('x').lineItems[0], quantity: 0 }]],
+   ])('returns an order with %s as cancelled', async (_, lineItems) => {
+      setUp([{ ...rawOrder('x'), lineItems }]);
+
+      expect((await pull()).orders).toMatchObject([
+         { externalId: 'x', cancelledAt: expect.any(Date) },
       ]);
    });
 
@@ -101,14 +116,13 @@ describe('pullNewOrders(): which orders', () => {
             ...rawOrder('euro'),
             summary: { totalToPay: { amount: '100.00', currency: 'EUR' } },
          },
-         { ...rawOrder('empty'), lineItems: [] },
          rawOrder('good'),
       ]);
 
       const { orders, failures } = await pull();
 
       expect(ids(orders)).toEqual(['good']);
-      expect(ids(failures)).toEqual(['odd', 'euro', 'empty']);
+      expect(ids(failures)).toEqual(['odd', 'euro']);
       expect(failures[1]).toEqual({
          externalId: 'euro',
          sourceUpdatedAt: new Date(day(1)),
@@ -362,6 +376,7 @@ describe('trackOrders()', () => {
          {
             externalId: 'recorded',
             sourceUpdatedAt: new Date(day(1)),
+            cancelledAt: null,
             positions: [{ externalId: 'recorded-line-0', quantity: 1 }],
             shipments: [
                {

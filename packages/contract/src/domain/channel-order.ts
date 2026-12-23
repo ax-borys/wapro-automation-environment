@@ -1,7 +1,7 @@
 import { isUnique } from '@wae/lib';
 import {
-   CHANNEL_FULFILLMENT_STATUSES,
    DOCUMENT_TYPES,
+   LAST_SEEN_STATUSES,
    PAYMENT_STATUSES,
    PAYMENT_TYPES,
 } from '@wae/db/schemas';
@@ -71,10 +71,35 @@ const holdsOwnPositions = ({
 const POSITIONS_UNIQUE = 'Position ids must be unique';
 const HOLDS_OWN_POSITIONS = 'Shipments can only hold positions of the order';
 
-/** null = a status WAE doesn't follow, e.g. Allegro's SENT. */
-const fulfillmentStatusSchema = v.nullable(
-   v.picklist(CHANNEL_FULFILLMENT_STATUSES),
-);
+/**
+ * null = a status WAE doesn't follow, e.g. Allegro's SENT. CANCELLED = the
+ * seller cancelled it, which pushFulfillment can do and undo.
+ */
+const fulfillmentStatusSchema = v.nullable(v.picklist(LAST_SEEN_STATUSES));
+
+/**
+ * When the buyer, or the channel itself, cancelled the order. null = not
+ * cancelled, or only by the seller: that is a fulfillmentStatus.
+ */
+const cancelledAtSchema = v.nullable(v.date());
+
+const hasItemsLeft = ({
+   positions,
+}: {
+   positions: Array<{ quantity: number }>;
+}) => positions.some((p) => p.quantity > 0);
+
+/** No items left and cancelled mean the same, so an adapter must say both. */
+const isCancelledWhenEmpty = (order: {
+   positions: Array<{ quantity: number }>;
+   cancelledAt: Date | null;
+   fulfillmentStatus: v.InferOutput<typeof fulfillmentStatusSchema>;
+}) =>
+   hasItemsLeft(order) ||
+   order.cancelledAt !== null ||
+   order.fulfillmentStatus === 'CANCELLED';
+
+const CANCELLED_WHEN_EMPTY = 'An order without items must be cancelled';
 
 /**
  * An order as every sales channel's adapter returns it. Amounts are in grosze
@@ -85,8 +110,7 @@ export const channelOrderSchema = v.pipe(
       externalId: externalIdSchema,
       placedAt: v.date(),
       sourceUpdatedAt: v.date(),
-      /** null = not cancelled. */
-      cancelledAt: v.nullable(v.date()),
+      cancelledAt: cancelledAtSchema,
       paymentType: v.picklist(PAYMENT_TYPES),
 
       buyer: v.pipe(
@@ -132,7 +156,6 @@ export const channelOrderSchema = v.pipe(
                unitPrice: moneySchema,
             }),
          ),
-         v.nonEmpty(),
          v.check(
             (positions) => isUnique(positions.map((p) => p.externalId)),
             POSITIONS_UNIQUE,
@@ -165,8 +188,11 @@ export const channelOrderSchema = v.pipe(
       buyerNote: v.nullable(v.string()),
       sellerNote: v.nullable(v.string()),
    }),
+   v.check((order) => isCancelledWhenEmpty(order), CANCELLED_WHEN_EMPTY),
    v.check(
       ({ positions, delivery, total }) =>
+         // Nothing is left to pay for, and channels differ on the delivery.
+         !hasItemsLeft({ positions }) ||
          total ===
          positions.reduce(
             (sum, position) => sum + position.unitPrice * position.quantity,
@@ -187,6 +213,7 @@ export const recordedChannelOrderSchema = v.pipe(
    v.object({
       externalId: externalIdSchema,
       sourceUpdatedAt: v.date(),
+      cancelledAt: cancelledAtSchema,
       /** Only the ids and what's left: a removed position becomes a refund. */
       positions: v.pipe(
          v.array(
@@ -203,6 +230,7 @@ export const recordedChannelOrderSchema = v.pipe(
       shipments: shipmentsSchema,
       fulfillmentStatus: fulfillmentStatusSchema,
    }),
+   v.check((order) => isCancelledWhenEmpty(order), CANCELLED_WHEN_EMPTY),
    v.check((order) => holdsOwnPositions(order), HOLDS_OWN_POSITIONS),
 );
 
@@ -238,11 +266,7 @@ export const pushedFulfillmentsSchema = v.object({
          externalId: externalIdSchema,
          /** The status the channel has now. null = the adapter sent none. */
          status: v.nullable(
-            v.picklist([
-               ...CHANNEL_FULFILLMENT_STATUSES,
-               'SHIPPED',
-               'CANCELLED',
-            ]),
+            v.picklist([...LAST_SEEN_STATUSES, 'SHIPPED']),
          ),
       }),
    ),

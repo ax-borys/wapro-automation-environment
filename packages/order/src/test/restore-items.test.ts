@@ -1,4 +1,5 @@
 import { db } from '@wae/db';
+import { isRefundNeeded, refundNeededQuantity } from '@wae/kernel';
 import { newId } from '@wae/lib';
 import { seedChannel } from '@wae/test';
 import {
@@ -6,6 +7,7 @@ import {
    ordersToPush,
    restoreItems,
    restoreItemsInputSchema,
+   restoreOrders,
    setReturnedItems,
 } from '../index';
 import * as v from 'valibot';
@@ -38,6 +40,7 @@ const pullLeft = (
       channelOrder({
          sourceUpdatedAt: later(minute),
          shipments,
+         cancelledAt: mugs + spoons === 0 ? later(minute) : null,
          positions: [
             { ...mug, quantity: mugs },
             { ...spoon, quantity: spoons },
@@ -52,6 +55,13 @@ const restore = async (index: number, quantity: number) => {
    await db.transaction((tx) =>
       restoreItems(tx, { positionId: positions[index].id, quantity }),
    );
+};
+
+/** The channel removed everything, so staff restore the order itself first. */
+const restoreOrder = async () => {
+   const { id } = await storedOrder();
+
+   await db.transaction((tx) => restoreOrders(tx, [id]));
 };
 
 const mugCounts = async () => {
@@ -81,10 +91,13 @@ describe('restoreItems()', () => {
    it('ships an order again that had no items left', async () => {
       await pullLeft(0, [2, 1]);
       await pullLeft(1, [0, 0]);
-      expect((await storedOrder()).fulfillment?.status).toBe('CANCELLED');
+      expect((await storedOrder()).status).toBe('CANCELLED');
 
+      await restoreOrder();
       await restore(0, 2);
+      await pullLeft(1, [0, 0]);
 
+      expect((await storedOrder()).status).toBe('PENDING');
       expect((await storedOrder()).fulfillment).toMatchObject({
          status: 'PENDING',
          cancelledAt: null,
@@ -136,16 +149,16 @@ describe('restoreItems()', () => {
          refunds: [],
       });
 
-      // Everything is gone on the channel, but the restored mug stays, so the
-      // delivery isn't refunded.
+      // Everything is gone on the channel, but the restored mug stays.
       await pullLeft(3, [0, 0]);
       const order = await storedOrder();
 
-      expect(order.status).toBe('PARTIALLY_REFUNDED');
-      expect(
-         order.refunds.map((r) => r.amount).sort((a, b) => a - b),
-      ).toEqual([500, 1800]);
-      expect(await mugCounts()).toEqual([1, 1]);
+      expect(order).toMatchObject({ status: 'RECORDED', refunds: [] });
+      expect(isRefundNeeded(order)).toBe(true);
+      expect(order.positions.map((p) => refundNeededQuantity(p))).toEqual([
+         1, 1, 0,
+      ]);
+      expect(await mugCounts()).toEqual([0, 1]);
    });
 
    it('lets staff refund a restored item before it is sent', async () => {
@@ -193,6 +206,7 @@ describe('restoreItems()', () => {
 
       await restore(0, 0);
       await pullLeft(2, [0, 0]);
+      await restoreOrder();
       await restore(0, 1);
       expect(await statusesToPush()).toEqual(['PENDING']);
    });

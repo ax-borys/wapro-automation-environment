@@ -16,6 +16,12 @@ export const CHANNEL_FULFILLMENT_STATUSES = [
    'SUSPENDED',
 ] as const;
 
+/** What a channel can show of an order's shipping. CANCELLED = by the seller. */
+export const LAST_SEEN_STATUSES = [
+   ...CHANNEL_FULFILLMENT_STATUSES,
+   'CANCELLED',
+] as const;
+
 /**
  * Where the items are. Calculated from shipments, returns and removals once
  * something is handed over; see docs/architecture/orders.md.
@@ -70,10 +76,11 @@ export const fulfillmentsTable = sqliteTable('fulfillments', {
       .unique()
       .references(() => ordersTable.id),
    status: text({ enum: FULFILLMENT_STATUSES }).notNull(),
-   /** The status last seen on the channel. null = not seen yet. */
-   channelStatus: text('channel_status', {
-      enum: CHANNEL_FULFILLMENT_STATUSES,
-   }),
+   /**
+    * The status last seen on the channel. null = not seen yet. CANCELLED only
+    * once it took effect, or when we sent it.
+    */
+   channelStatus: text('channel_status', { enum: LAST_SEEN_STATUSES }),
    /** When staff last changed something the channel wasn't told yet. */
    pushNeededAt: time('push_needed_at'),
    recipientId: text('recipient_id')

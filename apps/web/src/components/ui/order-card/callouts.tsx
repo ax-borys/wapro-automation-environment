@@ -1,5 +1,5 @@
 import { InfoIcon, WarningIcon } from '@phosphor-icons/react';
-import { isRefundNeeded } from '@wae/kernel';
+import { isCancelledAfterShipping, isRefundNeeded } from '@wae/kernel';
 import { format } from 'date-fns';
 import type React from 'react';
 import type { OrderModel } from '@/entities/order';
@@ -87,14 +87,25 @@ export function OrderCardCallouts({
          ) : null}
          {isRefundNeeded(order) ? (
             <Callout tone="danger" title="Refund needed">
-               The channel removed items after the parcel was created. Check
-               whether the buyer got the money back, then record the refund.
+               The order was cancelled or lost items on the channel after it was
+               recorded. Check whether the buyer got the money back, then record
+               the refund.
+            </Callout>
+         ) : null}
+         {isCancelledAfterShipping(order) ? (
+            <Callout tone="danger" title="Cancelled on the channel">
+               It’s already shipped. If the parcel can still be stopped, mark its
+               tracking number invalid and cancel the order. Otherwise record it,
+               then refund it.
             </Callout>
          ) : null}
          {order.status === 'CANCELLED' && order.cancelledAt ? (
             <Callout tone="info" title="Cancelled">
                {order.cancelledBy === 'CHANNEL' ? 'By the channel' : 'By staff'}{' '}
                on {format(order.cancelledAt, 'd MMM, HH:mm')}.
+               {order.cancelledBy === 'STAFF' && order.sourceCancelledAt
+                  ? ' The buyer cancelled it too.'
+                  : null}
             </Callout>
          ) : null}
       </>

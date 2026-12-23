@@ -3,6 +3,7 @@ import { db } from '@wae/db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
    cancelOrders,
+   restoreOrders,
    dismissFailure,
    getFinishedOrders,
    getImportFailures,
@@ -115,20 +116,22 @@ describe('getImportFailures()', () => {
 });
 
 describe('recording an order with no items left', () => {
-   it('is refused, but the order can be cancelled', async () => {
+   it('is refused, also after staff restored the order', async () => {
       await save(channelId, [channelOrder()]);
       await save(channelId, [
          channelOrder({
             sourceUpdatedAt: later(1),
+            cancelledAt: later(1),
             positions: [
                { ...mug, quantity: 0 },
                { ...spoon, quantity: 0 },
             ],
          }),
       ]);
-      const { id, fulfillment } = await storedOrder();
+      const { id } = await storedOrder();
 
-      expect(fulfillment?.status).toBe('CANCELLED');
+      await expect(record(id)).rejects.toThrow('CANCELLED');
+      await db.transaction((tx) => restoreOrders(tx, [id]));
       await expect(record(id)).rejects.toThrow('PENDING, CANCELLED');
       await expect(
          db.transaction((tx) => cancelOrders(tx, [id])),

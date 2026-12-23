@@ -157,16 +157,8 @@ const removedTwo = {
 
 const needed = (
    status: 'PENDING' | 'RECORDED' | 'REFUNDED',
-   shipments = ['parcel'],
-   deliveredAt: Date | null = null,
    unitPrice = 1800,
-) =>
-   isRefundNeeded({
-      status,
-      shipments,
-      fulfillment: { deliveredAt },
-      positions: [{ ...removedTwo, unitPrice }],
-   });
+) => isRefundNeeded({ status, positions: [{ ...removedTwo, unitPrice }] });
 
 describe('refundNeededQuantity()', () => {
    it.each([
@@ -188,12 +180,7 @@ describe('refundNeededQuantity()', () => {
       expect(needed('REFUNDED')).toBe(false);
    });
 
-   it('matters only for an order with a shipment, or delivered', () => {
-      expect(needed('RECORDED', [])).toBe(false);
-      expect(needed('RECORDED', [], new Date())).toBe(true);
-   });
-
    it('never matters for free items', () => {
-      expect(needed('RECORDED', ['parcel'], null, 0)).toBe(false);
+      expect(needed('RECORDED', 0)).toBe(false);
    });
 });

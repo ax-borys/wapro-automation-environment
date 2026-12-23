@@ -4,7 +4,7 @@ import type { OrderMove } from '@wae/kernel';
 import { ORDER_MOVES, isMoveDone, moveBlocker } from '@wae/kernel';
 import type { Order } from '@wae/contract';
 import type { Tx } from '@wae/db';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { OrderFacts } from './order-facts';
 import { loadOrderFacts } from './order-facts';
 import { settleOrder } from './settle-order';
@@ -109,9 +109,9 @@ export function markCancelled(
 }
 
 /**
- * Keeps sourceCancelledAt, so the next import doesn't cancel them again.
- * Shipping falls back to PENDING, and last seen is forgotten, so the next pull
- * takes the channel's status again. Returns the ids of the orders it restored
+ * Keeps what was seen of the channel's cancellation, so the next import doesn't
+ * cancel them again. Shipping falls back to PENDING, and any other last seen is
+ * forgotten, so the next pull takes the channel's status again. Returns the ids of the orders it restored
  * now.
  */
 export async function markPending(
@@ -126,7 +126,12 @@ export async function markPending(
    await tx
       .update(fulfillmentsTable)
       .set({ channelStatus: null })
-      .where(inArray(fulfillmentsTable.orderId, restored));
+      .where(
+         and(
+            inArray(fulfillmentsTable.orderId, restored),
+            ne(fulfillmentsTable.channelStatus, 'CANCELLED'),
+         ),
+      );
 
    return restored;
 }

@@ -601,8 +601,37 @@ describe('telling the channel', () => {
       await answered(await toPush(), accepted('CANCELLED'));
       await run((tx) => restoreOrders(tx, [order.id]));
       // The channel wasn't told about restoring yet.
-      await pull(channelOrder({ cancelledAt: later(1) }));
+      await pull(channelOrder({ fulfillmentStatus: 'CANCELLED' }));
 
+      expect((await storedOrder()).status).toBe('PENDING');
+   });
+
+   it.each([
+      ['the channel was told about restoring', true],
+      ['the channel was not told yet', false],
+   ])("doesn't hide the buyer's cancellation: %s", async (_, told) => {
+      const { order } = await savedOrder(false);
+
+      await run((tx) => cancelOrders(tx, [order.id]));
+      await answered(await toPush(), accepted('CANCELLED'));
+      await run((tx) => restoreOrders(tx, [order.id]));
+
+      if (told) {
+         await answered(await toPush(), accepted('PENDING'));
+      }
+
+      const seller = told ? 'PENDING' : 'CANCELLED';
+
+      await pull(
+         channelOrder({ cancelledAt: later(1), fulfillmentStatus: seller }),
+      );
+      expect(await storedOrder()).toMatchObject({
+         status: 'CANCELLED',
+         cancelledBy: 'CHANNEL',
+      });
+
+      // The buyer takes it back.
+      await pull(channelOrder());
       expect((await storedOrder()).status).toBe('PENDING');
    });
 

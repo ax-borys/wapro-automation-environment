@@ -1,5 +1,4 @@
 import type {
-   Fulfillment,
    Order,
    Payment,
    Position,
@@ -125,34 +124,21 @@ export const refundNeededQuantity = (
               position.refundedQuantity,
         );
 
-type RefundConfirmationFacts = {
-   shipments: Array<unknown>;
-   fulfillment: Pick<Fulfillment, 'deliveredAt'> | null;
-};
-
 /**
- * Whether staff have to confirm refunds of what the channel removes: the order
- * has a shipment, valid or not, or was delivered without one.
- */
-export const staffConfirmRefund = (order: RefundConfirmationFacts) =>
-   order.shipments.length > 0 || Boolean(order.fulfillment?.deliveredAt);
-
-/**
- * "Refund needed": the channel removed items, and staff have to confirm the
- * refund. It follows from the facts: a refund clears it, and so does the
- * channel putting the items back. Free items have nothing to refund.
+ * "Refund needed": the channel removed items, or cancelled the order, after it
+ * was recorded. Only staff refund. It follows from the facts: a refund clears
+ * it, and so does the channel putting the items back. Free items have nothing
+ * to refund.
  */
 export const isRefundNeeded = (
-   order: Pick<Order, 'status'> &
-      RefundConfirmationFacts & {
-         positions: Array<
-            Parameters<typeof refundNeededQuantity>[0] &
-               Pick<Position, 'unitPrice'>
-         >;
-      },
+   order: Pick<Order, 'status'> & {
+      positions: Array<
+         Parameters<typeof refundNeededQuantity>[0] &
+            Pick<Position, 'unitPrice'>
+      >;
+   },
 ) =>
    canRefund(order) &&
-   staffConfirmRefund(order) &&
    order.positions.some(
       (position) =>
          position.unitPrice > 0 && refundNeededQuantity(position) > 0,

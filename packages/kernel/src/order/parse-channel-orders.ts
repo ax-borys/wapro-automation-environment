@@ -19,6 +19,7 @@ const identifiedSchema = v.object({
    externalId: v.string(),
    sourceUpdatedAt: v.date(),
    cancelledAt: v.nullish(v.date(), null),
+   fulfillmentStatus: v.optional(v.unknown()),
 });
 
 /**
@@ -36,10 +37,8 @@ export function parseChannelOrders(
    const failures: ParsedOrders['failures'] = [];
 
    for (const value of input) {
-      const { externalId, sourceUpdatedAt, cancelledAt } = v.parse(
-         identifiedSchema,
-         value,
-      );
+      const { externalId, sourceUpdatedAt, cancelledAt, fulfillmentStatus } =
+         v.parse(identifiedSchema, value);
       let issues: ReadonlyArray<v.BaseIssue<unknown>>;
 
       if (recorded.has(externalId)) {
@@ -63,7 +62,7 @@ export function parseChannelOrders(
       failures.push({
          externalId,
          sourceUpdatedAt,
-         cancelled: cancelledAt !== null,
+         cancelled: cancelledAt !== null || fulfillmentStatus === 'CANCELLED',
          reason: describeIssues(issues),
       });
    }

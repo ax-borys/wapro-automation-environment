@@ -4,7 +4,6 @@ import {
    pickupPointsTable,
 } from '@wae/db';
 import type {
-   ChannelFulfillmentStatus,
    ChannelOrder,
    Fulfillment,
 } from '@wae/contract';
@@ -138,14 +137,16 @@ export async function updateFulfillment(
 export async function saveChannelStatus(
    tx: Tx,
    order: OrderFacts,
-   status: ChannelFulfillmentStatus | null,
+   status: ChannelOrder['fulfillmentStatus'],
 ): Promise<void> {
    const { fulfillment } = order;
 
-   // null = a status WAE doesn't follow, e.g. Allegro's SENT.
+   // null = a status WAE doesn't follow, e.g. Allegro's SENT. CANCELLED has
+   // rules of its own: applyChannelCancellation().
    if (
       !fulfillment ||
       status === null ||
+      status === 'CANCELLED' ||
       status === fulfillment.channelStatus
    ) {
       return;

@@ -29,7 +29,6 @@ import {
    updateFulfillment,
 } from './save-fulfillment';
 import { savePayments } from './save-payments';
-import { refundRemovals } from './refund-removals';
 import { savePositions, saveSourceQuantities } from './save-positions';
 import { saveShipments } from './save-shipments';
 
@@ -52,7 +51,6 @@ const orderValues = (order: ChannelOrder) => ({
    total: order.total,
    buyerNote: order.buyerNote,
    sellerNote: order.sellerNote,
-   placedAt: order.placedAt,
    sourceUpdatedAt: order.sourceUpdatedAt,
 });
 
@@ -84,6 +82,7 @@ async function createOrder(
       .values({
          id: newId(),
          ...orderValues(incoming),
+         placedAt: incoming.placedAt,
          channelId,
          externalId: incoming.externalId,
          requiredDocumentType: incoming.requiredDocumentType,
@@ -142,7 +141,7 @@ async function updateOrder(
    }
 }
 
-/** After recording only removals, shipping and tracking numbers count. */
+/** After recording only removals, cancellation, shipping and parcels count. */
 async function saveRecordedOrder(
    tx: Tx,
    stored: Order,
@@ -154,7 +153,11 @@ async function saveRecordedOrder(
       .where(eq(ordersTable.id, stored.id));
    await saveSourceQuantities(tx, stored.id, incoming.positions);
    await saveShipments(tx, stored, incoming.shipments);
-   await refundRemovals(tx, await loadOrderFacts(tx, stored.id));
+   await applyChannelCancellation(
+      tx,
+      await loadOrderFacts(tx, stored.id),
+      incoming,
+   );
    await clearFailure(tx, stored.channelId, stored.externalId);
    await saveChannelStatus(
       tx,
@@ -181,6 +184,12 @@ async function saveOrder(
       return;
    }
 
+   // The buyer removed everything before WAE ever saw the order.
+   if (!stored && incoming.positions.every((p) => p.quantity === 0)) {
+      await forgetFailure(tx, channel.id, incoming.externalId);
+      return;
+   }
+
    if (stored) {
       await updateOrder(tx, stored, incoming);
    }
@@ -192,7 +201,7 @@ async function saveOrder(
    await applyChannelCancellation(
       tx,
       await loadOrderFacts(tx, order.id),
-      incoming.cancelledAt,
+      incoming,
    );
    await saveChannelStatus(
       tx,

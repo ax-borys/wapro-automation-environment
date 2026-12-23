@@ -32,7 +32,7 @@ async function returnRefundedItems(
       .where(eq(positionsTable.id, position.id));
 }
 
-export async function removeRefundedItems(
+async function removeRefundedItems(
    tx: Tx,
    position: FactsPosition,
    quantity: number,
