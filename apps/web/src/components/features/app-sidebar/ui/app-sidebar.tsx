@@ -22,6 +22,7 @@ import {
    SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
 import {
+   CompassToolIcon,
    FlaskIcon,
    NotebookIcon,
    StorefrontIcon,
@@ -69,6 +70,25 @@ const groups: Array<{ label: string; menus: Array<MenuItem> }> = [
          },
       ],
    },
+   // The lab's pages exist only under `next dev`, see next.config.ts.
+   ...(process.env.NODE_ENV === 'development'
+      ? [
+           {
+              label: 'Development',
+              menus: [
+                 {
+                    label: 'Lab',
+                    icon: CompassToolIcon,
+                    links: [
+                       ['/lab/home', 'Home page'],
+                       ['/lab/order-card', 'Order card'],
+                       ['/lab/orders/pending', 'Pending orders'],
+                    ] satisfies MenuItem['links'],
+                 },
+              ],
+           },
+        ]
+      : []),
 ];
 
 /** Whether to offer the test page. If the API is down, pages say so. */
