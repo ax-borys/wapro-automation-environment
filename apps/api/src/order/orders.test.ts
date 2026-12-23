@@ -265,6 +265,33 @@ describe('POST /order/record', () => {
       ]);
    });
 
+   it('refuses an order without its own document', async () => {
+      fakeAllegro({
+         alice: connect('alice', [rawOrder('order-1'), rawOrder('order-2')]),
+      });
+      await sync();
+
+      const ids = (await worklist()).map(({ id }) => id);
+
+      for (const orderId of ids) {
+         await order['document-type'].$put({
+            json: { orderId, requiredDocumentType: 'INVOICE' },
+         });
+      }
+
+      const orders = (await Promise.all(ids.map(seen))).flat();
+      const invoice = { orderId: ids[0], number: 'FV 1/2026' };
+      const response = await order.record.$post({
+         json: { orders, invoices: [invoice, invoice] },
+      });
+
+      expect(response.status).toBe(400);
+      expect((await worklist()).map(({ status }) => status)).toEqual([
+         'PENDING',
+         'PENDING',
+      ]);
+   });
+
    it('refuses an order that changed since staff saw it', async () => {
       const { id, alice } = await pulledOrder();
       const orders = await seen(id);

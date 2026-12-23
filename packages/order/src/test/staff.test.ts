@@ -360,6 +360,27 @@ describe('the items of a parcel', () => {
       expect(await shipping()).toBe('PARTIALLY_SHIPPED');
    });
 
+   it('tells the channel once nothing is sent anymore', async () => {
+      const { mug, spoon } = await savedOrder();
+      const [{ id }] = (await storedOrder()).shipments;
+      expect(await shipping()).toBe('SHIPPED');
+      expect(await toPush()).toEqual([]);
+
+      await setItems(id, { [mug.id]: 0, [spoon.id]: 0 });
+      const status = await shipping();
+      expect(status).not.toBe('SHIPPED');
+      expect(await toPush()).toMatchObject([{ push: { status } }]);
+   });
+
+   it('tells the channel nothing while the status stays', async () => {
+      await pull(shipped(['line-1']));
+      const { positions, shipments } = await storedOrder();
+      await setItems(shipments[0].id, { [positions[0].id]: 1 });
+
+      expect(await shipping()).toBe('PARTIALLY_SHIPPED');
+      expect(await toPush()).toEqual([]);
+   });
+
    it('is never overwritten by the channel once staff changed it', async () => {
       await pull(shipped());
       const { positions, shipments } = await storedOrder();

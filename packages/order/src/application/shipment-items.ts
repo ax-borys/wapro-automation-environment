@@ -6,6 +6,7 @@ import { itemsOf, parcelProblem, leftQuantity } from '@wae/kernel';
 import type { Tx } from '@wae/db';
 import * as v from 'valibot';
 import { loadOrderFacts } from '../services/order-facts';
+import { requestPush } from '../services/request-push';
 import { settleOrder } from '../services/settle-order';
 
 export const setShipmentItemsInputSchema = v.object({
@@ -28,8 +29,9 @@ export const setShipmentItemsInputSchema = v.object({
 
 /**
  * Staff correct what a parcel holds; positions they don't send stay as they
- * are. The channel never overwrites it. Several parcels can hold the same
- * items, e.g. when the first one had a wrong address.
+ * are. The channel never overwrites it, but has to be told when that changes
+ * the shipping status, e.g. when nothing is sent anymore. Several parcels can
+ * hold the same items, e.g. when the first one had a wrong address.
  */
 export async function setShipmentItems(
    tx: Tx,
@@ -113,6 +115,12 @@ export async function setShipmentItems(
    }
 
    await settleOrder(tx, order.id);
+
+   const { fulfillment } = await loadOrderFacts(tx, order.id);
+
+   if (fulfillment?.status !== order.fulfillment?.status) {
+      await requestPush(tx, [order.id]);
+   }
 
    return [order.id];
 }

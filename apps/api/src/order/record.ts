@@ -21,10 +21,14 @@ export const recordInputSchema = v.pipe(
    v.check(
       ({ orders, receipts = [], invoices = [] }) => {
          const ids = new Set(orders.map(({ orderId }) => orderId));
+         const documents = [...receipts, ...invoices];
+         // The same document twice would hide that another order has none.
+         const documented = new Set(documents.map(({ orderId }) => orderId));
 
          return (
-            receipts.length + invoices.length === ids.size &&
-            [...receipts, ...invoices].every((d) => ids.has(d.orderId))
+            documents.length === ids.size &&
+            documented.size === ids.size &&
+            documents.every(({ orderId }) => ids.has(orderId))
          );
       },
       'Each order needs one receipt or invoice.',
