@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 /** A scrolling page with a readable width. */
 export function Page({ className, ...props }: React.ComponentProps<'div'>) {
    return (
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
          <div
             className={cn(
                'mx-auto flex w-full max-w-4xl flex-col gap-8 px-6 py-8',

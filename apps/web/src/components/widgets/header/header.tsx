@@ -11,6 +11,11 @@ import { Separator } from '@/components/ui/separator';
 import { usePathname } from 'next/navigation';
 import { Fragment } from 'react/jsx-runtime';
 
+const nameOf = (path: string) =>
+   path
+      ? path.charAt(0).toUpperCase() + path.slice(1).replaceAll('-', ' ')
+      : 'Home';
+
 export function Header() {
    const pathname = usePathname();
    const paths = pathname.split('/').slice(1);
@@ -30,8 +35,7 @@ export function Header() {
                         <BreadcrumbLink
                            href={`/${paths.slice(0, i + 1).join('/')}`}
                         >
-                           {p.charAt(0).toUpperCase() +
-                              p.slice(1).replaceAll('-', ' ')}
+                           {nameOf(p)}
                         </BreadcrumbLink>
                      </BreadcrumbItem>
                      {i === paths.length - 1 ? null : (

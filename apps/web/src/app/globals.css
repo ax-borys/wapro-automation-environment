@@ -18,6 +18,7 @@
    --color-sidebar-primary: var(--sidebar-primary);
    --color-sidebar-foreground: var(--sidebar-foreground);
    --color-sidebar: var(--sidebar);
+   --color-chart: var(--chart);
    --color-chart-5: var(--chart-5);
    --color-chart-4: var(--chart-4);
    --color-chart-3: var(--chart-3);
@@ -46,9 +47,22 @@
    --radius-2xl: calc(var(--radius) * 1.8);
    --radius-3xl: calc(var(--radius) * 2.2);
    --radius-4xl: calc(var(--radius) * 2.6);
+   --animate-sheen: sheen 7s ease-in-out 0.6s infinite;
+
+   /* A light passes over, then rests. */
+   @keyframes sheen {
+      0% {
+         transform: translateX(-100%);
+      }
+      18%,
+      100% {
+         transform: translateX(100%);
+      }
+   }
 }
 
 :root {
+   --chart: var(--color-indigo-600);
    --background: oklch(1 0 0);
    --foreground: oklch(0.145 0 0);
    --card: oklch(1 0 0);
@@ -84,6 +98,7 @@
 }
 
 .dark {
+   --chart: var(--color-indigo-400);
    --background: oklch(0.145 0 0);
    --foreground: oklch(0.985 0 0);
    --card: oklch(0.205 0 0);

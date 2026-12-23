@@ -24,6 +24,7 @@ import {
 import {
    CompassToolIcon,
    FlaskIcon,
+   HouseIcon,
    NotebookIcon,
    StorefrontIcon,
    SunIcon,
@@ -41,10 +42,16 @@ type MenuItem = {
    links: Array<readonly [href: string, name: string]>;
 };
 
-const groups: Array<{ label: string; menus: Array<MenuItem> }> = [
+type MenuLinkItem = { label: string; icon: Icon; href: string };
+
+const groups: Array<{
+   label: string;
+   menus: Array<MenuItem | MenuLinkItem>;
+}> = [
    {
       label: 'Platform',
       menus: [
+         { label: 'Home', icon: HouseIcon, href: '/' },
          {
             label: 'Orders',
             icon: NotebookIcon,
@@ -142,9 +149,13 @@ export function AppSidebar() {
                   <SidebarGroupLabel>{label}</SidebarGroupLabel>
                   <SidebarGroupContent>
                      <SidebarMenu>
-                        {menus.map((menu) => (
-                           <Menu key={menu.label} {...menu} />
-                        ))}
+                        {menus.map((menu) =>
+                           'href' in menu ? (
+                              <MenuLink key={menu.label} {...menu} />
+                           ) : (
+                              <Menu key={menu.label} {...menu} />
+                           ),
+                        )}
                      </SidebarMenu>
                   </SidebarGroupContent>
                </SidebarGroup>
@@ -154,14 +165,11 @@ export function AppSidebar() {
                   <SidebarGroupLabel>Testing</SidebarGroupLabel>
                   <SidebarGroupContent>
                      <SidebarMenu>
-                        <SidebarMenuItem>
-                           <SidebarMenuButton asChild>
-                              <Link href="/mock">
-                                 <FlaskIcon />
-                                 <span>Test orders</span>
-                              </Link>
-                           </SidebarMenuButton>
-                        </SidebarMenuItem>
+                        <MenuLink
+                           label="Test orders"
+                           icon={FlaskIcon}
+                           href="/mock"
+                        />
                      </SidebarMenu>
                   </SidebarGroupContent>
                </SidebarGroup>
@@ -169,6 +177,19 @@ export function AppSidebar() {
          </SidebarContent>
          <SidebarFooter />
       </Sidebar>
+   );
+}
+
+function MenuLink({ label, icon: Icon, href }: MenuLinkItem) {
+   return (
+      <SidebarMenuItem>
+         <SidebarMenuButton asChild>
+            <Link href={href}>
+               <Icon />
+               <span>{label}</span>
+            </Link>
+         </SidebarMenuButton>
+      </SidebarMenuItem>
    );
 }
 
