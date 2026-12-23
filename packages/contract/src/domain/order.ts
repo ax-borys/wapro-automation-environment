@@ -36,7 +36,7 @@ export const fullOrderSchema = v.object({
    invoice: v.nullable(invoiceSchema),
    /** Our copy is outdated: the channel's last change couldn't be saved. */
    importFailure: v.nullable(importFailureSchema),
-   /** Set while the order is fetched again. */
+   /** Whether it's fetched again: ask isTracked() of @wae/kernel. */
    trackedOrder: v.nullable(trackedOrderSchema),
    shipments: v.array(fullShipmentSchema),
    refunds: v.array(refundSchema),

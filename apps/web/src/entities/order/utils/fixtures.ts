@@ -95,6 +95,7 @@ export const failure = (
    externalId: 'external',
    reason: 'The total is wrong.',
    dismissedAt,
+   dismissWindow: null,
    ...dates,
 });
 

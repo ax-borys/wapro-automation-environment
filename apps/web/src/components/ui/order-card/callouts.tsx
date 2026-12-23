@@ -1,5 +1,9 @@
 import { InfoIcon, WarningIcon } from '@phosphor-icons/react';
-import { isCancelledAfterShipping, isRefundNeeded } from '@wae/kernel';
+import {
+   isCancelledAfterShipping,
+   isRefundNeeded,
+   isTracked,
+} from '@wae/kernel';
 import { format } from 'date-fns';
 import type React from 'react';
 import type { OrderModel } from '@/entities/order';
@@ -81,8 +85,8 @@ export function OrderCardCallouts({
                action={renderFailureAction?.(importFailure)}
             >
                <span className="block">Reason: {importFailure.reason}</span>
-               Automata keeps trying. Compare the order with the channel before
-               you use this copy.
+               {isTracked(order.trackedOrder) ? 'Automata keeps trying. ' : null}
+               Compare the order with the channel before you use this copy.
             </Callout>
          ) : null}
          {isRefundNeeded(order) ? (

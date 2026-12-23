@@ -7,6 +7,8 @@ import {
    canMoveOrder,
    canRefund,
    deliveryProblem,
+   formatWindow,
+   isTracked,
 } from '@wae/kernel';
 import {
    ArrowCounterClockwiseIcon,
@@ -24,6 +26,7 @@ import { EllipsisVerticalIcon } from 'lucide-react';
 import { useState } from 'react';
 import { RefundOrderDialog } from '@/components/features/refund-order';
 import { ReturnItemsDialog } from '@/components/features/return-items';
+import { SetTrackingWindow } from '@/components/features/set-tracking-window';
 import { UpdateFiscalNumber } from '@/components/features/update-fiscal-number';
 import { Button } from '@/components/ui/button';
 import {
@@ -45,7 +48,7 @@ import {
    useOrdersStore,
 } from '@/entities/order';
 
-type OpenDialog = 'refund' | 'returns' | 'fiscal-number';
+type OpenDialog = 'refund' | 'returns' | 'fiscal-number' | 'tracking-window';
 
 /** Everything staff can do with an order now; the rest isn't shown. */
 export function OrderActions({ orderId }: { orderId: FullOrder['id'] }) {
@@ -72,6 +75,7 @@ export function OrderActions({ orderId }: { orderId: FullOrder['id'] }) {
                <ShippingItems order={order} />
                <MoneyItems order={order} onOpen={setDialog} />
                <DropdownMenuSeparator />
+               <TrackingItems order={order} onOpen={setDialog} />
                <StatusItems order={order} />
             </DropdownMenuContent>
          </DropdownMenu>
@@ -80,6 +84,9 @@ export function OrderActions({ orderId }: { orderId: FullOrder['id'] }) {
          ) : null}
          {dialog === 'returns' ? (
             <ReturnItemsDialog order={order} onClosed={closeDialog} />
+         ) : null}
+         {dialog === 'tracking-window' ? (
+            <SetTrackingWindow order={order} onClosed={closeDialog} />
          ) : null}
          {dialog === 'fiscal-number' && order.receipt ? (
             <UpdateFiscalNumber
@@ -211,20 +218,63 @@ function MoneyItems({ order, onOpen }: ItemsProps) {
    );
 }
 
+/** null = the channel's window. */
+const TRACKING_CHOICES = [
+   { value: 'null', window: null, label: 'As usual' },
+   { value: '-1', window: '-1', label: 'Always' },
+   { value: '0', window: '0', label: 'Never' },
+] as const;
+
+function TrackingItems({ order, onOpen }: ItemsProps) {
+   const { setTrackingWindow } = useOrderChanges();
+   const window = order.trackedOrder?.window ?? null;
+   const isOwnTime = window !== null && window > 0;
+
+   return (
+      <DropdownMenuSub>
+         <DropdownMenuSubTrigger>
+            <ArrowsClockwiseIcon />
+            {isTracked(order.trackedOrder)
+               ? 'Checked for changes'
+               : 'Not checked for changes'}
+         </DropdownMenuSubTrigger>
+         <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup
+               value={isOwnTime ? 'own' : String(window)}
+            >
+               {TRACKING_CHOICES.map((choice) => (
+                  <DropdownMenuRadioItem
+                     key={choice.value}
+                     value={choice.value}
+                     onSelect={() =>
+                        void setTrackingWindow({
+                           orderId: order.id,
+                           window: choice.window,
+                        })
+                     }
+                  >
+                     {choice.label}
+                  </DropdownMenuRadioItem>
+               ))}
+               <DropdownMenuRadioItem
+                  value="own"
+                  onSelect={() => onOpen('tracking-window')}
+               >
+                  {isOwnTime
+                     ? `For ${formatWindow(window)} after shipping…`
+                     : 'For a set time after shipping…'}
+               </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+         </DropdownMenuSubContent>
+      </DropdownMenuSub>
+   );
+}
+
 function StatusItems({ order }: { order: FullOrder }) {
-   const { cancel, restore, setTracked } = useOrderChanges();
-   const isTracked = order.trackedOrder !== null;
+   const { cancel, restore } = useOrderChanges();
 
    return (
       <>
-         <DropdownMenuItem
-            onSelect={() =>
-               void setTracked({ orderId: order.id, tracked: !isTracked })
-            }
-         >
-            <ArrowsClockwiseIcon />
-            {isTracked ? 'Stop checking for changes' : 'Check for changes'}
-         </DropdownMenuItem>
          {canMoveOrder(order, 'cancel') ? (
             <DropdownMenuItem
                variant="destructive"

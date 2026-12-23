@@ -352,6 +352,21 @@ describe('staff changes', () => {
    });
 });
 
+describe('PUT /order/tracking-window', () => {
+   it('turns tracking off and on', async () => {
+      const { id } = await pulledOrder();
+      const choose = (window: string | null) =>
+         order['tracking-window'].$put({ json: { orderId: id, window } });
+
+      expect((await (await choose('0')).json()).data).toMatchObject([
+         { trackedOrder: { window: 0, until: expect.any(String) } },
+      ]);
+      expect((await (await choose(null)).json()).data).toMatchObject([
+         { trackedOrder: { window: null, until: null } },
+      ]);
+   });
+});
+
 describe('failed imports', () => {
    it('are listed until staff dismiss them', async () => {
       fakeAllegro({
@@ -368,6 +383,17 @@ describe('failed imports', () => {
 
       expect(failures).toMatchObject([
          { externalId: 'order-1', orderId: null, channel: { name: 'alice' } },
+      ]);
+
+      const keep = (window: string) =>
+         order.failures.window.$put({
+            json: { failureId: failures[0].id, window },
+         });
+
+      expect((await keep('soon')).status).toBe(400);
+      expect((await keep('-1')).status).toBe(200);
+      expect((await attention())?.failures).toMatchObject([
+         { dismissWindow: -1 },
       ]);
       await order.failures.dismiss.$post({
          json: { failureId: failures[0].id },

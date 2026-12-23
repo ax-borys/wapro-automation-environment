@@ -29,8 +29,10 @@ import {
    setDeliveredInputSchema,
    setReturnedItems,
    setReturnedItemsInputSchema,
-   setTracked,
-   setTrackedInputSchema,
+   setDismissWindow,
+   setDismissWindowInputSchema,
+   setTrackingWindow,
+   setTrackingWindowInputSchema,
 } from '@wae/order';
 import {
    updateFiscalNumber,
@@ -138,9 +140,14 @@ export const order = new Hono()
    .put('/returned-items', json(setReturnedItemsInputSchema), async (c) =>
       c.json(ok(await change(setReturnedItems, c.req.valid('json')))),
    )
-   .put('/tracked', json(setTrackedInputSchema), async (c) =>
-      c.json(ok(await change(setTracked, c.req.valid('json')))),
+   .put('/tracking-window', json(setTrackingWindowInputSchema), async (c) =>
+      c.json(ok(await change(setTrackingWindow, c.req.valid('json')))),
    )
+   .put('/failures/window', json(setDismissWindowInputSchema), async (c) => {
+      await db.transaction((tx) => setDismissWindow(tx, c.req.valid('json')));
+
+      return c.json(ok(null));
+   })
    .post('/failures/dismiss', json(dismissFailureInputSchema), async (c) => {
       await db.transaction((tx) => dismissFailure(tx, c.req.valid('json')));
 

@@ -6,3 +6,4 @@ export * from './returns';
 export * from './shipping-status';
 export * from './staff-rules';
 export * from './tracking';
+export * from './windows';

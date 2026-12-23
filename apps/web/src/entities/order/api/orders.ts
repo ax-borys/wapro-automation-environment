@@ -22,7 +22,7 @@ const syncResultSchema = v.object({
 
 const openFailureSchema = v.object({
    ...importFailureSchema.entries,
-   channel: v.pick(channelSchema, ['type', 'name']),
+   channel: v.pick(channelSchema, ['type', 'name', 'retryWindow']),
    orderId: v.nullable(v.string()),
 });
 
@@ -62,6 +62,10 @@ export const fetchAttention = () =>
 export const dismissFailure = (failureId: string) =>
    ask(order.failures.dismiss.$post({ json: { failureId } }), v.null());
 
+export const setDismissWindow = (
+   json: Json<typeof order.failures.window.$put>,
+) => ask(order.failures.window.$put({ json }), v.null());
+
 /** Every change below answers with the changed orders. */
 export const orderChanges = {
    record: (json: Json<typeof order.record.$post>) =>
@@ -87,6 +91,7 @@ export const orderChanges = {
       ask(order.refunds.$post({ json }), ordersSchema),
    setReturnedItems: (json: Json<(typeof order)['returned-items']['$put']>) =>
       ask(order['returned-items'].$put({ json }), ordersSchema),
-   setTracked: (json: { orderId: string; tracked: boolean }) =>
-      ask(order.tracked.$put({ json }), ordersSchema),
+   setTrackingWindow: (
+      json: Json<(typeof order)['tracking-window']['$put']>,
+   ) => ask(order['tracking-window'].$put({ json }), ordersSchema),
 };

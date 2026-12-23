@@ -3,26 +3,21 @@ import { idSchema } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { channelsTable } from '@wae/db';
 import { invalidReference } from '@wae/error';
-import { isDuration, toSeconds } from '@wae/lib';
+import { windowInputSchema } from '@wae/kernel';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 
-/** Staff write '1d', '12h' or '30m'; the table has seconds. */
-const windowSchema = v.pipe(
-   v.string(),
-   v.trim(),
-   v.check(isDuration, 'Write a duration like 30m, 12h or 3d.'),
-   v.transform((value) => (isDuration(value) ? toSeconds(value) : 0)),
-);
-
 export const changeChannelWindowsInputSchema = v.object({
    channelId: idSchema,
-   cancellationWindow: windowSchema,
-   retryWindow: windowSchema,
-   shippingWindow: windowSchema,
+   cancellationWindow: windowInputSchema,
+   retryWindow: windowInputSchema,
+   shippingWindow: windowInputSchema,
 });
 
-/** Applies to orders as they change next; tracked rows keep their end. */
+/**
+ * Applies to tracked orders as they change next, and at once to failed imports
+ * without a window of their own.
+ */
 export async function changeChannelWindows(
    tx: Tx,
    {

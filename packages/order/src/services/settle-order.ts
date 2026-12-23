@@ -1,5 +1,6 @@
 import { fulfillmentsTable, ordersTable, trackedOrdersTable } from '@wae/db';
 import {
+   isTracked,
    isValidShipment,
    refundStatusOf,
    shippingStatusOf,
@@ -7,7 +8,7 @@ import {
 } from '@wae/kernel';
 import type { Tx } from '@wae/db';
 import { newId } from '@wae/lib';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { OrderFacts } from './order-facts';
 import { loadOrderFacts } from './order-facts';
 
@@ -16,25 +17,30 @@ const dateWhile = (holds: boolean, date: Date | null, now: Date) =>
    holds ? (date ?? now) : null;
 
 /** Applies the rules of tracked_orders to the order's row. */
-async function saveTracking(tx: Tx, order: OrderFacts): Promise<void> {
+async function saveTracking(
+   tx: Tx,
+   order: OrderFacts,
+   now: Date,
+): Promise<void> {
    const tracking = trackingOf(order, order.channel);
-   const isOwnRow = and(
-      eq(trackedOrdersTable.channelId, order.channelId),
-      eq(trackedOrdersTable.externalId, order.externalId),
-   );
+   const row = order.trackedOrder;
 
-   if (!tracking.tracked) {
-      await tx.delete(trackedOrdersTable).where(isOwnRow);
+   if (!tracking.tracked && !row) {
       return;
    }
 
-   const [row] = await tx.select().from(trackedOrdersTable).where(isOwnRow);
+   // The row stays when tracking ends, with the date it ended at first.
+   const endedAt = row && !isTracked(row, now) ? row.until : now;
    // A failed update may have seen a later date than our copy has.
    const sourceUpdatedAt =
       row && row.sourceUpdatedAt > order.sourceUpdatedAt
          ? row.sourceUpdatedAt
          : order.sourceUpdatedAt;
-   const values = { orderId: order.id, sourceUpdatedAt, until: tracking.until };
+   const values = {
+      orderId: order.id,
+      sourceUpdatedAt,
+      until: tracking.tracked ? tracking.until : endedAt,
+   };
 
    if (row) {
       await tx
@@ -108,5 +114,5 @@ export async function settleOrder(tx: Tx, orderId: string): Promise<void> {
       fulfillment = { ...fulfillment, ...settled };
    }
 
-   await saveTracking(tx, { ...order, status, fulfillment });
+   await saveTracking(tx, { ...order, status, fulfillment }, now);
 }

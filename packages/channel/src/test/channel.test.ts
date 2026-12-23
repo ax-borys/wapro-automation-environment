@@ -64,6 +64,18 @@ describe('changeChannelWindows()', () => {
       });
    });
 
+   it('saves windows that never end', async () => {
+      const { id } = await seedChannel();
+      const input = v.parse(channel.changeChannelWindowsInputSchema, {
+         ...windows('-1'),
+         channelId: id,
+      });
+
+      expect(
+         await db.transaction((tx) => channel.changeChannelWindows(tx, input)),
+      ).toMatchObject({ cancellationWindow: -1 });
+   });
+
    it.each(['', '3', 'soon', '-1d', '1.5h'])('refuses "%s"', (duration) => {
       expect(
          v.is(channel.changeChannelWindowsInputSchema, windows(duration)),

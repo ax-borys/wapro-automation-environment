@@ -12,8 +12,14 @@ describe('canChannelRestore()', () => {
    it('is true until the window ends', () => {
       const channel = { cancellationWindow: 60 };
 
-      expect(canChannelRestore(byChannel, channel, at(60))).toBe(true);
-      expect(canChannelRestore(byChannel, channel, at(61))).toBe(false);
+      expect(canChannelRestore(byChannel, channel, at(59))).toBe(true);
+      expect(canChannelRestore(byChannel, channel, at(60))).toBe(false);
+   });
+
+   it('is always true when the window never ends', () => {
+      const channel = { cancellationWindow: -1 };
+
+      expect(canChannelRestore(byChannel, channel, at(1e9))).toBe(true);
    });
 
    it('is false without a window', () => {

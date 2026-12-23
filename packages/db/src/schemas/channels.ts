@@ -5,7 +5,10 @@ import { id, time, timestamps } from './columns';
 
 export const CHANNEL_TYPES = ['ALLEGRO', 'SHOP'] as const;
 
-/** One row per connected account or shop. Windows are in seconds. */
+/**
+ * One row per connected account or shop. Windows are in seconds: 0 = over at
+ * once, -1 = never over. Only windowEnd() of @wae/kernel reads them.
+ */
 export const channelsTable = sqliteTable(
    'channels',
    {
@@ -20,13 +23,13 @@ export const channelsTable = sqliteTable(
       lastSyncedAt: time('last_synced_at'),
       /** Set instead of deleting: orders still point to the channel. */
       disabledAt: time('disabled_at'),
-      /** How long the channel can take back its own cancellation. 0 = never. */
+      /** How long the channel can take back its own cancellation. */
       cancellationWindow: int('cancellation_window')
          .notNull()
          .default(toSeconds('1d')),
-      /** How long a failed import is fetched again. */
+      /** When an order that never got into WAE is dismissed. */
       retryWindow: int('retry_window').notNull().default(toSeconds('3d')),
-      /** How long a shipped order is tracked, until couriers are tracked. */
+      /** How long an order is tracked once all of it is shipped. */
       shippingWindow: int('shipping_window')
          .notNull()
          .default(toSeconds('3d')),
@@ -36,7 +39,7 @@ export const channelsTable = sqliteTable(
       unique('channels_type_external_id').on(t.type, t.externalId),
       check(
          'channels_windows',
-         sql`${t.cancellationWindow} >= 0 AND ${t.retryWindow} >= 0 AND ${t.shippingWindow} >= 0`,
+         sql`${t.cancellationWindow} >= -1 AND ${t.retryWindow} >= -1 AND ${t.shippingWindow} >= -1`,
       ),
    ],
 );

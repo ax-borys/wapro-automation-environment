@@ -42,7 +42,10 @@ export type TrackOrdersInput = {
    /** Rows of tracked_orders. The adapter never reads the database. */
    orders: Array<
       Pick<TrackedOrder, 'externalId' | 'sourceUpdatedAt'> & {
-         /** Check only what WAE still uses, and return it in recordedOrders. */
+         /**
+          * WAE's copy of the order data is final: check only what WAE still
+          * uses, and return it in recordedOrders.
+          */
          recorded: boolean;
       }
    >;

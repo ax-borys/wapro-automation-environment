@@ -76,24 +76,25 @@ type ChannelFulfillmentStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SUSPENDED';
 
 - Fetches exactly the orders it's given, by ranges of the channel's own date. It doesn't know why they're tracked, or where the list came from. The adapter decides which date, and builds the ranges with `chunkRanges()` from `@wae/lib`.
 - **`chunkRanges()`:** sort the dates. Neighbours closer than a minimum gap share a range. While there are more than the maximum number of ranges, join the two with the smallest gap. Result: at most N ranges, leaving out the largest gaps.
-- The core reads `tracked_orders` for the channel and passes the rows. Expired rows (`until` passed) are deleted first.
-- **Recorded orders get a lighter check** (`recordedChannelOrderSchema`): only position ids and quantities, shipments and the shipping status, because everything else is frozen. A recorded order with a broken total still updates its shipping. The adapter returns them in `recordedOrders`.
+- The core reads `tracked_orders` for the channel and passes the rows that haven't ended (`until`).
+- **Recorded orders, and saved ones whose failure is dismissed, get a lighter check** (`recordedChannelOrderSchema`): only position ids and quantities, shipments and the shipping status, because everything else is frozen. A recorded order with a broken total still updates its shipping. The adapter returns them in `recordedOrders`.
 - `pullNewOrders` can't know which orders are recorded, so it checks everything. The core doesn't list its failures for recorded orders: their order data is frozen. It only moves the date in `tracked_orders`, so the next `trackOrders` finds the order and brings its shipping changes.
 
 ### tracked_orders
 
-The list of channel orders to fetch again. How a row got there doesn't matter: the save rules below, staff, or any other function can add or remove one. A row points at the channel's order, so a failed import (not an order in WAE yet) is tracked the same way as a saved order.
+The list of channel orders to fetch again. A row points at the channel's order, so a failed import (not an order in WAE yet) is tracked the same way as a saved order. Rows stay when tracking ends: only `until` is set. They know the channel's latest date, which `trackOrders` needs, and what staff chose.
 
-| Event | Row |
+| Order | Tracked |
 |---|---|
-| Order saved, nothing handed over | Added, no end |
-| First valid shipment | `until` = `shippedAt` + shipping window (default `3d`, until courier tracking exists) |
-| The channel cancels it | `until` = now + cancellation window (default `1d`; `0d` = deleted at once) |
-| Staff restore it | Added, no end |
-| Staff cancel it, fully refunded, `RETURNED` or `DELIVERED` | Deleted |
-| An import fails | Added, `until` = now + retry window (default `3d`) |
-| Staff dismiss a failure | Deleted |
-| Staff remove it, or add it to force a fetch | Deleted or added |
+| Staff chose (`window`): `0`, or `-1` | Never, or always. This comes before everything below |
+| Its last update failed, and isn't dismissed | No end |
+| At least one item isn't in a valid shipment | No end |
+| Every item is in a valid shipment | Until the latest one + shipping window (default `3d`, until courier tracking exists), or staff's own `window` |
+| The channel cancelled it | Until `cancelledAt` + cancellation window (default `1d`) |
+| Staff cancelled it, fully refunded, `RETURNED` or `DELIVERED` | Ended |
+| Not in WAE, its import fails | Until it passes or is dismissed |
+
+**Windows** are in seconds: `0` = over at once, `-1` = never over. Only `windowEnd()` of `@wae/kernel` reads them. The channel has the defaults; an order (`tracked_orders.window`) and a failed import (`import_failures.dismissWindow`) can have their own, and empty means the default. Staff's choice lasts through any later change.
 | The order is seen again by a pull | The rules above apply again, so it may come back |
 
 ### pushFulfillment
@@ -221,7 +222,7 @@ There are two cancellations, remembered apart, so that ours never hides the buye
 - **Something handed over, not recorded:** nothing is left (`sourceQuantity` 0), and the order card says it was cancelled (`isCancelledAfterShipping()`). It isn't remembered, so once staff mark the shipment or clear the delivery, and the channel still shows it, the order is cancelled. Recorded instead, it shows "Refund needed" at once.
 - **Recorded:** nothing is left, so it shows "Refund needed". Only staff refund.
 - **Staff cancelled it, then the buyer too:** stays cancelled by staff, and the order card says so.
-- **Taken back** (neither cancellation is shown any more) within the cancellation window: the order is restored, but only if the channel cancelled it. A window of 0 = never. After hand-over or recording, the items simply count as there again.
+- **Taken back** (neither cancellation is shown any more) within the cancellation window: the order is restored, but only if the channel cancelled it. A window of `0` = never, `-1` = always. After hand-over or recording, the items simply count as there again.
 - **Never in WAE and without items:** not imported.
 
 ### Last seen
@@ -267,11 +268,12 @@ The channel lowering a quantity, or removing a position, is stored on the positi
 ### Failures
 
 - **An order fails a check:** skip it, save the rest, and show it with its reason in `import_failures`. A saved order with a failure that isn't dismissed can't be recorded, because WAE's copy is outdated.
-- A failure is fetched again while it's in `tracked_orders` (the retry window).
+- **An order that never got into WAE** is fetched again until it's dismissed: by staff, or by itself after the retry window (default `3d`). Staff can change that time per order, or switch it off.
+- **A saved order is never dismissed by itself.** Its warning stays until an update works or staff decide, so nobody ships or records an outdated copy because time passed.
 - **A cancelled order that was never in WAE and fails the checks is ignored:** usually the buyer never chose a delivery. The adapter marks such a failure as `cancelled`, and the core decides, because only it knows its orders.
 - **A dismissed failure stays dismissed** until the order changes on the channel after the dismissal.
-- **Staff dismiss a failure:** it's removed from `tracked_orders`, and a saved order can be recorded again. Dismissing means "WAE's copy is good enough", e.g. for an order that always fails because of Allegro's paid extras.
-- **Seen again** (a later pull meets it, whether it was dismissed or its window ran out): it goes through the same flow. Passes → saved and its failure deleted. Fails → back on the list, window restarted.
+- **Dismissing** means the order is invalid, or, for a saved one, that WAE's copy is good enough: it can be recorded again, e.g. when it always fails because of Allegro's paid extras. A saved order is still tracked, but like a recorded one: only shipping, removals and cancellation are followed.
+- **Seen again** (it changed on the channel after it was dismissed): it goes through the same flow. Passes → saved and its failure deleted. Fails → back on the list, window restarted.
 
 ### Other rules
 
@@ -408,8 +410,8 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 | `contacts` | `firstName?`, `lastName?`, `companyName?`, `email?`, `phoneNumber?`, `addressId?` | |
 | `pickup_points` | `externalId?`, `name?`, `description?`, `addressId` | |
 | `delivery_methods` | `channelId`, `externalId`, `name`, `productId?` (empty = not mapped yet) | `channelId` + `externalId` |
-| `import_failures` | `channelId`, `externalId`, `reason`, `dismissedAt?` | `channelId` + `externalId` |
-| `tracked_orders` | `channelId`, `externalId`, `orderId?` (empty = failed import), `sourceUpdatedAt`, `until?` (empty = no end) | `channelId` + `externalId` |
+| `import_failures` | `channelId`, `externalId`, `reason`, `dismissedAt?`, `dismissWindow?` (empty = the channel's) | `channelId` + `externalId` |
+| `tracked_orders` | `channelId`, `externalId`, `orderId?` (empty = failed import), `sourceUpdatedAt`, `until?` (empty = no end), `window?` (empty = the channel's) | `channelId` + `externalId` |
 | `receipts`, `invoices` | as today, without `clientTag` | also `orderId` |
 | `offers` | as today, with `channelId` instead of `src` | `channelId` + `externalId` |
 | `addresses`, `products`, `items` | as today, without `clientTag` | as today |
@@ -424,7 +426,7 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 - `buyerNote?`, `sellerNote?`
 - `placedAt`, `sourceUpdatedAt`, `recordedAt?`, `cancelledAt?`, `cancelledBy?` (`STAFF`, `CHANNEL`), `sourceCancelledAt?`, `createdAt`, `updatedAt`
 
-The windows are stored in seconds. Staff and defaults write them as durations (`30s`, `15m`, `1h`, `3d`), converted with `toSeconds()` from `@wae/lib`.
+The windows are stored in seconds. Staff write them as durations (`15m`, `1h`, `3d`), `0` or `-1`, checked with `windowInputSchema` of `@wae/kernel`.
 
 Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `payments.refundedAmount`, `payments.refundedAt`, `orders.attentionReason`, `orders.sourceFingerprint`.
 
@@ -435,7 +437,7 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 - **`chargedQuantity` is set once, by recording,** to `quantity − removedQuantity`, and is frozen like the order's `total`. `removedQuantity` can't tell the two apart later: a refund of items that weren't handed over raises it too.
 - **`removedQuantity` instead of deleting:** the channel's removal stays a fact, and its meaning follows from the shipments. Staff's restoring is a fact of its own (`restoredQuantity`), so the next pull can't undo it.
 - **`onChannel` on tracking numbers:** the channel marks a number only when it disappears, so staff's unmarking isn't undone by the next pull.
-- **`tracked_orders` separate from the rules:** the save rules only add and remove rows, `trackOrders` only fetches what it's given. Staff can add or remove an order directly.
+- **`tracked_orders` separate from the rules:** the save rules only change rows, `trackOrders` only fetches what it's given. Staff choose per order (`window`).
 - **`channelStatus` (last seen):** "newest wins" without timestamps, which Allegro doesn't give for shipping.
 - **`pushNeededAt` on the fulfillment:** a failed push would be lost if it was only logged or kept in memory. A date and not a yes/no, so a change made during a push isn't taken for sent.
 - **Adapters get the wanted state and have no store for orders:** the core says `SHIPPED`, and the adapter asks its channel for the rest. Notes of its own could go out of date, and pushes can be merged, so it may never see each step. Add a store only for something neither the core nor the channel can tell, and pass it in when the adapter is created.

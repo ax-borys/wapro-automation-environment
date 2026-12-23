@@ -29,8 +29,6 @@ export function useDismissFailure() {
                           ...original.importFailure,
                           dismissedAt: new Date(),
                        },
-                       // It is no longer fetched again either.
-                       trackedOrder: null,
                     },
                  ]
                : [],

@@ -865,18 +865,23 @@ describe('saveChannelOrders(), failures', () => {
       const rows = await trackedRows();
       const failed = rows.find((r) => r.externalId === 'order-1');
 
-      expect(failed).toMatchObject({ orderId: null, sourceUpdatedAt: T0 });
-      expect(failed?.until?.getTime()).toBeGreaterThan(Date.now() + 2 * DAY);
+      expect(failed).toMatchObject({
+         orderId: null,
+         sourceUpdatedAt: T0,
+         until: null,
+      });
    });
 
    it('does not restart the window on every failed fetch', async () => {
       await pull(broken());
-      const [first] = await trackedRows();
+      const [first] = await failureRows();
       await pull(broken(1));
-      const [second] = await trackedRows();
+      const [second] = await failureRows();
 
-      expect(second.until).toEqual(first.until);
-      expect(second.sourceUpdatedAt).toEqual(later(1));
+      expect(second.createdAt).toEqual(first.createdAt);
+      expect(await trackedRows()).toMatchObject([
+         { sourceUpdatedAt: later(1) },
+      ]);
    });
 
    it('clears the failure once the order passes', async () => {

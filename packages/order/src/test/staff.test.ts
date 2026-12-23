@@ -1,4 +1,9 @@
-import { db, importFailuresTable, trackedOrdersTable } from '@wae/db';
+import {
+   channelsTable,
+   db,
+   importFailuresTable,
+   trackedOrdersTable,
+} from '@wae/db';
 import type { Tx } from '@wae/db';
 import { newId } from '@wae/lib';
 import { seedChannel } from '@wae/test';
@@ -14,10 +19,14 @@ import {
    restoreOrders,
    savePushedOrders,
    setDelivered,
+   setDismissWindow,
    setReturnedItems,
+   setTrackingWindow,
 } from '../index';
+import { settleOrder } from '../services/settle-order';
 import {
    channelOrder,
+   failureRows,
    later,
    parcel,
    record,
@@ -441,8 +450,8 @@ describe('returns', () => {
 });
 
 describe('tracked orders and failures', () => {
-   it('gives trackOrders its rows, without expired ones', async () => {
-      const { order } = await recordedOrder();
+   it('gives trackOrders its rows, without ended ones', async () => {
+      await recordedOrder();
       await pull(channelOrder({ externalId: 'order-2' }));
       await db.insert(trackedOrdersTable).values({
          id: newId(),
@@ -452,30 +461,199 @@ describe('tracked orders and failures', () => {
          until: new Date(Date.now() - 1000),
       });
 
-      const input = await run((tx) => ordersToTrack(tx, { channelId }));
-
-      const byId = input.orders
-         .slice()
-         .sort((a, b) => a.externalId.localeCompare(b.externalId));
-
-      expect(byId).toEqual([
+      expect(await toTrack()).toEqual([
          { externalId: 'order-1', sourceUpdatedAt: later(0), recorded: true },
          { externalId: 'order-2', sourceUpdatedAt: later(0), recorded: false },
       ]);
-      expect(order.id).toBeDefined();
    });
 
-   it('records a dismissed failure, and stops tracking it', async () => {
-      const { order } = await savedOrder(false);
-      await pull({ ...channelOrder({ sourceUpdatedAt: later(1) }), total: 1 });
-      const [failure] = await db.select().from(importFailuresTable);
+   it('keeps a dismissed order recordable, and follows its shipping', async () => {
+      const { order } = await failedUpdate();
 
-      await run((tx) => dismissFailure(tx, { failureId: failure.id }));
+      expect(await toTrack()).toMatchObject([{ recorded: false }]);
+      await dismissIt();
+      // With the date of the version that failed: trackOrders finds it by that.
+      expect(await toTrack()).toEqual([
+         { externalId: 'order-1', sourceUpdatedAt: later(1), recorded: true },
+      ]);
 
-      expect(await trackedRows()).toEqual([]);
+      // Its total is still wrong, but only the parcel is read.
+      const light = {
+         ...channelOrder({
+            sourceUpdatedAt: later(1),
+            shipments: [parcel()],
+         }),
+         total: 1,
+      };
+      await save(channelId, [light], ['order-1']);
+
+      expect(await storedOrder()).toMatchObject({
+         status: 'PENDING',
+         total: order.total,
+         fulfillment: { status: 'SHIPPED' },
+         importFailure: { dismissedAt: expect.any(Date) },
+      });
       await expect(record(order.id)).resolves.toHaveLength(1);
+      expect(await toTrack()).toMatchObject([{ recorded: true }]);
    });
 
+   it('cancels a dismissed order when the channel does', async () => {
+      await failedUpdate();
+      await dismissIt();
+      await save(
+         channelId,
+         [{ ...channelOrder({ sourceUpdatedAt: later(2), cancelledAt: later(2) }), total: 1 }],
+         ['order-1'],
+      );
+
+      expect(await storedOrder()).toMatchObject({
+         status: 'CANCELLED',
+         cancelledBy: 'CHANNEL',
+      });
+   });
+
+   it('brings the failure back when the order changes again', async () => {
+      await failedUpdate();
+      await dismissIt();
+      const inAnHour = new Date(Date.now() + 60 * 60 * 1000);
+      await pull({ ...channelOrder({ sourceUpdatedAt: inAnHour }), total: 1 });
+
+      expect((await storedOrder()).importFailure?.dismissedAt).toBeNull();
+      expect(await toTrack()).toEqual([
+         { externalId: 'order-1', sourceUpdatedAt: inAnHour, recorded: false },
+      ]);
+   });
+
+   it("keeps a saved order's warning, however old it is", async () => {
+      await failedUpdate();
+      await failedLongAgo();
+
+      expect(await toTrack()).toHaveLength(1);
+      expect((await storedOrder()).importFailure?.dismissedAt).toBeNull();
+   });
+});
+
+/** A saved order whose next version has a total that doesn't fit. */
+const failedUpdate = async () => {
+   const saved = await savedOrder(false);
+   await pull({ ...channelOrder({ sourceUpdatedAt: later(1) }), total: 1 });
+   return saved;
+};
+
+const dismissIt = async () => {
+   const [failure] = await failureRows();
+   await run((tx) => dismissFailure(tx, { failureId: failure.id }));
+};
+
+const failedLongAgo = () =>
+   db
+      .update(importFailuresTable)
+      .set({ createdAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000) });
+
+const toTrack = async () => {
+   const { orders } = await run((tx) => ordersToTrack(tx, { channelId }));
+
+   return orders
+      .slice()
+      .sort((a, b) => a.externalId.localeCompare(b.externalId));
+};
+
+const chooseTracking = (orderId: string, window: number | null) =>
+   run((tx) => setTrackingWindow(tx, { orderId, window }));
+
+describe('setTrackingWindow()', () => {
+   it('stays off through later changes, until staff turn it on', async () => {
+      const { order } = await savedOrder(false);
+      await chooseTracking(order.id, 0);
+      await chooseTracking(order.id, 0);
+      expect(await toTrack()).toEqual([]);
+
+      await pull(channelOrder({ sourceUpdatedAt: later(1) }));
+      await run((tx) => cancelOrders(tx, [order.id]));
+      await run((tx) => restoreOrders(tx, [order.id]));
+      expect(await toTrack()).toEqual([]);
+
+      await chooseTracking(order.id, null);
+      expect(await toTrack()).toMatchObject([{ sourceUpdatedAt: later(1) }]);
+   });
+
+   it('tracks a finished order again, and always', async () => {
+      const { order } = await savedOrder(false);
+      await run((tx) => cancelOrders(tx, [order.id]));
+      expect(await toTrack()).toEqual([]);
+
+      await chooseTracking(order.id, -1);
+      expect(await toTrack()).toHaveLength(1);
+      expect((await storedOrder()).trackedOrder).toMatchObject({
+         until: null,
+         window: -1,
+      });
+   });
+
+   it('keeps the date tracking ended at', async () => {
+      const { order } = await savedOrder(false);
+      await run((tx) => cancelOrders(tx, [order.id]));
+      const ended = (await storedOrder()).trackedOrder;
+      await run((tx) => settleOrder(tx, order.id));
+
+      expect(ended?.until).toBeInstanceOf(Date);
+      expect((await storedOrder()).trackedOrder?.until).toEqual(ended?.until);
+   });
+});
+
+const failedImport = async () => {
+   await pull({ ...channelOrder(), total: 1 });
+   const [failure] = await failureRows();
+   return failure;
+};
+
+const chooseDismissal = (failureId: string, window: number | null) =>
+   run((tx) => setDismissWindow(tx, { failureId, window }));
+
+describe('dismissing orders that never got into WAE', () => {
+   it("dismisses them once the channel's window is over", async () => {
+      await failedImport();
+      expect(await toTrack()).toHaveLength(1);
+
+      await failedLongAgo();
+      expect(await toTrack()).toEqual([]);
+      expect(await failureRows()).toMatchObject([
+         { dismissedAt: expect.any(Date) },
+      ]);
+   });
+
+   it('leaves alone the ones staff keep, also after later changes', async () => {
+      const { id } = await failedImport();
+      await chooseDismissal(id, -1);
+      await failedLongAgo();
+      await pull({ ...channelOrder({ sourceUpdatedAt: later(1) }), total: 1 });
+
+      expect(await toTrack()).toHaveLength(1);
+      expect(await failureRows()).toMatchObject([
+         { dismissedAt: null, dismissWindow: -1 },
+      ]);
+
+      await chooseDismissal(id, null);
+      expect(await toTrack()).toEqual([]);
+   });
+
+   it('never lists them when the window is 0', async () => {
+      await db.update(channelsTable).set({ retryWindow: 0 });
+      const failure = await failedImport();
+
+      expect(failure.dismissedAt).toBeInstanceOf(Date);
+      expect(await toTrack()).toEqual([]);
+   });
+
+   it("refuses a window for a saved order's failure", async () => {
+      await failedUpdate();
+      const [failure] = await failureRows();
+
+      await expect(chooseDismissal(failure.id, 0)).rejects.toThrow('only staff');
+   });
+});
+
+describe('restoring an order', () => {
    it('forgets the channel status when restoring an order', async () => {
       const { order } = await savedOrder(false);
       await pull(channelOrder({ fulfillmentStatus: 'READY' }));

@@ -3,6 +3,7 @@ import type { Channel, ChannelOrderFailure, Order } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { newId } from '@wae/lib';
 import { and, eq, lt } from 'drizzle-orm';
+import { dismissExpired } from '../../services/dismiss';
 import { settleOrder } from '../../services/settle-order';
 
 /**
@@ -28,8 +29,8 @@ export async function moveTrackedDate(
 
 /**
  * Keeps an order that failed the checks on the failures list and in
- * tracked_orders. Its retry window restarts only when the failure is new,
- * was dismissed, or its window ran out: not on every failed fetch.
+ * tracked_orders. Its time until it's dismissed starts when the failure is
+ * new or was dismissed before: not on every failed fetch.
  */
 export async function saveFailure(
    tx: Tx,
@@ -38,31 +39,23 @@ export async function saveFailure(
    stored: Order | undefined,
 ): Promise<void> {
    const { externalId, sourceUpdatedAt, reason } = failure;
-   const isOwnFailure = and(
-      eq(importFailuresTable.channelId, channel.id),
-      eq(importFailuresTable.externalId, externalId),
-   );
-   const isOwnRow = and(
-      eq(trackedOrdersTable.channelId, channel.id),
-      eq(trackedOrdersTable.externalId, externalId),
-   );
-
    const [existing] = await tx
       .select()
       .from(importFailuresTable)
-      .where(isOwnFailure);
-   const [tracked] = await tx
-      .select()
-      .from(trackedOrdersTable)
-      .where(isOwnRow);
+      .where(
+         and(
+            eq(importFailuresTable.channelId, channel.id),
+            eq(importFailuresTable.externalId, externalId),
+         ),
+      );
 
-   // Pulls overlap, so they bring back what staff have already dismissed.
+   // Pulls overlap, so they bring back what is already dismissed.
    if (existing?.dismissedAt && sourceUpdatedAt <= existing.dismissedAt) {
+      await moveTrackedDate(tx, channel.id, failure);
       return;
    }
 
    const now = new Date();
-   const restarts = !existing || existing.dismissedAt !== null || !tracked;
 
    if (!existing) {
       await tx
@@ -73,17 +66,15 @@ export async function saveFailure(
          .update(importFailuresTable)
          .set({
             reason,
-            ...(restarts && { dismissedAt: null, createdAt: now }),
+            ...(existing.dismissedAt && { dismissedAt: null, createdAt: now }),
          })
          .where(eq(importFailuresTable.id, existing.id));
    }
 
    if (stored) {
-      // The rules turn the failure into the row's end date.
       await settleOrder(tx, stored.id);
-   } else if (restarts) {
-      const until = new Date(now.getTime() + channel.retryWindow * 1000);
-
+   } else {
+      // Fetched until it passes the checks or is dismissed.
       await tx
          .insert(trackedOrdersTable)
          .values({
@@ -91,16 +82,15 @@ export async function saveFailure(
             channelId: channel.id,
             externalId,
             sourceUpdatedAt,
-            until,
          })
          .onConflictDoUpdate({
             target: [
                trackedOrdersTable.channelId,
                trackedOrdersTable.externalId,
             ],
-            set: { sourceUpdatedAt, until },
+            set: { until: null },
          });
-      return;
+      await dismissExpired(tx, channel, now);
    }
 
    await moveTrackedDate(tx, channel.id, failure);

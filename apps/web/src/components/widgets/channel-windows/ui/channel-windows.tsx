@@ -1,7 +1,7 @@
 'use client';
 
 import type { Channel } from '@wae/contract';
-import { toDuration } from '@wae/lib';
+import { formatWindow } from '@wae/kernel';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,24 +20,24 @@ const windows = [
    {
       name: 'cancellationWindow',
       label: 'Cancellation can be taken back',
-      description: 'The channel’s own only. 0d = never.',
+      description: 'Only a cancellation made on the channel.',
    },
    {
       name: 'retryWindow',
-      label: 'Retry orders that failed',
-      description: 'After that, only a change brings it back.',
+      label: 'Dismiss orders that failed',
+      description: 'Only ones that never got into Automata.',
    },
    {
       name: 'shippingWindow',
       label: 'Watch shipped orders',
-      description: 'For new parcels and removed items.',
+      description: 'Once every item has a parcel.',
    },
 ] as const;
 
 const windowsOf = (channel: Channel) => ({
-   cancellationWindow: toDuration(channel.cancellationWindow),
-   retryWindow: toDuration(channel.retryWindow),
-   shippingWindow: toDuration(channel.shippingWindow),
+   cancellationWindow: formatWindow(channel.cancellationWindow),
+   retryWindow: formatWindow(channel.retryWindow),
+   shippingWindow: formatWindow(channel.shippingWindow),
 });
 
 /** How long Automata keeps watching orders, per connected account. */
@@ -53,7 +53,7 @@ export function ChannelWindows() {
    return (
       <PageSection
          title="How long orders are watched"
-         description="Write a number with a unit: 30m, 12h or 3d."
+         description="Write a number with a unit: 30m, 12h or 3d. 0 ends at once, -1 never ends."
       >
          {connected.map((channel) => (
             <WindowsForm

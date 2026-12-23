@@ -38,7 +38,7 @@ export function useOrderChanges() {
          restoreItems: shown(orderChanges.restoreItems),
          refund: shown(orderChanges.refund),
          setReturnedItems: shown(orderChanges.setReturnedItems),
-         setTracked: shown(orderChanges.setTracked),
+         setTrackingWindow: shown(orderChanges.setTrackingWindow),
       };
    }, [raiseError, saveOrders]);
 }

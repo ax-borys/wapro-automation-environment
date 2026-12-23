@@ -409,6 +409,9 @@ importers:
       '@wae/error':
         specifier: workspace:*
         version: link:../error
+      '@wae/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@wae/lib':
         specifier: workspace:*
         version: link:../lib

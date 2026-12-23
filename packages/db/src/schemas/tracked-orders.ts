@@ -1,11 +1,12 @@
-import { sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { check, int, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 import { channelsTable } from './channels';
 import { id, time, timestamps } from './columns';
 import { ordersTable } from './orders';
 
 /**
- * Channel orders to fetch again. How a row got here doesn't matter: the save
- * rules, staff or any other function add and remove them.
+ * Channel orders to fetch again. Tracking ends by setting `until`: the row
+ * stays, because it knows the channel's latest date and what staff chose.
  */
 export const trackedOrdersTable = sqliteTable(
    'tracked_orders',
@@ -19,8 +20,13 @@ export const trackedOrdersTable = sqliteTable(
       orderId: text('order_id').references(() => ordersTable.id),
       /** The channel's date, which the adapter uses to build its ranges. */
       sourceUpdatedAt: time('source_updated_at').notNull(),
-      /** When tracking ends. null = no end. */
+      /** When tracking ends, or ended. null = no end. */
       until: time('until'),
+      /**
+       * Staff's choice for this order. null = the channel's shipping window,
+       * 0 = don't track it at all, -1 = always track it.
+       */
+      window: int(),
       ...timestamps(),
    },
    (t) => [
@@ -28,5 +34,6 @@ export const trackedOrdersTable = sqliteTable(
          t.channelId,
          t.externalId,
       ),
+      check('tracked_orders_window', sql`${t.window} >= -1`),
    ],
 );

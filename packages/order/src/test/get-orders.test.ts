@@ -104,7 +104,11 @@ describe('getImportFailures()', () => {
          expect.objectContaining({
             externalId: 'new',
             orderId: null,
-            channel: { type: 'ALLEGRO', name: 'Allegro' },
+            channel: {
+               type: 'ALLEGRO',
+               name: 'Allegro',
+               retryWindow: 3 * 24 * 60 * 60,
+            },
          }),
       );
 

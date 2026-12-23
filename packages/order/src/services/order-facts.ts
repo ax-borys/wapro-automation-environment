@@ -15,6 +15,7 @@ export async function loadOrderFacts(tx: Tx, orderId: string) {
          refunds: true,
          shipments: { with: { positions: true, trackingNumbers: true } },
          importFailure: true,
+         trackedOrder: true,
       },
    });
 

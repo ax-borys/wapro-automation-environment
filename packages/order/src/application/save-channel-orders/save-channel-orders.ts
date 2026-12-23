@@ -11,7 +11,7 @@ import { idSchema, parsedOrdersSchema } from '@wae/contract';
 import * as v from 'valibot';
 import { newId } from '@wae/lib';
 import { and, eq } from 'drizzle-orm';
-import { isHandedOver, isRecorded } from '@wae/kernel';
+import { isCopyFinal, isHandedOver, isRecorded } from '@wae/kernel';
 import { loadOrderFacts } from '../../services/order-facts';
 import { createContact, updateContact } from '../../services/save-contact';
 import { settleOrder } from '../../services/settle-order';
@@ -141,7 +141,10 @@ async function updateOrder(
    }
 }
 
-/** After recording only removals, cancellation, shipping and parcels count. */
+/**
+ * Once WAE's copy is final (see isCopyFinal()), only removals, cancellation,
+ * shipping and parcels count.
+ */
 async function saveRecordedOrder(
    tx: Tx,
    stored: Order,
@@ -158,7 +161,12 @@ async function saveRecordedOrder(
       await loadOrderFacts(tx, stored.id),
       incoming,
    );
-   await clearFailure(tx, stored.channelId, stored.externalId);
+
+   // Until it's recorded, the dismissed failure says that our copy is final.
+   if (isRecorded(stored.status)) {
+      await clearFailure(tx, stored.channelId, stored.externalId);
+   }
+
    await saveChannelStatus(
       tx,
       await loadOrderFacts(tx, stored.id),
@@ -239,7 +247,7 @@ export async function saveChannelOrders(
 
       if (
          stored &&
-         isRecorded(stored.status) &&
+         isCopyFinal(await loadOrderFacts(tx, stored.id)) &&
          incoming.sourceUpdatedAt >= stored.sourceUpdatedAt
       ) {
          await saveRecordedOrder(tx, stored, incoming);

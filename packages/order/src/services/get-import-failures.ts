@@ -4,7 +4,7 @@ import { channelsTable, importFailuresTable, ordersTable } from '@wae/db';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 
 export type OpenImportFailure = ImportFailure & {
-   channel: Pick<Channel, 'type' | 'name'>;
+   channel: Pick<Channel, 'type' | 'name' | 'retryWindow'>;
    /** null = the order isn't in WAE; otherwise WAE's copy is outdated. */
    orderId: string | null;
 };
@@ -16,7 +16,11 @@ export async function getImportFailures(
    const rows = await tx
       .select({
          failure: importFailuresTable,
-         channel: { type: channelsTable.type, name: channelsTable.name },
+         channel: {
+            type: channelsTable.type,
+            name: channelsTable.name,
+            retryWindow: channelsTable.retryWindow,
+         },
          orderId: ordersTable.id,
       })
       .from(importFailuresTable)

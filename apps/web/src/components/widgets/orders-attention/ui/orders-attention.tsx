@@ -3,6 +3,7 @@
 import { format } from 'date-fns';
 import { useCallback } from 'react';
 import { ArrowSquareOutIcon } from '@phosphor-icons/react';
+import { AutoDismiss } from '@/components/features/auto-dismiss';
 import { DismissFailure } from '@/components/features/dismiss-failure';
 import { Button } from '@/components/ui/button';
 import {
@@ -58,12 +59,12 @@ export function OrdersAttention() {
          </PageSection>
          <PageSection
             title="Orders that couldn’t be saved"
-            description="Automata keeps trying for a few days. Dismiss one to stop; a later change on the channel brings it back."
+            description="Automata keeps trying until they’re dismissed. A later change on the channel brings a dismissed one back."
          >
             {data ? (
                <Failures
                   failures={data.failures}
-                  onDismissed={() => void reload()}
+                  onChanged={() => void reload()}
                />
             ) : (
                <Skeleton className="h-24" />
@@ -101,10 +102,10 @@ function OrdersToRefund({ ids }: { ids: Array<OrderModel['id']> }) {
 
 function Failures({
    failures,
-   onDismissed,
+   onChanged,
 }: {
    failures: Array<OpenFailure>;
-   onDismissed: () => void;
+   onChanged: () => void;
 }) {
    if (!failures.length) {
       return <Nothing>Every order was saved.</Nothing>;
@@ -134,6 +135,9 @@ function Failures({
                            ? 'Automata has an older copy, which can’t be recorded until this is solved.'
                            : 'The order isn’t in Automata at all.'}
                      </ItemDescription>
+                     {orderId ? null : (
+                        <AutoDismiss failure={failure} onChanged={onChanged} />
+                     )}
                   </ItemContent>
                   <ItemActions>
                      {href ? (
@@ -147,7 +151,7 @@ function Failures({
                            </a>
                         </Button>
                      ) : null}
-                     <DismissFailure failureId={id} onDismissed={onDismissed}>
+                     <DismissFailure failureId={id} onDismissed={onChanged}>
                         {orderId ? 'Use our copy' : 'Dismiss'}
                      </DismissFailure>
                   </ItemActions>

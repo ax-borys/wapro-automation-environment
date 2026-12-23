@@ -77,7 +77,7 @@ export const relations = defineRelations(tables, (r) => ({
             r.importFailuresTable.externalId,
          ],
       }),
-      // Set while the order is fetched again.
+      // Stays when tracking ends: see its `until`.
       trackedOrder: r.one.trackedOrdersTable({
          from: [r.ordersTable.channelId, r.ordersTable.externalId],
          to: [

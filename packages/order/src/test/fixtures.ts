@@ -4,7 +4,7 @@ import {
    ordersTable,
    trackedOrdersTable,
 } from '@wae/db';
-import { parseChannelOrders } from '@wae/kernel';
+import { isTracked, parseChannelOrders } from '@wae/kernel';
 import type { Tx } from '@wae/db';
 import type { ChannelOrder, FullOrder } from '@wae/contract';
 import * as v from 'valibot';
@@ -153,7 +153,11 @@ export const refund = (
    { orderId, ...one }: { orderId: string } & OrderRefund['refunds'][number],
 ) => refundOrder(tx, { orderId, refunds: [one] });
 
-export const trackedRows = () => db.select().from(trackedOrdersTable);
+/** The ones still fetched: ended rows stay in the table. */
+export const trackedRows = async () =>
+   (await db.select().from(trackedOrdersTable)).filter((row) =>
+      isTracked(row),
+   );
 export const failureRows = () => db.select().from(importFailuresTable);
 
 /** The order's tracking numbers, by number. */
