@@ -64,8 +64,8 @@ function toWaproReceipt(
 ): ReceiptInput {
    return {
       ...config,
-      id: order.id,
-      deposit: 0,
+      orderId: order.id,
+      channelOrderId: order.externalId,
       paymentDeadline: paymentDeadline(order.paymentType, now),
       paymentFormat: order.paymentType === 'PREPAID' ? 'przedpłata' : 'pobranie',
       pricingType: 'Brutto',

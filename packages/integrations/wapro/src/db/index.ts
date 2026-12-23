@@ -35,6 +35,7 @@ export const createDb = async ({
 };
 
 export type Db = Awaited<ReturnType<typeof createDb>>;
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 let instance: Db | null;
 

@@ -47,7 +47,6 @@ describe('receiptPositions()', () => {
             priceBrutto: 12.3,
             priceNetto: 10,
             vatCode: '23',
-            discount: 0,
          },
          {
             productId: 9,
@@ -55,7 +54,6 @@ describe('receiptPositions()', () => {
             priceBrutto: 9.99,
             priceNetto: 8.12,
             vatCode: '23',
-            discount: 0,
          },
       ]);
    });

@@ -100,7 +100,6 @@ export function receiptPositions(order: ReceiptOrder): Array<ReceiptPosition> {
                   Math.round((price * 100) / (100 + product.tax)),
                ),
                quantity: times * pieces,
-               discount: 0,
                vatCode: VAT_CODES[product.tax],
             });
          }

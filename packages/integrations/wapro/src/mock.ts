@@ -18,18 +18,28 @@ export const hasDocumentWithNumber = (number: string) =>
 
 // Different after a restart, because the numbers stay in our database.
 const series = Date.now().toString(36).toUpperCase();
+const recorded = new Map<string, string>();
 let count = 0;
 
-export function recordReceipts<T>(
+/** Like the real one: an order that has a receipt keeps it. */
+export async function recordReceipts<T>(
    receipts: Array<ReceiptInput>,
    save: (numbers: ReceiptNumbers) => Promise<T>,
 ): Promise<T> {
-   return save(
-      new Map(
-         receipts.map(({ id }) => {
-            count += 1;
-            return [id, `PR MOCK ${series}/${count}`];
-         }),
-      ),
+   const numbers = new Map(
+      receipts.map(({ orderId }) => {
+         count += 1;
+         return [
+            orderId,
+            recorded.get(orderId) ?? `PR MOCK ${series}/${count}`,
+         ];
+      }),
    );
+   const saved = await save(numbers);
+
+   for (const [orderId, number] of numbers) {
+      recorded.set(orderId, number);
+   }
+
+   return saved;
 }

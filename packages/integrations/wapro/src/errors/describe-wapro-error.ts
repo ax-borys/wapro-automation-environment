@@ -27,7 +27,9 @@ export function describeWaproError(error: unknown, depth = 0): string | null {
    if (refused.success) {
       return refused.output.precedingErrors
          .map((e) => e.originalError.info.message ?? 'No message')
-         .join(' <--- ');
+         .join(' <--- ')
+         // WAPRO's line break.
+         .replaceAll('|', ' ');
    }
 
    const wrapper = v.safeParse(wrapperSchema, error);

@@ -10,5 +10,6 @@ export * from './utils/new-id';
 export * from './utils/normalize-text';
 export * from './utils/object-keys';
 export * from './utils/runtime-errors';
+export * from './utils/to-iso-date';
 export * from './utils/to-seconds';
 export * from './utils/unique-by';

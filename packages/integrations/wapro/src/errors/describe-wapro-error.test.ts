@@ -23,6 +23,12 @@ describe('describeWaproError()', () => {
       );
    });
 
+   it("puts WAPRO's lines together", () => {
+      expect(describeWaproError(refused('No stock!|(Sold?)'))).toBe(
+         'No stock! (Sold?)',
+      );
+   });
+
    it.each([
       ['an ordinary error', new Error('Oops')],
       ['one without messages', refused()],

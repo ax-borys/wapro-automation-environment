@@ -25,7 +25,6 @@ vi.mock('@wae/wapro', { spy: true });
 
 const config = {
    companyId: 1,
-   cashRegisterId: 2,
    bankAccountNumber: 3,
    userId: 4,
    counterPartyId: 5,
@@ -81,11 +80,12 @@ describe('createReceipts()', () => {
       expect(vi.mocked(wapro.recordReceipts).mock.calls[0][0]).toMatchObject([
          {
             ...config,
-            id: first,
+            orderId: first,
+            channelOrderId: 'a',
             paymentFormat: 'przedpłata',
             positions: [{ productId: 77, quantity: 1, priceBrutto: 1 }],
          },
-         { id: second, paymentFormat: 'pobranie' },
+         { orderId: second, paymentFormat: 'pobranie' },
       ]);
       expect(receipts).toMatchObject([
          {
@@ -118,7 +118,7 @@ describe('createReceipts()', () => {
          ),
       ).toHaveLength(2);
       expect(
-         vi.mocked(wapro.recordReceipts).mock.calls[1][0].map((r) => r.id),
+         vi.mocked(wapro.recordReceipts).mock.calls[1][0].map((r) => r.orderId),
       ).toEqual([second]);
    });
 
@@ -161,6 +161,21 @@ describe('createReceipts()', () => {
       ).rejects.toThrow('Order b costs 5');
       expect(wapro.recordReceipts).not.toHaveBeenCalled();
       expect(await saved()).toEqual([]);
+   });
+
+   it('uses the receipt WAPRO made when our database then failed', async () => {
+      const input = [{ orderId: await orderFor('a'), fiscalNumber: 'F1' }];
+      let lost = '';
+
+      await expect(
+         db.transaction(async (tx) => {
+            [{ number: lost }] = await createReceipts(tx, input, config);
+            throw new Error('Database is down');
+         }),
+      ).rejects.toThrow('Database is down');
+      expect(await saved()).toEqual([]);
+
+      expect(await create(...input)).toMatchObject([{ number: lost }]);
    });
 
    it('keeps nothing when WAPRO refuses', async () => {

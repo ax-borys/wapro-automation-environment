@@ -1,9 +1,14 @@
+import { eq, inArray, sql } from 'drizzle-orm';
+import { formatGrosze, toIsoDate } from '@wae/lib';
+import * as v from 'valibot';
+import type { Tx } from '../db';
+import { db } from '../db';
+import { productsTable, tradeDocumentsTable, unitsTable } from '../db/schema';
 import { errorOccured } from '../errors';
 import { describeWaproError } from '../errors/describe-wapro-error';
-import { db } from '../db';
-import { toWaproDate } from '../utils/to-wapro-date';
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+import { writeReceiptNote } from '../utils/receipt-note';
+import { callWaproApi } from './call-wapro-api';
+import { findReceipt } from './find-receipt';
 
 export type ReceiptPosition = {
    productId: number;
@@ -11,18 +16,17 @@ export type ReceiptPosition = {
    priceNetto: number;
    priceBrutto: number;
    vatCode: '23' | '8' | '0';
-   discount: 0;
 };
 
 export type ReceiptInput = {
-   /** Ours, to find the receipt's number by. */
-   id: string;
+   /** Ours. It goes into the receipt's notes, to find the receipt by. */
+   orderId: string;
+   /** For staff, who know the order by it. */
+   channelOrderId: string;
    companyId: number;
-   cashRegisterId: number;
    bankAccountNumber: number;
    counterPartyId: number;
    userId: number;
-   deposit: number;
    paymentDeadline: Date;
    paymentFormat: 'przelew' | 'gotówka' | 'pobranie' | 'przedpłata';
    pricingType: 'Brutto' | 'Netto';
@@ -30,61 +34,225 @@ export type ReceiptInput = {
    positions: Array<ReceiptPosition>;
 };
 
-/** The numbers WAPRO gave the receipts, by their ids. */
-export type ReceiptNumbers = ReadonlyMap<ReceiptInput['id'], string>;
+/** The numbers WAPRO gave the receipts, by their orders' ids. */
+export type ReceiptNumbers = ReadonlyMap<ReceiptInput['orderId'], string>;
+
+const RECEIPT_TYPE = 'PR';
+
+const settingsSchema = v.object({
+   recordset: v.pipe(
+      v.array(
+         v.object({
+            typeId: v.pipe(v.union([v.number(), v.string()]), v.toNumber()),
+            place: v.nullable(v.string()),
+            employeeId: v.pipe(v.union([v.number(), v.string()]), v.toNumber()),
+            today: v.pipe(v.string(), v.isoDate()),
+         }),
+      ),
+      v.nonEmpty(`WAPRO has no document type ${RECEIPT_TYPE}.`),
+   ),
+});
+
+/** What WAPRO's own window fills in by itself. The day is the server's. */
+async function getSettings(
+   tx: Tx,
+   { companyId, userId }: Pick<ReceiptInput, 'companyId' | 'userId'>,
+) {
+   const response = await tx.execute(sql`
+      SELECT ID_TYPU AS typeId,
+         dbo.AP_Func_PobierzParamKonf('s', ${companyId}, 'MiejWystFak/Rach', ${companyId}) AS place,
+         ISNULL((
+            SELECT MAX(ID_PRACOWNIKA) FROM dbo.PRACOWNIK
+            WHERE ID_UZYTKOWNIKA = ${userId} AND ID_FIRMY = ${companyId}
+         ), 0) AS employeeId,
+         CONVERT(CHAR(10), GETDATE(), 23) AS today
+      FROM dbo.TYP_DOKUMENTU_HANDLOWEGO
+      WHERE SYGNATURA = ${RECEIPT_TYPE} AND ID_FIRMY = ${companyId}
+   `);
+
+   return v.parse(settingsSchema, response).recordset[0];
+}
+
+/** Left out, WAPRO would save nulls, unlike in its own receipts. */
+const NO_CUSTOMS_DATA = {
+   Excise: false,
+   NetWeight: 0,
+   CnCode: '',
+   CountryCode: '',
+   CountryOrginCode: '',
+   TransportCode: '',
+   TransactionCode: '',
+   DeliveryCode: '',
+   IntrastaCustomerId: '',
+};
+
+const createdSchema = v.pipe(
+   v.string(),
+   v.parseJson(),
+   v.object({ Id: v.number() }),
+);
+
+async function createReceipt(
+   tx: Tx,
+   receipt: ReceiptInput,
+   settings: Awaited<ReturnType<typeof getSettings>>,
+   units: ReadonlyMap<number, string>,
+): Promise<number> {
+   const { today } = settings;
+   const document = {
+      DocumentTypeId: settings.typeId,
+      // WAPRO gives the number when it approves the receipt.
+      InvoiceDocumentNumber: '<auto>',
+      DateOfInvoiceDocument: today,
+      DateOfSell: today,
+      DateOfReceived: today,
+      DateOfRegistration: today,
+      DateOfPayment: toIsoDate(receipt.paymentDeadline),
+      PaymentFormName: receipt.paymentFormat,
+      CustomerId: receipt.counterPartyId,
+      PayerId: receipt.counterPartyId,
+      EmployeeId: settings.employeeId,
+      BankAccountId: receipt.bankAccountNumber,
+      DocumentCreationPlace: settings.place ?? '',
+      SumBy: receipt.pricingType,
+      Remarks: writeReceiptNote(receipt),
+      PickedUpBy: '',
+      DiscountMarkup: 0,
+      // Left out, these would be empty in WAPRO, unlike in its own receipts.
+      CurrencyFactor: 0,
+      IsCurrencyDocument: false,
+      IsDocCurrencyDomestic: false,
+      IsAdvancePaymentDeferred: false,
+      IsSmallTaxpayer: false,
+      IsCheckoutMethod: false,
+      IsGroupPositions: false,
+      IsInner: false,
+      IsSimplified: false,
+      IsOpposite: false,
+      IsMargin: false,
+   };
+
+   const { Id: id } = v.parse(
+      createdSchema,
+      await callWaproApi(tx, 'addHeader', receipt, document),
+   );
+
+   for (const position of receipt.positions) {
+      const unit = units.get(position.productId);
+
+      if (unit === undefined) {
+         throw errorOccured(
+            'CONFLICT',
+            `WAPRO has no product #${position.productId}, needed for order ` +
+               `${receipt.channelOrderId}.`,
+         );
+      }
+
+      await callWaproApi(tx, 'addPosition', receipt, {
+         InvoiceDocumentId: id,
+         DocumentDate: today,
+         CustomerId: receipt.counterPartyId,
+         SumBy: receipt.pricingType,
+         ProductId: position.productId,
+         Amount: position.quantity,
+         Unit: unit,
+         Factor: 1,
+         PriceNet: position.priceNetto,
+         PriceGross: position.priceBrutto,
+         TaxCode: position.vatCode,
+         // As when staff type a price: it isn't the price list's.
+         PriceIdentificator: 'm',
+         Discount: 0,
+         Description: '',
+         ...NO_CUSTOMS_DATA,
+      });
+   }
+
+   await callWaproApi(tx, 'accept', receipt, {
+      ...document,
+      InvoiceDocumentId: id,
+      // The payment is settled in WAPRO later.
+      CurrentPayment: 0,
+      AdvancePayment: 0,
+   });
+
+   return id;
+}
+
+const totalOf = (positions: Array<ReceiptPosition>) =>
+   positions.reduce(
+      (total, { priceBrutto, quantity }) =>
+         total + Math.round(priceBrutto * 100) * quantity,
+      0,
+   );
 
 async function recordReceipt(
    tx: Tx,
-   {
-      companyId,
-      stockId,
-      counterPartyId,
-      userId,
-      cashRegisterId,
-      bankAccountNumber,
-      pricingType,
-      paymentFormat,
-      paymentDeadline,
-      deposit,
-      positions,
-   }: ReceiptInput,
+   receipt: ReceiptInput,
+   units: ReadonlyMap<number, string>,
 ): Promise<string> {
-   const queryPositions = positions.map((p) => {
-      return `(${p.productId},${p.quantity},${p.priceNetto},${p.priceBrutto},'${p.vatCode}', ${p.discount})`;
-   });
+   const settings = await getSettings(tx, receipt);
+   const total = totalOf(receipt.positions);
+   const existing = await findReceipt(
+      tx,
+      { companyId: receipt.companyId, typeId: settings.typeId },
+      { ...receipt, total },
+   );
 
-   const receiptInfo = await tx.execute<Array<{ receiptNumber: string }>>(`
-              DECLARE @poz dbo.TYP_POZYCJE_PARAGONU;
-              INSERT INTO @poz (Id_Artykulu, Ilosc, Cena_Netto, Cena_Brutto, Kod_Vat, Rabat)
-              VALUES ${queryPositions.join(',')};
-              DECLARE @Numer  VARCHAR(30);
-              DECLARE @IdDokH NUMERIC;
+   if (existing !== null) {
+      return existing;
+   }
 
-              EXEC dbo.MAGSRC_DodajParagon
-                   @IdFirmy          = ${companyId},
-                   @IdMagazynu       = ${stockId},
-                   @IdKontrahenta    = ${counterPartyId},
-                   @IdUzytkownika    = ${userId},
-                   @IdKasy           = ${cashRegisterId},
-                   @IdRachunku       = ${bankAccountNumber},
-                   @SygnaturaTypuDok = 'PR',
-                   @ObliczanieWg     = ${pricingType},
-                   @FormaPlatnosci   = ${paymentFormat},
-                   @TerminPlatnosci  = ${toWaproDate(paymentDeadline)},
-                   @KwotaWplaty      = ${deposit}, 
-                   @Pozycje          = @poz,
-                   @NumerParagonu    = @Numer OUTPUT,
-                   @IdDokHandlowego  = @IdDokH OUTPUT;
+   const id = await createReceipt(tx, receipt, settings, units);
+   const [created] = await tx
+      .select({
+         number: tradeDocumentsTable.number,
+         total: tradeDocumentsTable.total,
+      })
+      .from(tradeDocumentsTable)
+      .where(eq(tradeDocumentsTable.id, id));
 
-              SELECT @IdDokH AS handlDocId, @Numer AS receiptNumber;
-      `);
+   if (!created?.number) {
+      throw errorOccured(
+         'CONFLICT',
+         `WAPRO gave the receipt for order ${receipt.channelOrderId} no number.`,
+      );
+   }
 
-   return receiptInfo.recordset[0].receiptNumber;
+   // WAPRO has discounts and price settings of its own.
+   const createdTotal = Math.round(created.total * 100);
+
+   if (createdTotal !== total) {
+      throw errorOccured(
+         'CONFLICT',
+         `WAPRO made the receipt for order ${receipt.channelOrderId} for ` +
+            `${formatGrosze(createdTotal)} instead of ${formatGrosze(total)}.`,
+      );
+   }
+
+   return created.number;
+}
+
+async function getUnits(
+   tx: Tx,
+   receipts: Array<ReceiptInput>,
+): Promise<Map<number, string>> {
+   const productIds = receipts.flatMap(({ positions }) =>
+      positions.map(({ productId }) => productId),
+   );
+   const units = await tx
+      .select({ productId: productsTable.id, unit: unitsTable.name })
+      .from(productsTable)
+      .innerJoin(unitsTable, eq(unitsTable.id, productsTable.unitId))
+      .where(inArray(productsTable.id, [...new Set(productIds)]));
+
+   return new Map(units.map(({ productId, unit }) => [productId, unit]));
 }
 
 /**
  * Creates the receipts in WAPRO, all or none, and hands their numbers to
- * `save` before WAPRO commits: when saving fails, WAPRO rolls back too.
+ * `save` before WAPRO commits: when saving fails, WAPRO rolls back too. A
+ * receipt WAPRO already has for the same order is used, not created again.
  */
 export async function recordReceipts<T>(
    receipts: Array<ReceiptInput>,
@@ -92,10 +260,14 @@ export async function recordReceipts<T>(
 ): Promise<T> {
    try {
       return await db.transaction(async (tx) => {
+         const units = await getUnits(tx, receipts);
          const numbers = new Map<string, string>();
 
          for (const receipt of receipts) {
-            numbers.set(receipt.id, await recordReceipt(tx, receipt));
+            numbers.set(
+               receipt.orderId,
+               await recordReceipt(tx, receipt, units),
+            );
          }
 
          return save(numbers);

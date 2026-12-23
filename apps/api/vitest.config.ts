@@ -17,7 +17,6 @@ const config: ViteUserConfig = mergeConfig(
                '2026-01-01T00:00:00.000Z',
             WAPRO_MOCKING_SERVICE_MODE: 'true',
             WAPRO_COMPANY_ID: '1',
-            WAPRO_CASH_REGISTER_ID: '1',
             WAPRO_USER_ID: '1',
             WAPRO_COUNTER_PARTY_ID: '1',
             WAPRO_STOCK_ID: '1',

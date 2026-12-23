@@ -321,7 +321,16 @@ our database commits
 ```
 
 - Every write of ours, except the commit itself, happens before WAPRO commits. An error up to then rolls back both databases.
-- **Known risk:** if the app dies between the two commits, the receipts exist in WAPRO but the orders still look pending. Accepted because the gap is tiny. If it ever matters, store our order id in the receipt's notes in WAPRO (`uwagi` in `MAGSRC_DodajParagon`) and look for it before recording.
+- **If the app dies between the two commits,** the receipts exist in WAPRO but the orders still look pending. Recording again finds them: every receipt has a SYSTEM block in its notes with `orderId` and `channelOrderId`. Our database is the source of truth, so WAE looks there first, and in WAPRO only when it has no receipt of its own.
+
+  | Receipts in WAPRO whose notes mention the order | What happens |
+  |---|---|
+  | None, or staff removed the block | A new one is created |
+  | One, with the order's total | It's used, nothing is created |
+  | One, with another total, a damaged block or not approved yet | Refused; staff fix it in WAPRO |
+  | Several (WAPRO copies the notes with a receipt) | Refused, with their numbers |
+
+- **Receipts are made by WAPRO's own API:** `Api_InvoiceDocumentHeaderAdd`, `…PositionAdd` for each item, `…Accept`. A refused call rolls back the whole transaction. Its rights are in `install.sql`. The cash register is the one set for the user in WAPRO.
 - The WAPRO package saves through a callback, `recordReceipts(receipts, save)`: it commits only after `save` succeeds.
 - **Transactions run one at a time** (a queue in `createDb`), because SQLite has one writer and recording waits for WAPRO. So nothing calls a channel inside a transaction, or opens a transaction inside another.
 - No `RECORDING` status: within one transaction nobody else could see it.

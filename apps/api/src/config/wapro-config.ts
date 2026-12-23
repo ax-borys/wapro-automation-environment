@@ -14,7 +14,6 @@ function requiredNumber(name: string): number {
 
 export const waproConfig: WaproConfig = {
    companyId: requiredNumber('WAPRO_COMPANY_ID'),
-   cashRegisterId: requiredNumber('WAPRO_CASH_REGISTER_ID'),
    bankAccountNumber: requiredNumber('WAPRO_BANK_ACCOUNT_NUMBER_ID'),
    userId: requiredNumber('WAPRO_USER_ID'),
    counterPartyId: requiredNumber('WAPRO_COUNTER_PARTY_ID'),
