@@ -8,7 +8,7 @@ import { errorOccured } from '../errors';
 import { describeWaproError } from '../errors/describe-wapro-error';
 import { writeReceiptNote } from '../utils/receipt-note';
 import { callWaproApi } from './call-wapro-api';
-import { findReceipt } from './find-receipt';
+import { findReceipt, RECEIPT_TYPE } from './find-receipt';
 
 export type ReceiptPosition = {
    productId: number;
@@ -36,8 +36,6 @@ export type ReceiptInput = {
 
 /** The numbers WAPRO gave the receipts, by their orders' ids. */
 export type ReceiptNumbers = ReadonlyMap<ReceiptInput['orderId'], string>;
-
-const RECEIPT_TYPE = 'PR';
 
 const settingsSchema = v.object({
    recordset: v.pipe(
@@ -193,11 +191,10 @@ async function recordReceipt(
 ): Promise<string> {
    const settings = await getSettings(tx, receipt);
    const total = totalOf(receipt.positions);
-   const existing = await findReceipt(
-      tx,
-      { companyId: receipt.companyId, typeId: settings.typeId },
-      { ...receipt, total },
-   );
+   const existing = await findReceipt(tx, receipt.companyId, {
+      ...receipt,
+      total,
+   });
 
    if (existing !== null) {
       return existing;

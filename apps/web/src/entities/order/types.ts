@@ -9,6 +9,8 @@ export type OrderModel = {
       /** As printed on the receipt, e.g. "W048213". */
       fiscalNumber: string | null;
       invoiceNumber: string | null;
+      /** Of a receipt staff made in WAPRO; null = WAE creates one. */
+      receiptNumber: string | null;
    };
    isRecording: boolean;
    isSelected: boolean;

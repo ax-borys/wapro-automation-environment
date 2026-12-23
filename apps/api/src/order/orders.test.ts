@@ -155,6 +155,24 @@ describe('POST /order/record', () => {
       expect((await record(id, 'W000002')).status).toBe(409);
    });
 
+   it('records a receipt staff made in WAPRO, without linked products', async () => {
+      fakeAllegro({ alice: connect('alice', [rawOrder('order-1')]) });
+      await sync();
+
+      const [{ id }] = await worklist();
+      const use = (number: string) =>
+         order.record.$post({
+            json: { receipts: [{ orderId: id, fiscalNumber: 'W000001', number }] },
+         });
+
+      expect((await use(' ')).status).toBe(400);
+      expect((await use('X 1')).status).toBe(409);
+      expect((await worklist())[0].status).toBe('PENDING');
+      expect((await (await use('P/000001/26')).json()).data).toMatchObject([
+         { status: 'RECORDED', receipt: { number: 'P/000001/26' } },
+      ]);
+   });
+
    it('records an invoice that exists in WAPRO', async () => {
       const { id } = await pulledOrder();
 

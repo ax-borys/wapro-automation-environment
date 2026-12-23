@@ -21,7 +21,7 @@ type OrdersStore = {
 };
 
 const NEW_ORDER = {
-   draft: { fiscalNumber: null, invoiceNumber: null },
+   draft: { fiscalNumber: null, invoiceNumber: null, receiptNumber: null },
    isRecording: false,
    isSelected: false,
 } as const;

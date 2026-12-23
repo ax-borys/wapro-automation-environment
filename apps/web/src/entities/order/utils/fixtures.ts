@@ -191,7 +191,7 @@ export const orderModel = (
 ): OrderModel => ({
    id: original.id,
    original,
-   draft: { fiscalNumber: null, invoiceNumber: null },
+   draft: { fiscalNumber: null, invoiceNumber: null, receiptNumber: null },
    isRecording: false,
    isSelected: false,
    ...overrides,

@@ -11,7 +11,12 @@ import {
 } from './fixtures';
 import { getOrderStage } from './get-order-stage';
 
-const numbered = { draft: { fiscalNumber: 'W000001', invoiceNumber: null } };
+const numbered = {
+   draft: { fiscalNumber: 'W000001', invoiceNumber: null, receiptNumber: null },
+};
+const madeInWapro = (receiptNumber: string) => ({
+   draft: { ...numbered.draft, receiptNumber },
+});
 const recorded = { status: 'RECORDED' } as const;
 const oneRemoved = { positions: [item('mug', { sourceQuantity: 1 })] };
 
@@ -30,6 +35,22 @@ describe('getOrderStage()', () => {
          'an unlinked offer',
          { positions: [item('mug', {}, [])] },
          numbered,
+         'unlinked',
+      ],
+      [
+         'an unlinked offer, but a receipt made in WAPRO',
+         { positions: [item('mug', {}, [])] },
+         madeInWapro('P/1'),
+         'ready',
+      ],
+      ['a missing receipt number', {}, madeInWapro(''), 'needs-number'],
+      [
+         'a receipt number on an unlinked invoice order',
+         {
+            requiredDocumentType: 'INVOICE',
+            positions: [item('mug', {}, [])],
+         },
+         madeInWapro('P/1'),
          'unlinked',
       ],
       [

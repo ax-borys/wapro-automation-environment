@@ -18,7 +18,11 @@ export function useRecordOrders() {
          return false;
       }
 
-      const receipts: Array<{ orderId: string; fiscalNumber: string }> = [];
+      const receipts: Array<{
+         orderId: string;
+         fiscalNumber: string;
+         number?: string;
+      }> = [];
       const invoices: Array<{ orderId: string; number: string }> = [];
 
       for (const orderId of readyIds) {
@@ -27,7 +31,11 @@ export function useRecordOrders() {
          if (original.requiredDocumentType === 'INVOICE') {
             invoices.push({ orderId, number: draft.invoiceNumber ?? '' });
          } else {
-            receipts.push({ orderId, fiscalNumber: draft.fiscalNumber ?? '' });
+            receipts.push({
+               orderId,
+               fiscalNumber: draft.fiscalNumber ?? '',
+               ...(draft.receiptNumber && { number: draft.receiptNumber }),
+            });
          }
       }
 

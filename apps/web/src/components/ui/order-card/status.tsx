@@ -34,7 +34,10 @@ const stageMeta: Record<
    },
    unlinked: {
       label: 'Not linked',
-      hint: () => 'Link every offer and delivery to WAPRO products first.',
+      hint: (type) =>
+         type === 'INVOICE'
+            ? 'Link every offer and delivery to WAPRO products first.'
+            : 'Link every offer and delivery to WAPRO products, or use a receipt from WAPRO.',
       dot: 'bg-red-500',
       chip: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
    },
@@ -43,7 +46,7 @@ const stageMeta: Record<
       hint: (type) =>
          type === 'INVOICE'
             ? 'Enter the invoice number issued in WAPRO.'
-            : 'Enter the fiscal number printed on the receipt.',
+            : 'Enter the fiscal number, and the receipt number if you made it in WAPRO.',
       dot: 'bg-amber-500',
       chip: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
    },

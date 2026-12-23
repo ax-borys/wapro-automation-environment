@@ -8,8 +8,12 @@ export type {
 export const isWaproMocked =
    process.env.WAPRO_MOCKING_SERVICE_MODE === 'true';
 
-export const { getProducts, hasDocumentWithNumber, recordReceipts } =
-   isWaproMocked ? await import('./mock') : await import('./services');
+export const {
+   checkReceipt,
+   getProducts,
+   hasDocumentWithNumber,
+   recordReceipts,
+} = isWaproMocked ? await import('./mock') : await import('./services');
 
 export { closeConnection, initDb as initWaproDb } from './db';
 export { WaproError } from './errors';

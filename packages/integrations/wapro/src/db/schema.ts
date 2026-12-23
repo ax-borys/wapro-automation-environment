@@ -13,6 +13,12 @@ export const unitsTable = mssqlTable('JEDNOSTKA', {
    name: text('SKROT').notNull(),
 });
 
+export const tradeDocumentTypesTable = mssqlTable('TYP_DOKUMENTU_HANDLOWEGO', {
+   id: int('ID_TYPU').primaryKey(),
+   /** E.g. PR for receipts. */
+   signature: text('SYGNATURA').notNull(),
+});
+
 export const tradeDocumentsTable = mssqlTable('DOKUMENT_HANDLOWY', {
    id: int('ID_DOKUMENTU_HANDLOWEGO').primaryKey(),
    companyId: int('ID_FIRMY').notNull(),

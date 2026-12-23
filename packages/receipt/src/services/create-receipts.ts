@@ -8,13 +8,13 @@ import {
    invalidReference,
 } from '@wae/error';
 import { isUnique, newId } from '@wae/lib';
-import type { ReceiptInput } from '@wae/wapro';
-import { recordReceipts } from '@wae/wapro';
+import type { ReceiptInput, ReceiptNumbers } from '@wae/wapro';
+import { checkReceipt, recordReceipts } from '@wae/wapro';
 import { inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 import { paymentDeadline } from '../utils/payment-deadline';
 import { receiptPositions } from '../utils/receipt-positions';
-import { assertFiscalNumberFree } from './fiscal-numbers';
+import { assertFiscalNumberFree, assertReceiptFree } from './assert-free';
 
 export const fiscalNumberSchema = v.pipe(
    v.string(),
@@ -25,6 +25,10 @@ export const fiscalNumberSchema = v.pipe(
 export const createReceiptInputSchema = v.object({
    orderId: idSchema,
    fiscalNumber: fiscalNumberSchema,
+   /** Of a receipt staff made in WAPRO. Without it, WAE creates one. */
+   number: v.optional(
+      v.pipe(v.string(), v.trim(), v.nonEmpty('Enter a receipt number.')),
+   ),
 });
 
 export const createReceiptsInputSchema = v.pipe(
@@ -37,6 +41,13 @@ export const createReceiptsInputSchema = v.pipe(
    v.check(
       (receipts) => isUnique(receipts.map((r) => r.fiscalNumber)),
       'Each receipt needs its own fiscal number.',
+   ),
+   v.check(
+      (receipts) =>
+         isUnique(
+            receipts.flatMap(({ number }) => number?.toLowerCase() ?? []),
+         ),
+      'A receipt belongs to one order.',
    ),
 );
 
@@ -74,9 +85,10 @@ function toWaproReceipt(
 }
 
 /**
- * Creates the orders' receipts, in WAPRO and here, all or none. Our
- * transaction commits right after WAPRO's, so make this its last write. An
- * order that has a receipt with the same fiscal number keeps it.
+ * Creates the orders' receipts, in WAPRO and here, all or none; one whose
+ * number staff gave is only checked in WAPRO. Our transaction commits right
+ * after WAPRO's, so make this its last write. An order that has a receipt
+ * with the same numbers keeps it.
  */
 export async function createReceipts(
    tx: Tx,
@@ -106,6 +118,12 @@ export async function createReceipts(
             `The order already has receipt ${existing.number} with fiscal ` +
                `number ${existing.fiscalNumber}.`,
          );
+      } else if (
+         receipt.number &&
+         // As typed by staff: WAPRO finds it in small letters too.
+         existing.number.toLowerCase() !== receipt.number.toLowerCase()
+      ) {
+         throw conflict(`The order already has receipt ${existing.number}.`);
       }
    }
 
@@ -122,7 +140,10 @@ export async function createReceipts(
       ).map((order) => [order.id, order]),
    );
    const now = new Date();
-   const waproReceipts = missing.map(({ orderId }) => {
+   const toCreate: Array<ReceiptInput> = [];
+   const chosen = new Map<string, string>();
+
+   for (const { orderId, number } of missing) {
       const order = orders.get(orderId);
 
       if (!order) {
@@ -135,15 +156,26 @@ export async function createReceipts(
          );
       }
 
-      return toWaproReceipt(order, config, now);
-   });
+      if (number) {
+         const checked = await checkReceipt(config.companyId, number, {
+            orderId,
+            channelOrderId: order.externalId,
+            total: order.total,
+         });
 
-   const created = await recordReceipts(waproReceipts, (numbers) =>
+         await assertReceiptFree(tx, { orderId, number: checked });
+         chosen.set(orderId, checked);
+      } else {
+         toCreate.push(toWaproReceipt(order, config, now));
+      }
+   }
+
+   const save = (numbers: ReceiptNumbers) =>
       tx
          .insert(receiptsTable)
          .values(
             missing.map(({ orderId, fiscalNumber }) => {
-               const number = numbers.get(orderId);
+               const number = numbers.get(orderId) ?? chosen.get(orderId);
 
                if (!number) {
                   throw new Error(`WAPRO gave order #${orderId} no receipt.`);
@@ -152,8 +184,10 @@ export async function createReceipts(
                return { id: newId(), orderId, number, fiscalNumber };
             }),
          )
-         .returning(),
-   );
+         .returning();
+   const created = toCreate.length
+      ? await recordReceipts(toCreate, save)
+      : await save(new Map());
 
    return [...saved, ...created];
 }

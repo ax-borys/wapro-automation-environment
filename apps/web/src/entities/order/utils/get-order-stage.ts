@@ -13,7 +13,7 @@ export type OrderStage =
    | 'on-hold'
    /** An offer or the delivery isn't linked to a WAPRO product. */
    | 'unlinked'
-   /** Waiting for the fiscal or invoice number. */
+   /** Waiting for the fiscal, receipt or invoice number. */
    | 'needs-number'
    | 'ready'
    | 'recording'
@@ -40,16 +40,21 @@ function pendingStage({
       return blocker;
    }
 
-   if (original.positions.some(isMissingProduct)) {
+   const isInvoice = original.requiredDocumentType === 'INVOICE';
+   const isMadeInWapro = !isInvoice && draft.receiptNumber !== null;
+
+   // Only a receipt WAE creates needs the products.
+   if (!isMadeInWapro && original.positions.some(isMissingProduct)) {
       return 'unlinked';
    }
 
-   const number =
-      original.requiredDocumentType === 'INVOICE'
-         ? draft.invoiceNumber
-         : draft.fiscalNumber;
+   if (isInvoice) {
+      return draft.invoiceNumber ? 'ready' : 'needs-number';
+   }
 
-   return number ? 'ready' : 'needs-number';
+   return draft.fiscalNumber && draft.receiptNumber !== ''
+      ? 'ready'
+      : 'needs-number';
 }
 
 export function getOrderStage(order: StageOrder): OrderStage {

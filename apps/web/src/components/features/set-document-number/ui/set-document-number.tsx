@@ -2,42 +2,38 @@
 
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
 import type { OrderModel } from '@/entities/order';
 import { useOrdersStore } from '@/entities/order';
 
-/** Inline invoice number field: Enter or leaving the field saves it. */
-export function SetInvoiceNumber({
-   orderId,
-   className,
-}: {
+const TEXTS = {
+   invoiceNumber: { label: 'Invoice number', placeholder: 'Invoice no.' },
+   receiptNumber: {
+      label: 'Number of the receipt in WAPRO',
+      placeholder: 'Receipt no. in WAPRO',
+   },
+} as const;
+
+type NumberFieldProps = {
    orderId: OrderModel['id'];
-   className?: string;
-}) {
-   const invoiceNumber = useOrdersStore(
-      (s) => s.orders[orderId].draft.invoiceNumber,
-   );
+   /** Which document in WAPRO it is. */
+   field: keyof typeof TEXTS;
+};
+
+/** Inline number of a document in WAPRO: Enter or leaving the field saves it. */
+export function SetDocumentNumber({ orderId, field }: NumberFieldProps) {
+   const saved = useOrdersStore((s) => s.orders[orderId].draft[field]) ?? '';
 
    // Remounts when the number changes from outside, so the field starts from the stored value.
    return (
-      <InvoiceNumberField
-         key={invoiceNumber ?? ''}
-         orderId={orderId}
-         saved={invoiceNumber ?? ''}
-         className={className}
-      />
+      <NumberField key={saved} orderId={orderId} field={field} saved={saved} />
    );
 }
 
-function InvoiceNumberField({
+function NumberField({
    orderId,
+   field,
    saved,
-   className,
-}: {
-   orderId: OrderModel['id'];
-   saved: string;
-   className?: string;
-}) {
+}: NumberFieldProps & { saved: string }) {
    const isRecording = useOrdersStore((s) => s.orders[orderId].isRecording);
    const setDraft = useOrdersStore((s) => s.setDraft);
    const [value, setValue] = useState(saved);
@@ -45,24 +41,22 @@ function InvoiceNumberField({
    const save = () => {
       const number = value.trim();
 
-      if (number === saved) {
-         return;
+      if (number !== saved) {
+         setDraft(orderId, { [field]: number });
       }
-
-      setDraft(orderId, { invoiceNumber: number || null });
    };
 
    return (
       <form
-         className={cn('flex', className)}
+         className="flex"
          onSubmit={(e) => {
             e.preventDefault();
             save();
          }}
       >
          <Input
-            aria-label="Invoice number"
-            placeholder="Invoice no."
+            aria-label={TEXTS[field].label}
+            placeholder={TEXTS[field].placeholder}
             autoComplete="off"
             disabled={isRecording}
             value={value}

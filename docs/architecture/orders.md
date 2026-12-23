@@ -330,6 +330,7 @@ our database commits
   | One, with another total, a damaged block or not approved yet | Refused; staff fix it in WAPRO |
   | Several (WAPRO copies the notes with a receipt) | Refused, with their numbers |
 
+- **Staff can use a receipt they made in WAPRO** by giving its number (`number` in `createReceipts()`; "Use a receipt from WAPRO" in the order's menu). WAE creates nothing then. It checks that the receipt exists, is for the order's total and belongs to no other order, here or by its SYSTEM block. The order's products don't have to be linked.
 - **Receipts are made by WAPRO's own API:** `Api_InvoiceDocumentHeaderAdd`, `…PositionAdd` for each item, `…Accept`. A refused call rolls back the whole transaction. Its rights are in `install.sql`. The cash register is the one set for the user in WAPRO.
 - The WAPRO package saves through a callback, `recordReceipts(receipts, save)`: it commits only after `save` succeeds.
 - **Transactions run one at a time** (a queue in `createDb`), because SQLite has one writer and recording waits for WAPRO. So nothing calls a channel inside a transaction, or opens a transaction inside another.
@@ -474,6 +475,8 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 2. `pnpm build`, then `pnpm dev:api` and `pnpm dev:web`.
 3. Connect an account with any name on *Allegro → Configuration*. The fake Allegro confirms it by itself.
 4. On *Test orders*, link everything to products, then record orders and change them "on Allegro": cancel, remove items, add or remove a parcel, break an order.
+
+The fake WAPRO has an invoice for every number that starts with `FV`, and a receipt for every number that starts with `P/`.
 
 The fake Allegro lives in memory, so restarting the API brings its orders back as they were.
 

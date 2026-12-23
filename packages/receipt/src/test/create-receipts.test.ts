@@ -38,6 +38,7 @@ let offerId = '';
 
 beforeEach(async () => {
    vi.mocked(wapro.recordReceipts).mockClear();
+   vi.mocked(wapro.checkReceipt).mockClear();
    channelId = (await seedChannel()).id;
    offerId = (await seedOffer(channelId)).id;
    const product = await seedProduct({ externalId: '77' });
@@ -178,6 +179,59 @@ describe('createReceipts()', () => {
       expect(await create(...input)).toMatchObject([{ number: lost }]);
    });
 
+   it('uses the receipt staff made, and creates the others', async () => {
+      const byHand = await orderFor('a', { total: 500 });
+      const other = await orderFor('b');
+      const input = [
+         { orderId: byHand, fiscalNumber: 'F1', number: 'P/1' },
+         { orderId: other, fiscalNumber: 'F2' },
+      ];
+      const receipts = await create(...input);
+
+      expect(receipts).toMatchObject([
+         { orderId: byHand, number: 'P/1', fiscalNumber: 'F1' },
+         { orderId: other, number: expect.stringMatching(/^PR MOCK/) },
+      ]);
+      // Its items cost 1.00: they don't matter, only the order's total does.
+      expect(wapro.checkReceipt).toHaveBeenCalledWith(1, 'P/1', {
+         orderId: byHand,
+         channelOrderId: 'a',
+         total: 500,
+      });
+      expect(await create(...input)).toHaveLength(2);
+      expect(wapro.recordReceipts).toHaveBeenCalledTimes(1);
+   });
+
+   it('creates nothing in WAPRO when every receipt was made by staff', async () => {
+      const orderId = await orderFor('a');
+      await create({ orderId, fiscalNumber: 'F1', number: 'P/1' });
+
+      expect(wapro.recordReceipts).not.toHaveBeenCalled();
+      expect(
+         await create({ orderId, fiscalNumber: 'F1', number: 'p/1' }),
+      ).toMatchObject([{ number: 'P/1' }]);
+      await expect(
+         create({ orderId, fiscalNumber: 'F1', number: 'P/2' }),
+      ).rejects.toThrow('already has receipt P/1');
+   });
+
+   it("refuses another order's receipt, and one WAPRO doesn't have", async () => {
+      const orderId = await orderFor('b');
+      await create({
+         orderId: await orderFor('a'),
+         fiscalNumber: 'F1',
+         number: 'P/1',
+      });
+
+      await expect(
+         create({ orderId, fiscalNumber: 'F2', number: 'P/1' }),
+      ).rejects.toThrow('Receipt P/1 belongs to order a');
+      await expect(
+         create({ orderId, fiscalNumber: 'F2', number: 'X' }),
+      ).rejects.toThrow('no receipt X in WAPRO');
+      expect(await saved()).toHaveLength(1);
+   });
+
    it('keeps nothing when WAPRO refuses', async () => {
       vi.mocked(wapro.recordReceipts).mockRejectedValueOnce(
          new Error('No stock'),
@@ -199,6 +253,14 @@ describe('createReceiptsInputSchema', () => {
       ['a blank fiscal number', [{ ...valid, fiscalNumber: ' ' }]],
       ['the same order twice', [valid, { ...valid, fiscalNumber: 'F2' }]],
       ['the same number twice', [valid, { ...valid, orderId: newId() }]],
+      ['a blank receipt number', [{ ...valid, number: ' ' }]],
+      [
+         'the same receipt twice',
+         [
+            { ...valid, number: 'P/1' },
+            { orderId: newId(), fiscalNumber: 'F2', number: 'p/1' },
+         ],
+      ],
    ])('refuses %s', (_, input) => {
       expect(v.is(createReceiptsInputSchema, input)).toBe(false);
    });

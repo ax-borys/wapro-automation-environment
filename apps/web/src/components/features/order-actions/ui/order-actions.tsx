@@ -95,6 +95,10 @@ type ItemsProps = { order: FullOrder; onOpen: (dialog: OpenDialog) => void };
 
 function DocumentItems({ order, onOpen }: ItemsProps) {
    const { setDocumentType } = useOrderChanges();
+   const isMadeInWapro = useOrdersStore(
+      (s) => s.orders[order.id].draft.receiptNumber !== null,
+   );
+   const setDraft = useOrdersStore((s) => s.setDraft);
 
    if (order.receipt) {
       return (
@@ -112,17 +116,33 @@ function DocumentItems({ order, onOpen }: ItemsProps) {
       order.requiredDocumentType === 'INVOICE' ? 'RECEIPT' : 'INVOICE';
 
    return (
-      <DropdownMenuItem
-         onSelect={() =>
-            void setDocumentType({
-               orderId: order.id,
-               requiredDocumentType: other,
-            })
-         }
-      >
-         {other === 'RECEIPT' ? <ReceiptIcon /> : <InvoiceIcon />}
-         Issue {other === 'RECEIPT' ? 'a receipt' : 'an invoice'} instead
-      </DropdownMenuItem>
+      <>
+         {order.requiredDocumentType === 'RECEIPT' ? (
+            <DropdownMenuItem
+               onSelect={() =>
+                  setDraft(order.id, {
+                     receiptNumber: isMadeInWapro ? null : '',
+                  })
+               }
+            >
+               <ReceiptIcon />
+               {isMadeInWapro
+                  ? 'Create a new receipt'
+                  : 'Use a receipt from WAPRO'}
+            </DropdownMenuItem>
+         ) : null}
+         <DropdownMenuItem
+            onSelect={() =>
+               void setDocumentType({
+                  orderId: order.id,
+                  requiredDocumentType: other,
+               })
+            }
+         >
+            {other === 'RECEIPT' ? <ReceiptIcon /> : <InvoiceIcon />}
+            Issue {other === 'RECEIPT' ? 'a receipt' : 'an invoice'} instead
+         </DropdownMenuItem>
+      </>
    );
 }
 

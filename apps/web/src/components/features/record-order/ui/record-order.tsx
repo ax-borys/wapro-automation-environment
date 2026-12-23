@@ -2,8 +2,8 @@
 
 import { InvoiceIcon, ReceiptIcon, SpinnerIcon } from '@phosphor-icons/react';
 import type React from 'react';
+import { SetDocumentNumber } from '@/components/features/set-document-number';
 import { SetFiscalNumber } from '@/components/features/set-fiscal-number';
-import { SetInvoiceNumber } from '@/components/features/set-invoice-number';
 import { OrderCardActionButton } from '@/components/ui/order-card';
 import type { OrderModel } from '@/entities/order';
 import { getOrderStage } from '@/entities/order';
@@ -28,12 +28,17 @@ export function RecordOrder({
    return (
       <>
          {isInvoice ? (
-            <SetInvoiceNumber orderId={order.id} />
+            <SetDocumentNumber orderId={order.id} field="invoiceNumber" />
          ) : (
-            <SetFiscalNumber
-               orderId={order.id}
-               onFiscalNumberSet={onFiscalNumberSet}
-            />
+            <>
+               {order.draft.receiptNumber === null ? null : (
+                  <SetDocumentNumber orderId={order.id} field="receiptNumber" />
+               )}
+               <SetFiscalNumber
+                  orderId={order.id}
+                  onFiscalNumberSet={onFiscalNumberSet}
+               />
+            </>
          )}
          <OrderCardActionButton
             isPending={order.isRecording}

@@ -6,7 +6,7 @@ import { invalidReference } from '@wae/error';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { fiscalNumberSchema } from './create-receipts';
-import { assertFiscalNumberFree } from './fiscal-numbers';
+import { assertFiscalNumberFree } from './assert-free';
 
 export const updateFiscalNumberInputSchema = v.object({
    /** The receipt's id. */
