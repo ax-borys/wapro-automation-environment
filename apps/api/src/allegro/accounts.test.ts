@@ -58,6 +58,11 @@ const connect = (name: string) => accounts.$post({ json: { name } });
 const check = (name: string) =>
    accounts[':name'].authorization.check.$post({ param: { name } });
 
+const disconnect = (name: string) =>
+   accounts[':name'].$delete({ param: { name } });
+const channels = async () =>
+   (await (await client.channel.$get()).json()).data ?? [];
+
 describe('Allegro accounts API', () => {
    it('GET /allegro/accounts lists no accounts at first', async () => {
       const response = await accounts.$get();
@@ -276,5 +281,73 @@ describe('Allegro accounts API', () => {
       expect(
          (await (await accounts.$get()).json()).data?.map((a) => a.name),
       ).toEqual(['bob']);
+   });
+});
+
+describe('the channel of an Allegro account', () => {
+   it('is there once the seller confirms the account, without a sync', async () => {
+      fakeAllegroAuth([
+         () => jsonResponse({ error: 'authorization_pending' }, 400),
+         () => tokensAnswer('seller_login'),
+      ]);
+      await connect('main-shop');
+
+      await check('main-shop');
+      expect(await channels()).toEqual([]);
+
+      await check('main-shop');
+      expect(await channels()).toMatchObject([
+         { name: 'main-shop', lastSyncedAt: null, disabledAt: null },
+      ]);
+   });
+
+   it('stays the only one when the account is checked again', async () => {
+      fakeAllegroAuth([() => tokensAnswer('seller_login')]);
+      await connect('main-shop');
+      await check('main-shop');
+      const before = await channels();
+
+      expect((await check('main-shop')).status).toBe(200);
+      expect(before).toHaveLength(1);
+      expect(await channels()).toEqual([
+         { ...before[0], updatedAt: expect.any(String) },
+      ]);
+   });
+
+   it('keeps one name for a seller connected under two', async () => {
+      fakeAllegroAuth([
+         () => tokensAnswer('seller_login'),
+         () => tokensAnswer('seller_login'),
+      ]);
+      await connect('b-shop');
+      await check('b-shop');
+      await connect('a-shop');
+      await check('a-shop');
+
+      // Whichever account is checked last.
+      await check('b-shop');
+
+      expect(await channels()).toMatchObject([{ name: 'a-shop' }]);
+   });
+
+   it('is the old one, enabled, when a shop is connected again', async () => {
+      fakeAllegroAuth([
+         () => tokensAnswer('seller_login'),
+         () => tokensAnswer('seller_login'),
+      ]);
+      await connect('main-shop');
+      await check('main-shop');
+      const [old] = await channels();
+      await disconnect('main-shop');
+      expect(await channels()).toMatchObject([
+         { id: old.id, disabledAt: expect.any(String) },
+      ]);
+
+      await connect('new-name');
+      await check('new-name');
+
+      expect(await channels()).toEqual([
+         { ...old, name: 'new-name', updatedAt: expect.any(String) },
+      ]);
    });
 });

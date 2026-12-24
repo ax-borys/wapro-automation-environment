@@ -4,6 +4,7 @@ import * as allegro from '@wae/allegro';
 import { disableChannel } from '@wae/channel';
 import { db } from '@wae/db';
 import type { ApiResponse } from '@wae/contract';
+import { connectedChannels } from '../sync/accounts';
 import {
    valibotJsonMiddleware,
    valibotParamMiddleware,
@@ -20,7 +21,8 @@ const accountNameParam = valibotParamMiddleware(
  * 1. POST /accounts { name } adds an account and returns a code the seller confirms
  *    on allegro.pl (`authorization`).
  * 2. POST /accounts/:name/authorization/check every `authorization.interval` seconds
- *    until the status is no longer AUTHORIZATION_PENDING.
+ *    until the status is no longer AUTHORIZATION_PENDING. Once it's CONNECTED, the
+ *    account has its channel.
  * 3. POST /accounts/:name/authorization gives an existing account a new code when it
  *    needs reauthorization.
  */
@@ -53,6 +55,11 @@ export const allegroRoutes = new Hono()
    .post('/accounts/:name/authorization/check', accountNameParam, async (c) => {
       const { name } = c.req.valid('param');
       const account = await allegro.checkAuthorization(name);
+
+      // Not only with the next sync: until then the shop would look unconnected.
+      if (account.status === 'CONNECTED') {
+         await connectedChannels();
+      }
 
       return c.json<ApiResponse<Account>>({ data: account, error: null });
    })

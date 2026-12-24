@@ -55,7 +55,7 @@ export function ChannelWindows() {
 
    const connected = connectedChannels(channels ?? []);
 
-   // An account becomes a channel with its first sync.
+   // An account has a channel once its seller has confirmed it.
    if (!connected.length) {
       return null;
    }
