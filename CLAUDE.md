@@ -23,6 +23,8 @@ When a domain package needs another one's data, `apps/api` gets it and passes it
 
 `docs/architecture` has the decisions and their reasons: read `orders.md` before changing how orders, shipping, refunds or syncing work.
 
+`docs/issues` has the known problems, one file each: look there before fixing a bug. When you find a problem you don't fix now, add it as its `README.md` says, and set an issue to `fixed` in the commit that fixes it.
+
 ## Commands
 
 - `pnpm build` – also the type check. Packages import each other's built `dist/`, so rebuild a package before testing what uses it

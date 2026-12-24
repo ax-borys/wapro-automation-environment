@@ -589,12 +589,7 @@ The old database is copied into a new file and never changed, so going back mean
 
 It refuses to run with several connected sellers: old orders don't say whose they are, and a wrong guess would bring an order in twice, with a second receipt.
 
-**To fix before moving:** the first sync starts at `ALLEGRO_INITIAL_CURSOR_UPDATED_AT_ISO_DATE`, so it reads the old recorded orders again, and `settleOrder()` starts tracking them.
-
-- One without a parcel on Allegro, e.g. picked up in person, appears on the pending page and stays there.
-- One cancelled on Allegro shows "Refund needed", even if that was settled long ago.
-
-Proposed: the conversion switches tracking off for old recorded orders (`window` 0), and starts the first sync at the oldest pending order.
+**To fix before moving:** old recorded orders ask for work again, see `docs/issues/0001-old-recorded-orders-come-back.md`.
 
 ## Open questions
 
