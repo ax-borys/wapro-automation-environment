@@ -196,6 +196,9 @@ With the mock mode of `orders.md`, light and dark, at 1440×900 without scrollin
 3. Loading, the state before the first answer and both failures.
 4. The widgets, one after another, without motion. Then delete what goes.
 5. Motion, once everything shows the right values.
-6. The docs, then the check in the browser.
+6. The docs.
+7. The check in the browser, once the review's fixes are in and every check passes.
+
+**Who checks in the browser:** the main session, not an agent. It uses Chrome and the mock mode with new database files, sends problems to the `coder`, and repeats the checks a fix affects. At the end it tells Alex which checks it couldn't do. Alex judges how the motion feels.
 
 Agents: `coder`, `verifier`, `reviewer`. No `tester`: no endpoint changes, and the functions are tested by the coder.
