@@ -1,6 +1,6 @@
 # The error dialog only says "Validation failed." instead of what to write
 
-Status: open
+Status: planned, `docs/spec/review-fixes.md`
 Found: 2026-12-24, by a code review, tested
 
 **What happens:** staff type a duration that WAE doesn't understand, e.g. "3 days", as a channel's window, for tracking an order or for dismissing it automatically. The dialog says "Validation failed.", not "Write a duration like 30m, 12h or 3d, 0 for at once or -1 for never.". The same goes for any other form that shows a rejected input in this dialog.

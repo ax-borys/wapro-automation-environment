@@ -1,6 +1,6 @@
 # A parcel is saved as invalid when the seller undoes a cancellation and sends the order before the next sync
 
-Status: open
+Status: planned, `docs/spec/review-fixes.md`
 Found: 2026-12-24, by a code review, tested
 
 **What happens:** the seller cancels an order in Allegro's panel and WAE cancels it. Within the cancellation window they undo that and add a tracking number, both before the next sync. The order is pending again, but its parcel counts as removed by the channel, so the order doesn't show as shipped. Later syncs don't correct it, and staff may send the goods a second time. With a sync between the two steps everything is right.
