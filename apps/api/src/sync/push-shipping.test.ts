@@ -4,8 +4,9 @@ import { jsonResponse } from '@wae/test';
 import { testClient } from 'hono/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../app';
+import { backgroundDone } from '../helpers/in-background';
 import { addAllegroUser, allegroStore } from '../test/allegro';
-import { pushesDone } from './push-shipping';
+import { deferred } from '../test/deferred';
 
 const { order } = testClient(app);
 
@@ -40,16 +41,6 @@ async function pulledOrders(count = 1) {
 const setStatus = (orderId: string, status: 'READY' | 'SUSPENDED') =>
    order['shipping-status'].$put({ json: { orderId, status } });
 
-/** An answer the test gives later. */
-function deferred<T>() {
-   const resolvers: Array<(value: T) => void> = [];
-   const promise = new Promise<T>((resolve) => {
-      resolvers.push(resolve);
-   });
-
-   return { promise, resolve: (value: T) => resolvers[0](value) };
-}
-
 let logged: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -61,7 +52,7 @@ describe('telling the channel what staff changed', () => {
       const { api, ids } = await pulledOrders(30);
 
       await order.cancel.$post({ json: ids });
-      await pushesDone();
+      await backgroundDone();
 
       expect(api.pushes().sort()).toEqual(
          Array.from({ length: 30 }, (_, i) => `order-${i + 1} CANCELLED`).sort(),
@@ -79,7 +70,7 @@ describe('telling the channel what staff changed', () => {
       // Answered although Allegro didn't.
       expect((await setStatus(ids[0], 'READY')).status).toBe(200);
       resolve(new Response(null, { status: 204 }));
-      await pushesDone();
+      await backgroundDone();
       expect(api.pushes()).toEqual(['order-1 READY_FOR_SHIPMENT']);
    });
 
@@ -88,7 +79,7 @@ describe('telling the channel what staff changed', () => {
 
       alice.answerPush = down;
       await order.cancel.$post({ json: ids });
-      await pushesDone();
+      await backgroundDone();
       expect(logged).toHaveBeenCalledWith(
          expect.stringContaining('trying again later'),
       );
@@ -107,9 +98,9 @@ describe('telling the channel what staff changed', () => {
       const { alice, api, ids } = await pulledOrders();
 
       await order.cancel.$post({ json: ids });
-      await pushesDone();
+      await backgroundDone();
       await order.restore.$post({ json: ids });
-      await pushesDone();
+      await backgroundDone();
       expect(api.pushes()).toEqual(['order-1 CANCELLED', 'order-1 NEW']);
 
       // No pull has shown the order as restored yet.
@@ -126,7 +117,7 @@ describe('telling the channel what staff changed', () => {
 
       alice.answerPush = () => jsonResponse({ errors: [] }, 422);
       await setStatus(ids[0], 'READY');
-      await pushesDone();
+      await backgroundDone();
       await sync();
 
       expect(api.pushes()).toHaveLength(1);
@@ -170,7 +161,7 @@ describe('telling the channel what staff changed', () => {
       await setStatus(ids[0], 'READY');
       // Time enough for a push that doesn't wait for the pull.
       await Promise.race([
-         pushesDone(),
+         backgroundDone(),
          new Promise((done) => {
             setTimeout(done, 200);
          }),
@@ -178,7 +169,7 @@ describe('telling the channel what staff changed', () => {
       expect(api.pushes()).toEqual([]);
       resolve(null);
       await syncing;
-      await pushesDone();
+      await backgroundDone();
 
       expect((await worklist())[0].fulfillment).toMatchObject({
          status: 'READY',
@@ -200,7 +191,7 @@ describe('telling the channel what staff changed', () => {
          await order['tracking-numbers'].$put({
             json: { ids: numbers.map((n) => n.id), marked },
          });
-         await pushesDone();
+         await backgroundDone();
       }
 
       expect(ids).toHaveLength(1);
@@ -213,7 +204,7 @@ describe('telling the channel what staff changed', () => {
 
       allegroStore.setState({ _users: {} });
       await setStatus(ids[0], 'SUSPENDED');
-      await pushesDone();
+      await backgroundDone();
       expect(api.pushes()).toEqual([]);
 
       alice.token = addAllegroUser('alice').accessToken ?? '';

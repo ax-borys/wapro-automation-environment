@@ -9,7 +9,7 @@ import type { FakeAccount } from '../../testing';
 import { fakeAllegro, freshToken, makeUser, rawOrder } from '../../testing';
 
 const MINUTE = 60_000;
-const adapter = createAllegroAdapter('alice');
+const adapter = createAllegroAdapter('alice', 'alice');
 
 function setUp(overrides: Partial<FakeAccount> = {}) {
    const token = freshToken('alice');

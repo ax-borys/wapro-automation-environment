@@ -24,6 +24,7 @@ const channel = (id: string, overrides: Partial<Channel> = {}): Channel => ({
    name: id,
    syncCursor: null,
    lastSyncedAt: null,
+   connectedAt: at,
    cancellationWindow: 0,
    retryWindow: 0,
    shippingWindow: 0,

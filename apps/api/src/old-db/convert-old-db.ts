@@ -107,11 +107,14 @@ export async function convertOldDb(oldDb: Db, tx: Tx, seller: Seller) {
    const old = await readOldTables(oldDb);
 
    const channelId = newId();
+   const createdAt = new Date();
    await tx.insert(channelsTable).values({
       id: channelId,
       type: 'ALLEGRO',
       externalId: seller.login,
       name: seller.name,
+      connectedAt: createdAt,
+      createdAt,
    });
 
    const productIds = new Map(old.products.map(({ id }) => [id, newId()]));

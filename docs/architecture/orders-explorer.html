@@ -287,7 +287,7 @@ const GROUPS = {
 const TABLES = [
    ['channels', 'channel', 0, 0, [
       'id text PK', 'type enum(ALLEGRO|SHOP)', 'externalId text', 'name text',
-      'syncCursor text ?', 'lastSyncedAt time ?', 'disabledAt time ?',
+      'syncCursor text ?', 'lastSyncedAt time ?', 'connectedAt time', 'disabledAt time ?',
       'cancellationWindow seconds', 'retryWindow seconds', 'shippingWindow seconds',
       'createdAt time', 'updatedAt time',
    ], 'type + externalId'],
@@ -2182,7 +2182,7 @@ const PKGS = [
       what: 'One adapter per Allegro account',
       role: 'Implements the SalesChannelAdapter contract with Allegro\'s REST API. Turns Allegro orders into ChannelOrder and checks them. Never reads WAE\'s database: everything comes in as arguments.',
       holds: [
-         '<code>createAllegroAdapter(account)</code> → <code>{ pullNewOrders, trackOrders, pushFulfillment }</code>',
+         '<code>createAllegroAdapter(name, allegroLogin)</code> → <code>{ pullNewOrders, trackOrders, pushFulfillment }</code>',
          '<code>pullNewOrders</code>: ready orders since the cursor (Allegro\'s <code>updatedAt</code>), any shipping status',
          '<code>trackOrders</code>: exactly the given orders, fetched by date ranges from <code>chunkRanges</code>; recorded ones get the lighter check',
          '<code>pushFulfillment</code>: sets the shipping statuses, a few orders at once; after a 429 every request waits a minute',

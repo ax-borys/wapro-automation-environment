@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { migrate } from 'drizzle-orm/libsql/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId } from '@wae/lib';
 import { createDb, isOldDb, migrateDb } from '../index';
@@ -449,6 +450,60 @@ describe('migrateDb()', () => {
    it('is safe to repeat', async () => {
       await expect(migrateDb(db)).resolves.toBeUndefined();
       expect(await isOldDb(db)).toBe(false);
+   });
+
+   it("keeps channels and what points to them, connected since they were created", async () => {
+      // The migrations from before, in a folder of their own.
+      const all = join(import.meta.dirname, '../../drizzle');
+      const before = join(dir, 'before');
+      const names = readdirSync(all).sort();
+      const last = names.findIndex((name) => name.endsWith('_connected_at'));
+
+      for (const name of names.slice(0, last)) {
+         cpSync(join(all, name), join(before, name), { recursive: true });
+      }
+
+      const upgraded = createDb(join(dir, 'upgraded.db'));
+      const { $client } = upgraded;
+      await migrate(upgraded, { migrationsFolder: before });
+      await $client.executeMultiple(`
+         INSERT INTO channels (id, type, external_id, name, sync_cursor, last_synced_at, disabled_at, shipping_window, created_at, updated_at) VALUES
+            ('a', 'ALLEGRO', 'a', 'A', 'cursor', 3000, NULL, 7, 1000, 4000),
+            ('b', 'ALLEGRO', 'b', 'B', NULL, NULL, 5000, 8, 2000, 5000);
+         INSERT INTO delivery_methods (id, channel_id, external_id, name, created_at, updated_at) VALUES
+            ('method', 'a', 'courier', 'Courier', 1000, 1000);
+      `);
+
+      await migrateDb(upgraded);
+
+      expect(
+         await upgraded.query.channelsTable.findMany({ orderBy: { id: 'asc' } }),
+      ).toMatchObject([
+         {
+            id: 'a',
+            syncCursor: 'cursor',
+            lastSyncedAt: new Date(3000),
+            connectedAt: new Date(1000),
+            createdAt: new Date(1000),
+            updatedAt: new Date(4000),
+            disabledAt: null,
+            shippingWindow: 7,
+         },
+         {
+            id: 'b',
+            connectedAt: new Date(2000),
+            createdAt: new Date(2000),
+            disabledAt: new Date(5000),
+            shippingWindow: 8,
+         },
+      ]);
+      expect(await upgraded.query.deliveryMethodsTable.findMany()).toMatchObject([
+         { id: 'method', channelId: 'a' },
+      ]);
+      expect((await $client.execute('PRAGMA foreign_key_check')).rows).toEqual(
+         [],
+      );
+      $client.close();
    });
 
    it('refuses a database with the old structure', async () => {

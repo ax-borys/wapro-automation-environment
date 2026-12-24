@@ -1,6 +1,6 @@
 import type { User } from '../../store/store';
 import { store } from '../../store/store';
-import { badDeviceCode, invalidReference } from '../../error';
+import { badDeviceCode } from '../../error';
 import { requestAuthTokens } from '../api/request-auth-tokens';
 import { isTokenFresh } from '../utils/jwt';
 import {
@@ -10,6 +10,8 @@ import {
 } from '../utils/allegro-answer';
 import { rejectDeviceCode, saveApprovedTokens } from '../utils/device-code';
 import { saveTokens } from '../utils/save-tokens';
+import type { SellerAccount } from '../utils/seller-account';
+import { userAfterAnswer, userOf } from '../utils/seller-account';
 
 /**
  * A fresh access token another call stored while this one waited for Allegro, or
@@ -17,28 +19,25 @@ import { saveTokens } from '../utils/save-tokens';
  * same refresh token or device code at once; Allegro accepts each only once, so the
  * slower one is refused although the account just got working tokens.
  */
-function tokenStoredMeanwhile(userName: User['name']): string | null {
-   const accessToken = store.getState().getUserByName(userName)?.accessToken;
+function tokenStoredMeanwhile(
+   account: SellerAccount,
+   before: User,
+): string | null {
+   const { accessToken } = userAfterAnswer(account, before);
 
    return accessToken && isTokenFresh(accessToken) ? accessToken : null;
 }
 
+/**
+ * A token of the account's seller. Fails when the account is another seller's
+ * now, or was replaced while Allegro answered: the new one is left alone.
+ */
 export async function obtainAccessToken(
-   userName: User['name'],
+   account: SellerAccount,
 ): Promise<string> {
-   const {
-      getUserByName,
-      clearTokens,
-      setAuthProblem,
-      clientId,
-      clientSecret,
-   } = store.getState();
-
-   const user = getUserByName(userName);
-
-   if (!user) {
-      throw invalidReference(`${userName} does not exist`);
-   }
+   const { clearTokens, setAuthProblem, clientId, clientSecret } =
+      store.getState();
+   const user = userOf(account);
 
    if (user.accessToken && isTokenFresh(user.accessToken)) {
       return user.accessToken;
@@ -52,7 +51,10 @@ export async function obtainAccessToken(
             refreshToken: user.refreshToken,
          });
 
+         userAfterAnswer(account, user);
          saveTokens(user.name, tokens);
+         // Fails if Allegro renewed them for another seller.
+         userOf(account);
 
          return tokens.access_token;
       } catch (error) {
@@ -60,7 +62,7 @@ export async function obtainAccessToken(
             throw error;
          }
 
-         const stored = tokenStoredMeanwhile(user.name);
+         const stored = tokenStoredMeanwhile(account, user);
          if (stored) {
             return stored;
          }
@@ -95,7 +97,7 @@ export async function obtainAccessToken(
             throw error;
          }
 
-         const stored = tokenStoredMeanwhile(user.name);
+         const stored = tokenStoredMeanwhile(account, user);
          if (stored) {
             return stored;
          }
@@ -106,6 +108,16 @@ export async function obtainAccessToken(
          throw badDeviceCode(
             `Allegro rejected the device code of ${user.name}. The account must be authorized again.`,
             error,
+         );
+      }
+
+      const { deviceCode } = userAfterAnswer(account, user);
+
+      // Not isCodeWaiting(): the page's check may have sent the same code, been
+      // refused because this request was first, and marked it as used.
+      if (deviceCode?.value !== user.deviceCode.value) {
+         throw badDeviceCode(
+            `${user.name} got a new device code while Allegro answered.`,
          );
       }
 

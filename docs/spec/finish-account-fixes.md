@@ -1,6 +1,6 @@
 # Finish the account fixes
 
-Status: approved by Alex on 2026-12-24, not built yet.
+Status: approved by Alex on 2026-12-24. Changed with Alex during the build, the same day: what counts as connected, and what happens when the page is closed.
 
 Words: the web app **loads** from the API, the API **syncs** with the sales channel.
 
@@ -31,9 +31,9 @@ The adapter is made for an account **and its seller**. Before each step it needs
 1. **A channel remembers when it was last connected** (`connectedAt`). It's late when both its last sync and its last connection are more than 30 minutes ago. `lastSyncedAt` stays what it is: when the orders were last synced.
 2. **The API starts syncing the shop by itself** once the page's check has connected it, in the background: the answer doesn't wait. Only this shop is synced, after a sync of the same shop that is already running (`oneAtATime()`).
 
-- **Connected** = a new account, one connected again after it was disconnected, and one whose access had expired.
+- **Connected** = the page's check got tokens because the account's own seller approved the code: for a new account, one connected again after it was disconnected, or one that got a new code. A code that was refused, expired or approved by another seller doesn't count, also when the account is `CONNECTED` afterwards because its old access still works.
 - **The sync fails:** the API logs it, and the sync job tries again within 5 minutes. After 30 minutes the shop is late.
-- **The page is closed before the seller approves:** the sync job uses the code, as now, and syncs the shop by that.
+- **The page is closed before the seller approves:** as now. The sync job uses the code of an account that has a seller already, and syncs the shop by that. It skips an account without a seller (new, or added again after disconnecting): its code is only used when the page is open again before the code expires. That stays a known problem.
 - **The web app** shows the new orders when it loads the next time.
 
 ## Where the logic goes
@@ -61,6 +61,10 @@ The contract of the sales channel adapters doesn't change.
 - Errors: `UNPROCESSABLE` when the account is another seller's or has none, with a message that names the account and says it's connected to another Allegro seller. A removed account fails as now.
 - Promises: an account that was replaced while Allegro answered is left alone.
 
+#### `checkAuthorization(name): Promise<{ account: AllegroAccount; approved: boolean }>`
+- Postconditions: `account` is what it returned before. `approved` is true only when this call saved the tokens of a code that the account's own seller approved. It's false when the code still waits, was refused, expired, was approved by another seller, or isn't the account's waiting code any more, and when there was none.
+- Errors: as now.
+
 ### `@wae/channel` (changed)
 
 #### `connectChannel(tx, { type, externalId, name }): Promise<Channel>` (new)
@@ -77,7 +81,7 @@ The contract of the sales channel adapters doesn't change.
 ## Endpoints
 
 ### `POST /allegro/accounts/:name/authorization/check` (changed)
-Same input, answer and status codes. When this check connected the account, i.e. it wasn't `CONNECTED` before and is now, its channel is connected (`connectChannel()`) and its sync starts in the background.
+Same input, answer and status codes. When the check says `approved`, the account's channel is connected (`connectChannel()`) and its sync starts in the background.
 
 ## Use cases
 
@@ -100,6 +104,8 @@ Same input, answer and status codes. When this check connected the account, i.e.
 | T-15 | endpoint | Allegro is down when the sync starts | The check still answers 200; the cursor and `lastSyncedAt` stay; `connectedAt` is new |
 | T-16 | endpoint | A connected account is checked again | No sync starts, `connectedAt` stays |
 | T-17 | package (db) | The migration runs on a database with channels | Each has its `createdAt` as `connectedAt` |
+| T-18 | package | `checkAuthorization()` for an account whose old tokens still work: its seller approves the new code; the code is refused; another seller approves it; it still waits; there is no code | `approved` is true; false; false; false; false |
+| T-19 | endpoint | A shop whose old access still works has a new code, and Allegro refuses it, or another seller approves it | The answer is `CONNECTED`; `connectedAt` stays and no sync starts |
 
 T-7 is written first and must fail before the change.
 
@@ -107,7 +113,7 @@ In the browser, with the mock mode: disconnect a shop, set its last sync to 4 ho
 
 ## Docs
 
-- `docs/fixes.md`: both entries go, and it says that nothing is known at the moment.
+- `docs/fixes.md`: both entries go. A new one says that a new account isn't connected when the page is closed before the seller approves.
 - `docs/architecture/orders.md`, "The app around the core": a sync works for one seller and stops when the account is another one's; a shop is synced as soon as it's connected, and is late 30 minutes after its last sync or connection.
 
 ## Build

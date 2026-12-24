@@ -13,7 +13,7 @@ import {
    saveApprovedTokens,
 } from '../../auth/utils/device-code';
 import { accountNotFound, getAccount } from './get-accounts';
-import type { AllegroAccount } from '../types';
+import type { CheckedAuthorization } from '../types';
 
 /**
  * Asks Allegro once whether the seller confirmed the account's code, and returns
@@ -32,7 +32,7 @@ import type { AllegroAccount } from '../types';
  */
 export async function checkAuthorization(
    name: User['name'],
-): Promise<AllegroAccount> {
+): Promise<CheckedAuthorization> {
    const state = store.getState();
    const user = state.getUserByName(name);
 
@@ -41,15 +41,16 @@ export async function checkAuthorization(
    }
 
    const code = user.deviceCode;
+   const notApproved = () => ({ account: getAccount(name), approved: false });
 
    if (!code || code.used) {
-      return getAccount(name);
+      return notApproved();
    }
 
    if (code.expiresAt && new Date(code.expiresAt).getTime() <= Date.now()) {
       rejectDeviceCode(name, code, 'CODE_EXPIRED');
 
-      return getAccount(name);
+      return notApproved();
    }
 
    try {
@@ -59,12 +60,13 @@ export async function checkAuthorization(
          deviceCode: code.value,
       });
 
-      if (isCodeWaiting(name, code)) {
-         saveApprovedTokens(user, code, tokens);
-      }
+      const approved =
+         isCodeWaiting(name, code) && saveApprovedTokens(user, code, tokens);
+
+      return { account: getAccount(name), approved };
    } catch (error) {
       if (!isCodeWaiting(name, code) || isAuthorizationPending(error)) {
-         return getAccount(name);
+         return notApproved();
       }
 
       if (isSlowDown(error)) {
@@ -73,17 +75,15 @@ export async function checkAuthorization(
             interval: (code.interval ?? 5) + 5,
          });
 
-         return getAccount(name);
+         return notApproved();
       }
 
       if (isDeviceCodeRejected(error)) {
          rejectDeviceCode(name, code, deviceCodeProblem(error));
 
-         return getAccount(name);
+         return notApproved();
       }
 
       throw error;
    }
-
-   return getAccount(name);
 }

@@ -5,6 +5,9 @@ import { AllegroError } from '../../error/allegro-error';
 import { bearer, jsonResponse, mockFetch } from '@wae/test';
 import { freshToken, makeUser, offersPage } from '../../testing';
 
+const getOffers = (name: string, offerIds: Array<string>) =>
+   getOffersById({ name, allegroLogin: name }, offerIds);
+
 function seedUsers() {
    const tokens = { alice: freshToken('alice'), bob: freshToken('bob') };
    store.getState().setUser(makeUser('alice', { accessToken: tokens.alice }));
@@ -40,7 +43,7 @@ describe('getOffersById', () => {
          offersByAccount(tokens, { alice: ['a1', 'a2'], bob: ['b1'] }),
       );
 
-      const offers = await getOffersById('alice', ['a1', 'a2']);
+      const offers = await getOffers('alice', ['a1', 'a2']);
 
       expect(offers.map((o) => o.externalId)).toEqual(['a1', 'a2']);
       expect(requests).toHaveLength(1);
@@ -60,7 +63,7 @@ describe('getOffersById', () => {
          offersByAccount(tokens, { alice: ['a1'], bob: [] }),
       );
 
-      await getOffersById('alice', ['a1', 'a1', 'a1']);
+      await getOffers('alice', ['a1', 'a1', 'a1']);
 
       expect(
          new URL(requests[0].request.url).searchParams.getAll('offer.id'),
@@ -74,7 +77,7 @@ describe('getOffersById', () => {
          offersByAccount(tokens, { alice: ids, bob: [] }),
       );
 
-      const offers = await getOffersById('alice', ids);
+      const offers = await getOffers('alice', ids);
 
       expect(offers).toHaveLength(250);
       expect(
@@ -89,7 +92,7 @@ describe('getOffersById', () => {
       seedUsers();
       const { fetchMock } = mockFetch(() => offersPage([]));
 
-      await expect(getOffersById('alice', [])).resolves.toEqual([]);
+      await expect(getOffers('alice', [])).resolves.toEqual([]);
       expect(fetchMock).not.toHaveBeenCalled();
    });
 
@@ -97,7 +100,7 @@ describe('getOffersById', () => {
       const tokens = seedUsers();
       mockFetch(offersByAccount(tokens, { alice: ['a1'], bob: [] }));
 
-      const offers = await getOffersById('alice', ['a1']);
+      const offers = await getOffers('alice', ['a1']);
 
       expect(offers).toEqual([
          {
@@ -112,7 +115,7 @@ describe('getOffersById', () => {
       seedUsers();
       mockFetch(() => jsonResponse({ errors: [] }, 403));
 
-      await expect(getOffersById('alice', ['a1'])).rejects.toBeInstanceOf(
+      await expect(getOffers('alice', ['a1'])).rejects.toBeInstanceOf(
          AllegroError,
       );
    });
@@ -121,14 +124,14 @@ describe('getOffersById', () => {
       const tokens = seedUsers();
       mockFetch(offersByAccount(tokens, { alice: ['a1'], bob: ['b1'] }));
 
-      await expect(getOffersById('alice', ['b1'])).resolves.toEqual([]);
+      await expect(getOffers('alice', ['b1'])).resolves.toEqual([]);
    });
 
    it('rejects with INVALID_REFERENCE for an unknown user', async () => {
       seedUsers();
       mockFetch(() => offersPage([]));
 
-      await expect(getOffersById('ghost', ['a1'])).rejects.toSatisfy(
+      await expect(getOffers('ghost', ['a1'])).rejects.toSatisfy(
          (error: AllegroError) => error.code === 'INVALID_REFERENCE',
       );
    });

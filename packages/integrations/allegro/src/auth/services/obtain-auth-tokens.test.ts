@@ -15,6 +15,9 @@ import {
 
 const user = (name: string) => store.getState().getUserByName(name)!;
 
+const obtain = (name: string, allegroLogin = name) =>
+   obtainAccessToken({ name, allegroLogin });
+
 async function catchError(promise: Promise<unknown>): Promise<AllegroError> {
    try {
       await promise;
@@ -29,7 +32,7 @@ describe('obtainAccessToken: single user', () => {
    it('rejects with INVALID_REFERENCE for an unknown user without calling Allegro', async () => {
       const { fetchMock } = mockFetch(() => tokenResponse('a', 'r'));
 
-      const error = await catchError(obtainAccessToken('ghost'));
+      const error = await catchError(obtain('ghost'));
 
       expect(error.code).toBe('INVALID_REFERENCE');
       expect(fetchMock).not.toHaveBeenCalled();
@@ -45,7 +48,7 @@ describe('obtainAccessToken: single user', () => {
       );
       const { fetchMock } = mockFetch(() => tokenResponse('a', 'r'));
 
-      await expect(obtainAccessToken('alice')).resolves.toBe(access);
+      await expect(obtain('alice')).resolves.toBe(access);
       expect(fetchMock).not.toHaveBeenCalled();
    });
 
@@ -72,7 +75,7 @@ describe('obtainAccessToken: single user', () => {
          tokenResponse(newAccess, newRefresh),
       );
 
-      await expect(obtainAccessToken('alice')).resolves.toBe(newAccess);
+      await expect(obtain('alice')).resolves.toBe(newAccess);
 
       expect(requests).toHaveLength(1);
       expect(requests[0].request.headers.get('Authorization')).toBe(BASIC_AUTH);
@@ -99,8 +102,8 @@ describe('obtainAccessToken: single user', () => {
          tokenResponse(newAccess, freshToken('alice')),
       );
 
-      await obtainAccessToken('alice');
-      await expect(obtainAccessToken('alice')).resolves.toBe(newAccess);
+      await obtain('alice');
+      await expect(obtain('alice')).resolves.toBe(newAccess);
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
    });
@@ -119,7 +122,7 @@ describe('obtainAccessToken: single user', () => {
          tokenResponse(newAccess, newRefresh),
       );
 
-      await expect(obtainAccessToken('alice')).resolves.toBe(newAccess);
+      await expect(obtain('alice')).resolves.toBe(newAccess);
 
       expect(formBody(requests[0].body)).toEqual({
          grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
@@ -132,16 +135,17 @@ describe('obtainAccessToken: single user', () => {
       });
    });
 
-   it('uses the device code for a brand-new user with no tokens', async () => {
+   it('uses the device code for an account whose tokens were cleared', async () => {
       const newAccess = freshToken('alice');
       store.getState().setUser(
          makeUser('alice', {
+            allegroLogin: 'alice',
             deviceCode: { value: 'device-a', used: false },
          }),
       );
       mockFetch(() => tokenResponse(newAccess, freshToken('alice')));
 
-      await expect(obtainAccessToken('alice')).resolves.toBe(newAccess);
+      await expect(obtain('alice')).resolves.toBe(newAccess);
       expect(user('alice').deviceCode?.used).toBe(true);
    });
 
@@ -157,7 +161,7 @@ describe('obtainAccessToken: single user', () => {
          tokenResponse(freshToken('alice'), freshToken('alice')),
       );
 
-      await obtainAccessToken('alice');
+      await obtain('alice');
 
       expect(formBody(requests[0].body).grant_type).toBe('refresh_token');
       expect(user('alice').deviceCode?.used).toBe(false);
@@ -178,7 +182,7 @@ describe('obtainAccessToken: single user', () => {
          );
          const { fetchMock } = mockFetch(() => tokenResponse('a', 'r'));
 
-         const error = await catchError(obtainAccessToken('alice'));
+         const error = await catchError(obtain('alice'));
 
          expect(error.code).toBe('UNPROCESSABLE');
          expect(error.details?.reason).toBe('BAD_DEVICE_CODE');
@@ -214,7 +218,7 @@ describe('obtainAccessToken: single user', () => {
          );
          mockFetch(answer);
 
-         const error = await catchError(obtainAccessToken('alice'));
+         const error = await catchError(obtain('alice'));
 
          expect(error.details?.reason).toBeUndefined();
          expect(user('alice')).toMatchObject({
@@ -240,7 +244,7 @@ describe('obtainAccessToken: single user', () => {
       };
       const { fetchMock } = mockFetch(() => jsonResponse(body, 400));
 
-      const error = await catchError(obtainAccessToken('alice'));
+      const error = await catchError(obtain('alice'));
 
       expect(error.code).toBe('UNPROCESSABLE');
       expect(error.details?.reason).toBe('BAD_DEVICE_CODE');
@@ -254,7 +258,7 @@ describe('obtainAccessToken: single user', () => {
       });
 
       // The revoked token is not sent to Allegro again.
-      const again = await catchError(obtainAccessToken('alice'));
+      const again = await catchError(obtain('alice'));
       expect(again.details?.reason).toBe('BAD_DEVICE_CODE');
       expect(fetchMock).toHaveBeenCalledTimes(1);
    });
@@ -275,7 +279,7 @@ describe('obtainAccessToken: single user', () => {
             : tokenResponse(newAccess, freshToken('alice')),
       );
 
-      await expect(obtainAccessToken('alice')).resolves.toBe(newAccess);
+      await expect(obtain('alice')).resolves.toBe(newAccess);
 
       expect(requests.map(({ body }) => formBody(body).grant_type)).toEqual([
          'refresh_token',
@@ -301,7 +305,7 @@ describe('obtainAccessToken: single user', () => {
       store.getState().setUser(bob);
       mockFetch(() => jsonResponse({ error: 'invalid_grant' }, 400));
 
-      await expect(obtainAccessToken('alice')).rejects.toBeInstanceOf(
+      await expect(obtain('alice')).rejects.toBeInstanceOf(
          AllegroError,
       );
 
@@ -313,6 +317,7 @@ describe('obtainAccessToken: single user', () => {
    it('leaves the device code unused while authorization is pending, so it can be retried', async () => {
       store.getState().setUser(
          makeUser('alice', {
+            allegroLogin: 'alice',
             deviceCode: { value: 'device-a', used: false },
          }),
       );
@@ -324,7 +329,7 @@ describe('obtainAccessToken: single user', () => {
             : jsonResponse({ error: 'authorization_pending' }, 400),
       );
 
-      await expect(obtainAccessToken('alice')).rejects.toBeInstanceOf(
+      await expect(obtain('alice')).rejects.toBeInstanceOf(
          AllegroError,
       );
       expect(user('alice')).toMatchObject({
@@ -334,19 +339,20 @@ describe('obtainAccessToken: single user', () => {
 
       confirmed = true;
 
-      await expect(obtainAccessToken('alice')).resolves.toBe(newAccess);
+      await expect(obtain('alice')).resolves.toBe(newAccess);
       expect(user('alice').deviceCode?.used).toBe(true);
    });
 
    it('leaves the device code unused when Allegro asks to slow down', async () => {
       store.getState().setUser(
          makeUser('alice', {
+            allegroLogin: 'alice',
             deviceCode: { value: 'device-a', used: false },
          }),
       );
       mockFetch(() => jsonResponse({ error: 'slow_down' }, 400));
 
-      await expect(obtainAccessToken('alice')).rejects.toBeInstanceOf(
+      await expect(obtain('alice')).rejects.toBeInstanceOf(
          AllegroError,
       );
       expect(user('alice').deviceCode?.used).toBe(false);
@@ -362,12 +368,13 @@ describe('obtainAccessToken: single user', () => {
       async (_, body) => {
          store.getState().setUser(
             makeUser('alice', {
+               allegroLogin: 'alice',
                deviceCode: { value: 'device-a', used: false },
             }),
          );
          const { fetchMock } = mockFetch(() => jsonResponse(body, 400));
 
-         const error = await catchError(obtainAccessToken('alice'));
+         const error = await catchError(obtain('alice'));
 
          expect(error.code).toBe('UNPROCESSABLE');
          expect(error.status).toBe(422);
@@ -383,7 +390,7 @@ describe('obtainAccessToken: single user', () => {
          });
 
          // The dead code is not sent to Allegro again.
-         const again = await catchError(obtainAccessToken('alice'));
+         const again = await catchError(obtain('alice'));
          expect(again.details?.reason).toBe('BAD_DEVICE_CODE');
          expect(fetchMock).toHaveBeenCalledTimes(1);
       },
@@ -407,12 +414,13 @@ describe('obtainAccessToken: single user', () => {
    ])('keeps the device code unused when %s', async (_, answer) => {
       store.getState().setUser(
          makeUser('alice', {
+            allegroLogin: 'alice',
             deviceCode: { value: 'device-a', used: false },
          }),
       );
       mockFetch(answer);
 
-      const error = await catchError(obtainAccessToken('alice'));
+      const error = await catchError(obtain('alice'));
 
       expect(error.details?.reason).toBeUndefined();
       expect(user('alice').deviceCode?.used).toBe(false);
@@ -421,17 +429,21 @@ describe('obtainAccessToken: single user', () => {
    it("marks only the rejected user's device code as used", async () => {
       store.getState().setUser(
          makeUser('alice', {
+            allegroLogin: 'alice',
             deviceCode: { value: 'device-a', used: false },
          }),
       );
       store
          .getState()
          .setUser(
-            makeUser('bob', { deviceCode: { value: 'device-b', used: false } }),
+            makeUser('bob', {
+               allegroLogin: 'bob',
+               deviceCode: { value: 'device-b', used: false },
+            }),
          );
       mockFetch(() => jsonResponse({ error: 'Invalid device code' }, 400));
 
-      await expect(obtainAccessToken('alice')).rejects.toBeInstanceOf(
+      await expect(obtain('alice')).rejects.toBeInstanceOf(
          AllegroError,
       );
 
@@ -456,7 +468,7 @@ describe('obtainAccessToken: a code another seller approved', () => {
       store.getState().setUser(account);
       const { fetchMock } = mockFetch(approvedByB);
 
-      const error = await catchError(obtainAccessToken('x'));
+      const error = await catchError(obtain('x', 'seller_a'));
 
       expect(error.code).toBe('UNPROCESSABLE');
       expect(error.details?.reason).toBe('BAD_DEVICE_CODE');
@@ -466,7 +478,7 @@ describe('obtainAccessToken: a code another seller approved', () => {
          authProblem: 'OTHER_SELLER',
       });
 
-      await catchError(obtainAccessToken('x'));
+      await catchError(obtain('x', 'seller_a'));
       expect(fetchMock).toHaveBeenCalledTimes(1);
    });
 
@@ -484,7 +496,7 @@ describe('obtainAccessToken: a code another seller approved', () => {
             : approvedByB(),
       );
 
-      await catchError(obtainAccessToken('x'));
+      await catchError(obtain('x', 'seller_a'));
 
       expect(user('x')).toMatchObject({
          accessToken: null,
@@ -503,7 +515,7 @@ describe('obtainAccessToken: a code another seller approved', () => {
          return approvedByB();
       });
 
-      await catchError(obtainAccessToken('x'));
+      await catchError(obtain('x', 'seller_a'));
 
       expect(store.getState().getUserByName('x')).toBeUndefined();
    });
@@ -518,7 +530,7 @@ describe('obtainAccessToken: a code another seller approved', () => {
          return approvedByB();
       });
 
-      await catchError(obtainAccessToken('x'));
+      await catchError(obtain('x', 'seller_a'));
 
       expect(user('x').deviceCode).toEqual(newer);
       expect(user('x').authProblem ?? null).toBeNull();
@@ -537,13 +549,31 @@ describe('obtainAccessToken: a code another seller approved', () => {
       });
 
       await Promise.all([
-         catchError(obtainAccessToken('x')),
-         catchError(obtainAccessToken('x')),
+         catchError(obtain('x', 'seller_a')),
+         catchError(obtain('x', 'seller_a')),
       ]);
 
       expect(sent).toBe(2);
       expect(user('x').authProblem).toBe('OTHER_SELLER');
    });
+});
+
+it('obtainAccessToken: leaves a new code waiting when the seller approved the old one', async () => {
+   const account = makeUser('x', {
+      allegroLogin: 'seller_a',
+      deviceCode: { value: 'device-old', used: false },
+   });
+   const newer = { value: 'device-new', used: false };
+   store.getState().setUser(account);
+   mockFetch(() => {
+      store.getState().setDeviceCode('x', newer);
+      return tokenResponse(freshToken('seller_a'), freshToken('seller_a'));
+   });
+
+   const error = await catchError(obtain('x', 'seller_a'));
+
+   expect(error.code).toBe('UNPROCESSABLE');
+   expect(user('x')).toEqual({ ...account, deviceCode: newer });
 });
 
 describe('obtainAccessToken: multiple users', () => {
@@ -554,8 +584,8 @@ describe('obtainAccessToken: multiple users', () => {
       store.getState().setUser(makeUser('bob', { accessToken: bobAccess }));
       mockFetch(() => tokenResponse('a', 'r'));
 
-      await expect(obtainAccessToken('alice')).resolves.toBe(aliceAccess);
-      await expect(obtainAccessToken('bob')).resolves.toBe(bobAccess);
+      await expect(obtain('alice')).resolves.toBe(aliceAccess);
+      await expect(obtain('bob')).resolves.toBe(bobAccess);
    });
 
    it("refreshes one user with their own refresh token and leaves the other user's tokens alone", async () => {
@@ -576,8 +606,8 @@ describe('obtainAccessToken: multiple users', () => {
          tokenResponse(newAliceAccess, freshToken('alice')),
       );
 
-      await expect(obtainAccessToken('alice')).resolves.toBe(newAliceAccess);
-      await expect(obtainAccessToken('bob')).resolves.toBe(bob.accessToken);
+      await expect(obtain('alice')).resolves.toBe(newAliceAccess);
+      await expect(obtain('bob')).resolves.toBe(bob.accessToken);
 
       expect(requests).toHaveLength(1);
       expect(formBody(requests[0].body).refresh_token).toBe(aliceRefresh);
@@ -612,8 +642,8 @@ describe('obtainAccessToken: multiple users', () => {
       });
 
       const [alice, bob] = await Promise.all([
-         obtainAccessToken('alice'),
-         obtainAccessToken('bob'),
+         obtain('alice'),
+         obtain('bob'),
       ]);
 
       expect(alice).toBe(issued.alice);
@@ -625,19 +655,23 @@ describe('obtainAccessToken: multiple users', () => {
    it("marks only the authenticated user's device code as used", async () => {
       store.getState().setUser(
          makeUser('alice', {
+            allegroLogin: 'alice',
             deviceCode: { value: 'device-a', used: false },
          }),
       );
       store
          .getState()
          .setUser(
-            makeUser('bob', { deviceCode: { value: 'device-b', used: false } }),
+            makeUser('bob', {
+               allegroLogin: 'bob',
+               deviceCode: { value: 'device-b', used: false },
+            }),
          );
       const { requests } = mockFetch(() =>
          tokenResponse(freshToken('alice'), freshToken('alice')),
       );
 
-      await obtainAccessToken('alice');
+      await obtain('alice');
 
       expect(formBody(requests[0].body).device_code).toBe('device-a');
       expect(user('alice').deviceCode?.used).toBe(true);
@@ -652,14 +686,17 @@ describe('obtainAccessToken: multiple users', () => {
       store
          .getState()
          .setUser(
-            makeUser('alice', { deviceCode: { value: 'd', used: true } }),
+            makeUser('alice', {
+               allegroLogin: 'alice',
+               deviceCode: { value: 'd', used: true },
+            }),
          );
       store.getState().setUser(makeUser('bob', { accessToken: bobAccess }));
       mockFetch(() => tokenResponse('a', 'r'));
 
-      await expect(obtainAccessToken('alice')).rejects.toBeInstanceOf(
+      await expect(obtain('alice')).rejects.toBeInstanceOf(
          AllegroError,
       );
-      await expect(obtainAccessToken('bob')).resolves.toBe(bobAccess);
+      await expect(obtain('bob')).resolves.toBe(bobAccess);
    });
 });

@@ -37,15 +37,15 @@ export function rejectDeviceCode(
  * Stores the tokens Allegro gave for a code. When another seller approved it,
  * they are thrown away and the answer is false: the account's channel would get
  * that seller's orders. `user` is the account as it was when the code was sent.
+ * Only call it while the account still has that code: it may be another one by
+ * now, or have a newer code.
  */
 export function saveApprovedTokens(
    user: User,
    code: DeviceCode,
    tokens: Parameters<typeof saveTokens>[1],
 ): boolean {
-   const { getUserByName, markDeviceCodeAsUsed } = store.getState();
-   // A sync goes on for the old seller when the account is removed meanwhile.
-   const seller = sellerOf(getUserByName(user.name) ?? user);
+   const seller = sellerOf(user);
    const approvedBy = loginOfTokens(tokens.access_token, tokens.refresh_token);
 
    if (seller !== null && approvedBy !== null && approvedBy !== seller) {
@@ -55,7 +55,7 @@ export function saveApprovedTokens(
    }
 
    saveTokens(user.name, tokens);
-   markDeviceCodeAsUsed(user.name);
+   store.getState().markDeviceCodeAsUsed(user.name);
 
    return true;
 }

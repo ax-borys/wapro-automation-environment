@@ -1,25 +1,20 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseErrorBody } from '../test/error-body';
 import { testClient } from 'hono/testing';
 import { app } from '../app';
+import { backgroundDone } from '../helpers/in-background';
 import { allegroJwt, fakeAllegro, rawOrder } from '@wae/allegro/testing';
 import { jsonResponse } from '@wae/test';
-import { addAllegroUser, allegroStore, storedUser } from '../test/allegro';
+import {
+   addAllegroUser,
+   allegroStore,
+   deviceCodeAnswer,
+   storedUser,
+} from '../test/allegro';
 import { connect as connectWithOrders, sync } from '../test/orders';
 
 const client = testClient(app);
 const accounts = client.allegro.accounts;
-
-const deviceCodeAnswer = () =>
-   jsonResponse({
-      user_code: 'ABCD1234',
-      device_code: 'device-1',
-      expires_in: '3600',
-      interval: '5',
-      verification_uri: 'https://allegro.pl/skojarz-aplikacje',
-      verification_uri_complete:
-         'https://allegro.pl/skojarz-aplikacje?code=ABCD1234',
-   });
 
 const tokensAnswer = (login: string, accessToken = allegroJwt(login)) =>
    jsonResponse({
@@ -63,6 +58,11 @@ const disconnect = (name: string) =>
    accounts[':name'].$delete({ param: { name } });
 const channels = async () =>
    (await (await client.channel.$get()).json()).data ?? [];
+
+// Connecting starts a sync, which fails where Allegro only answers sign-ins.
+beforeEach(() => {
+   vi.spyOn(console, 'error').mockReturnValue();
+});
 
 describe('Allegro accounts API', () => {
    it('GET /allegro/accounts lists no accounts at first', async () => {
@@ -348,7 +348,12 @@ describe('the channel of an Allegro account', () => {
       await check('new-name');
 
       expect(await channels()).toEqual([
-         { ...old, name: 'new-name', updatedAt: expect.any(String) },
+         {
+            ...old,
+            name: 'new-name',
+            connectedAt: expect.any(String),
+            updatedAt: expect.any(String),
+         },
       ]);
    });
 });
@@ -410,6 +415,7 @@ describe('an account whose code another seller approves', () => {
       ]);
       await connect('x');
       await check('x');
+      await backgroundDone();
       const before = await channels();
       // Its tokens die, and staff ask for a new code.
       allegroStore.getState().clearTokens('x');

@@ -1,6 +1,6 @@
 import type { AllegroAccount, AllegroAccountStatus } from '@wae/allegro';
 import { createAllegroAdapter, getAccounts } from '@wae/allegro';
-import { disableChannel, saveChannel } from '@wae/channel';
+import { connectChannel, disableChannel, saveChannel } from '@wae/channel';
 import type { Channel, SalesChannelAdapter } from '@wae/contract';
 import { db } from '@wae/db';
 
@@ -57,11 +57,37 @@ export function connectedChannels(): Promise<Array<ConnectedChannel>> {
                externalId: allegroLogin,
                name,
             }),
-            adapter: createAllegroAdapter(name),
+            adapter: createAllegroAdapter(name, allegroLogin),
          });
       }
 
       return channels;
+   });
+}
+
+const sellerChannel = (allegroLogin: string) =>
+   ({ type: 'ALLEGRO', externalId: allegroLogin }) as const;
+
+/** The account that is used for the seller, if they have any. */
+const accountOf = (allegroLogin: string) =>
+   linkedAccounts().find((account) => account.allegroLogin === allegroLogin);
+
+/**
+ * Call it once the seller connected one of their accounts. null = it was
+ * removed again meanwhile.
+ */
+export function connectChannelOf(
+   allegroLogin: string,
+): Promise<Channel | null> {
+   return db.transaction(async (tx) => {
+      const account = accountOf(allegroLogin);
+
+      return account
+         ? connectChannel(tx, {
+              ...sellerChannel(allegroLogin),
+              name: account.name,
+           })
+         : null;
    });
 }
 
@@ -71,10 +97,8 @@ export function connectedChannels(): Promise<Array<ConnectedChannel>> {
  */
 export function updateChannelOf(allegroLogin: string): Promise<void> {
    return db.transaction(async (tx) => {
-      const seller = { type: 'ALLEGRO', externalId: allegroLogin } as const;
-      const left = linkedAccounts().find(
-         (account) => account.allegroLogin === allegroLogin,
-      );
+      const seller = sellerChannel(allegroLogin);
+      const left = accountOf(allegroLogin);
 
       if (left) {
          await saveChannel(tx, { ...seller, name: left.name });

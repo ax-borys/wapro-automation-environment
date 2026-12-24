@@ -49,3 +49,13 @@ export type AllegroAccount = AllegroAccountBase &
            problem: AllegroAccountProblem;
         }
    );
+
+/** What one check of an account's code found out. */
+export type CheckedAuthorization = {
+   account: AllegroAccount;
+   /**
+    * This check connected the account: its own seller approved the code. A
+    * CONNECTED account may only have its old tokens still.
+    */
+   approved: boolean;
+};

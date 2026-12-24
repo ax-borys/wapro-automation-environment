@@ -129,6 +129,14 @@ describe('convertOldDb()', () => {
       expect(items).toMatchObject([{ offerId: offers[0].id, quantity: 2 }]);
    });
 
+   it('counts the channel as connected since it was made', async () => {
+      await convert();
+
+      const channel = await db.query.channelsTable.findFirst();
+
+      expect(channel?.connectedAt).toEqual(channel?.createdAt);
+   });
+
    it('copies a recorded order with its document', async () => {
       await convert();
 

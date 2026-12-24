@@ -1,7 +1,7 @@
 import { createPersistentStore } from '@wae/allegro';
 import type { AppStore, User } from '@wae/allegro';
 import { allegroJwt, makeUser, TEST_CONFIG } from '@wae/allegro/testing';
-import { memoryStorage } from '@wae/test';
+import { jsonResponse, memoryStorage } from '@wae/test';
 
 export const allegroStorage = memoryStorage();
 
@@ -31,3 +31,15 @@ export const storedUser = (name: string): User => {
    }
    return user;
 };
+
+/** The code a seller confirms on allegro.pl. */
+export const deviceCodeAnswer = () =>
+   jsonResponse({
+      user_code: 'ABCD1234',
+      device_code: 'device-1',
+      expires_in: '3600',
+      interval: '5',
+      verification_uri: 'https://allegro.pl/skojarz-aplikacje',
+      verification_uri_complete:
+         'https://allegro.pl/skojarz-aplikacje?code=ABCD1234',
+   });

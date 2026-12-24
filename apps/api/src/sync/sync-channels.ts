@@ -1,6 +1,8 @@
 import { saveSyncCursor } from '@wae/channel';
+import type { Channel } from '@wae/contract';
 import { db } from '@wae/db';
 import { ordersToTrack } from '@wae/order';
+import { inBackground } from '../helpers/in-background';
 import type { ConnectedChannel } from './accounts';
 import { connectedChannels } from './accounts';
 import { oneAtATime } from './one-at-a-time';
@@ -42,6 +44,25 @@ async function syncChannel(connected: ConnectedChannel) {
 
    await db.transaction((tx) =>
       saveSyncCursor(tx, { channelId, syncCursor: pulled.nextCursor }),
+   );
+}
+
+/**
+ * Syncs a shop that was just connected, without making staff wait. Also when it
+ * is being synced already, afterwards: that sync may not have the new tokens.
+ */
+export function syncInBackground({ id, name }: Channel): void {
+   inBackground(`Syncing ${name}`, () =>
+      oneAtATime(id, async () => {
+         // Only now: the sync before it moved the cursor.
+         const connected = (await connectedChannels()).find(
+            ({ channel }) => channel.id === id,
+         );
+
+         if (connected) {
+            await syncChannel(connected);
+         }
+      }),
    );
 }
 

@@ -1,7 +1,7 @@
 import type { PulledOrders, TrackOrdersInput } from '@wae/contract';
 import { chunkRanges, toSeconds } from '@wae/lib';
 import { obtainAccessToken } from '../../auth';
-import type { User } from '../../store/store';
+import type { SellerAccount } from '../../auth/utils/seller-account';
 import { store } from '../../store/store';
 import { fetchOrders } from '../api';
 import type { UncheckedOrder } from '../types';
@@ -15,7 +15,7 @@ const RANGES = { minGap: toSeconds('6h') * 1000, maxRanges: 10 };
  * date changed isn't there any more: pullNewOrders returns it instead.
  */
 export async function trackOrders(
-   userName: User['name'],
+   account: SellerAccount,
    { orders: tracked }: TrackOrdersInput,
 ): Promise<PulledOrders> {
    if (!tracked.length) {
@@ -29,7 +29,7 @@ export async function trackOrders(
    }
 
    const { userAgent } = store.getState();
-   const auth = { accessToken: await obtainAccessToken(userName), userAgent };
+   const auth = { accessToken: await obtainAccessToken(account), userAgent };
    const trackedIds = new Set(tracked.map((order) => order.externalId));
    // By id: an order changing between two requests may be in both.
    const found = new Map<string, UncheckedOrder>();
@@ -55,5 +55,5 @@ export async function trackOrders(
       tracked.filter((order) => order.recorded).map((o) => o.externalId),
    );
 
-   return readOrders(userName, auth, [...found.values()], recordedIds);
+   return readOrders(account, auth, [...found.values()], recordedIds);
 }

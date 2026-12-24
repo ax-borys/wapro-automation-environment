@@ -21,6 +21,10 @@ export const channelsTable = sqliteTable(
       /** Only the adapter understands it. null = never synced. */
       syncCursor: text('sync_cursor'),
       lastSyncedAt: time('last_synced_at'),
+      /** When its account was last connected. */
+      connectedAt: time('connected_at')
+         .notNull()
+         .$defaultFn(() => new Date()),
       /** Set instead of deleting: orders still point to the channel. */
       disabledAt: time('disabled_at'),
       /** How long the channel can take back its own cancellation. */

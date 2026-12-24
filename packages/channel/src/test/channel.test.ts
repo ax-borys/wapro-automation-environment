@@ -1,4 +1,4 @@
-import { db, deliveryMethodsTable } from '@wae/db';
+import { channelsTable, db, deliveryMethodsTable } from '@wae/db';
 import { newId } from '@wae/lib';
 import { seedChannel, seedProduct, servicesWithoutSchema } from '@wae/test';
 import * as v from 'valibot';
@@ -43,6 +43,72 @@ describe('saveChannel()', () => {
          disabledAt: null,
       });
       expect(await db.transaction(channel.getChannels)).toHaveLength(1);
+   });
+});
+
+const LONG_AGO = new Date('2026-12-01T10:00:00Z');
+
+/** The account's channel, as an earlier sync left it. */
+const before = (disabledAt: Date | null) =>
+   seedChannel({
+      externalId: account.externalId,
+      name: 'Old name',
+      syncCursor: 'cursor-1',
+      lastSyncedAt: LONG_AGO,
+      connectedAt: LONG_AGO,
+      shippingWindow: 7,
+      disabledAt,
+   });
+
+const connect = () =>
+   db.transaction((tx) => channel.connectChannel(tx, account));
+
+describe('when a channel was connected', () => {
+   it.each([
+      ['connectChannel()', connect],
+      ['saveChannel()', () => save(account)],
+   ])('%s: a new one, now', async (_, call) => {
+      const startedAt = Date.now();
+
+      const saved = await call();
+
+      expect(saved).toMatchObject({
+         ...account,
+         lastSyncedAt: null,
+         disabledAt: null,
+      });
+      expect(saved.connectedAt.getTime()).toBeGreaterThanOrEqual(startedAt);
+   });
+
+   it.each([
+      ['connectChannel(): a disabled one, now', connect, LONG_AGO],
+      ['connectChannel(): an enabled one, now', connect, null],
+      ['saveChannel(): a disabled one, now', () => save(account), LONG_AGO],
+   ])('%s', async (_, call, disabledAt) => {
+      const old = await before(disabledAt);
+      const startedAt = Date.now();
+
+      const saved = await call();
+
+      expect(saved).toEqual({
+         ...old,
+         name: account.name,
+         disabledAt: null,
+         connectedAt: expect.any(Date),
+         updatedAt: expect.any(Date),
+      });
+      expect(saved.connectedAt.getTime()).toBeGreaterThanOrEqual(startedAt);
+      expect(await db.select().from(channelsTable)).toHaveLength(1);
+   });
+
+   it('saveChannel(): an enabled one, as before', async () => {
+      const old = await before(null);
+
+      expect(await save(account)).toEqual({
+         ...old,
+         name: account.name,
+         updatedAt: expect.any(Date),
+      });
    });
 });
 

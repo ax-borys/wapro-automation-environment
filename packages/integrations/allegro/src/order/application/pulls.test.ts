@@ -34,7 +34,7 @@ function setUp(
    });
 }
 
-const adapter = createAllegroAdapter('alice');
+const adapter = createAllegroAdapter('alice', 'alice');
 
 const pull = (input: Partial<PullNewOrdersInput> = {}) =>
    adapter.pullNewOrders({ cursor: SINCE, ...input });

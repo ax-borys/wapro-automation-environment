@@ -1,7 +1,7 @@
 import { afterEach, beforeEach } from 'vitest';
 import { providePersistentStore } from '@wae/allegro';
 import { useTestDb } from '@wae/test';
-import { pushesDone } from '../sync/push-shipping';
+import { backgroundDone } from '../helpers/in-background';
 import { allegroStore, allegroStorage } from './allegro';
 
 // Each test file runs in its own module graph, so the Allegro store is provided once
@@ -15,5 +15,5 @@ beforeEach(() => {
    allegroStore.setState({ _users: {} });
 });
 
-// Pushes go on after the answer: one must not reach into the next test.
-afterEach(pushesDone);
+// Pushes and syncs go on after the answer: one must not reach into the next test.
+afterEach(backgroundDone);

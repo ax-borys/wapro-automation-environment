@@ -1,6 +1,7 @@
 // obtain-access-token.mock.ts
 import type { User } from '../../store/store';
 import { invalidReference, badDeviceCode } from '../../error';
+import type { SellerAccount } from '../utils/seller-account';
 
 type MockBehavior =
    | { type: 'success'; token?: string }
@@ -36,10 +37,10 @@ export const mockObtainAccessToken = {
    },
 };
 
-export async function obtainAccessToken(
-   userName: User['name'],
-): Promise<string> {
-   const userToken = perUserTokens.get(userName);
+export async function obtainAccessToken({
+   name,
+}: SellerAccount): Promise<string> {
+   const userToken = perUserTokens.get(name);
    if (userToken) {
       return userToken;
    }
@@ -48,7 +49,7 @@ export async function obtainAccessToken(
       case 'success':
          return behavior.token ?? DEFAULT_TOKEN;
       case 'invalidReference':
-         throw invalidReference(`${userName} does not exist`);
+         throw invalidReference(`${name} does not exist`);
       case 'badDeviceCode':
          throw badDeviceCode();
       case 'error':

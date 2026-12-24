@@ -6,6 +6,7 @@ import {
    savePushedOrdersInputSchema,
 } from '@wae/order';
 import * as v from 'valibot';
+import { inBackground } from '../helpers/in-background';
 import type { ConnectedChannel } from './accounts';
 import { connectedChannels } from './accounts';
 import { oneAtATime } from './one-at-a-time';
@@ -47,8 +48,6 @@ export async function pushShipping(connected: ConnectedChannel): Promise<void> {
    }
 }
 
-const running = new Set<Promise<void>>();
-
 async function pushChannels(ids: ReadonlySet<string>): Promise<void> {
    const channels = await connectedChannels();
 
@@ -72,20 +71,7 @@ export function pushInBackground(orders: Array<FullOrder>): void {
       ),
    );
 
-   if (!ids.size) {
-      return;
+   if (ids.size) {
+      inBackground('Pushing', () => pushChannels(ids));
    }
-
-   const run = pushChannels(ids)
-      .catch((error: unknown) => {
-         console.error('Pushing failed:', error);
-      })
-      .finally(() => running.delete(run));
-
-   running.add(run);
-}
-
-/** For tests: resolves once nothing is being pushed. */
-export async function pushesDone(): Promise<void> {
-   await Promise.all(running);
 }

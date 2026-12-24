@@ -2,6 +2,7 @@ import type { PulledOrders } from '@wae/contract';
 import { describeIssues, parseChannelOrders } from '@wae/kernel';
 import { chunk } from '@wae/lib';
 import * as v from 'valibot';
+import type { SellerAccount } from '../../auth/utils/seller-account';
 import { REQUESTS_AT_ONCE } from '../../core';
 import {
    AllegroError,
@@ -11,7 +12,6 @@ import {
    isUnanswered,
 } from '../../error';
 import { getOffersById } from '../../offer';
-import type { User } from '../../store/store';
 import { fetchShipments } from '../api';
 import type { AuthOptions } from '../api/headers';
 import { mapOrder } from '../mappers/map-order';
@@ -125,7 +125,7 @@ async function addShipments(auth: AuthOptions, orders: Array<RawOrder>) {
  * One order that can't be used never blocks the others.
  */
 export async function readOrders(
-   userName: User['name'],
+   account: SellerAccount,
    auth: AuthOptions,
    uncheckedOrders: Array<UncheckedOrder>,
    recordedIds: ReadonlySet<string> = new Set(),
@@ -138,7 +138,7 @@ export async function readOrders(
 
    // A recorded order's titles and images are frozen.
    const offers = await getOffersById(
-      userName,
+      account,
       complete
          .filter(({ order }) => !recordedIds.has(order.id))
          .flatMap(({ order }) => order.lineItems.map(({ offer }) => offer.id)),

@@ -6,18 +6,32 @@ const minutesAgo = (minutes: number) =>
 
 const channel = {
    lastSyncedAt: minutesAgo(10),
-   createdAt: minutesAgo(1000),
+   connectedAt: minutesAgo(1000),
    disabledAt: null,
 };
 
 it.each([
    ['synced a moment ago', {}, null],
    ['synced long ago', { lastSyncedAt: minutesAgo(31) }, minutesAgo(31)],
-   ['never synced', { lastSyncedAt: null }, minutesAgo(1000)],
    [
-      'just connected',
-      { lastSyncedAt: null, createdAt: minutesAgo(1) },
+      'never synced, connected long ago',
+      { lastSyncedAt: null, connectedAt: minutesAgo(31) },
+      minutesAgo(31),
+   ],
+   [
+      'never synced, just connected',
+      { lastSyncedAt: null, connectedAt: minutesAgo(1) },
       null,
+   ],
+   [
+      'synced long ago, just connected again',
+      { lastSyncedAt: minutesAgo(240), connectedAt: minutesAgo(1) },
+      null,
+   ],
+   [
+      'synced long ago, connected again a while ago',
+      { lastSyncedAt: minutesAgo(240), connectedAt: minutesAgo(31) },
+      minutesAgo(240),
    ],
    [
       'disconnected',

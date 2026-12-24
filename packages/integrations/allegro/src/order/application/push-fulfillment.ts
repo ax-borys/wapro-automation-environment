@@ -5,6 +5,7 @@ import type {
 } from '@wae/contract';
 import { chunk } from '@wae/lib';
 import { obtainAccessToken } from '../../auth';
+import type { SellerAccount } from '../../auth/utils/seller-account';
 import { REQUESTS_AT_ONCE } from '../../core';
 import {
    AllegroError,
@@ -13,7 +14,6 @@ import {
    isRateLimited,
    isUnanswered,
 } from '../../error';
-import type { User } from '../../store/store';
 import { store } from '../../store/store';
 import { fetchFulfillmentStatus, setFulfillment } from '../api';
 import type { AuthOptions } from '../api/headers';
@@ -78,7 +78,7 @@ const REFUSALS: ReadonlySet<number | undefined> = new Set([400, 404, 409, 422]);
  * next push.
  */
 export async function pushFulfillment(
-   userName: User['name'],
+   account: SellerAccount,
    { orders }: PushFulfillmentInput,
 ): Promise<PushedFulfillments> {
    const result: PushedFulfillments = { pushed: [], failures: [] };
@@ -103,7 +103,7 @@ export async function pushFulfillment(
    }
 
    const { userAgent } = store.getState();
-   const auth = { accessToken: await obtainAccessToken(userName), userAgent };
+   const auth = { accessToken: await obtainAccessToken(account), userAgent };
    let mustStop = false;
 
    const push = async ({ order, status }: (typeof toSend)[number]) => {

@@ -119,7 +119,7 @@ The list of channel orders to fetch again. A row points at the channel's order, 
 
 ### Allegro
 
-One adapter per account: `createAllegroAdapter(accountName)`.
+One adapter per account and its seller: `createAllegroAdapter(accountName, allegroLogin)`.
 
 - **Ready:** the order's `status` is `READY_FOR_PROCESSING`.
 - **Date for the cursor and the ranges:** Allegro's `updatedAt`. It changes only with the order's `status`, never with `fulfillment.status` or seller notes. Allegro can filter on it (`updatedAt.gte`, `updatedAt.lte`).
@@ -322,7 +322,7 @@ Each `shipment_positions` row has what the channel says (`channelQuantity`, empt
 - **Data older than what is stored** (`sourceUpdatedAt`) is ignored.
 - **Unknown offers** are created, without products. Known ones aren't changed.
 - **A new delivery method:** saved without a product. Orders with paid delivery can't be recorded until someone maps it.
-- **A channel that hasn't synced for 30 minutes** (`lastSyncedAt`, `notSyncedSince()`) is shown on "Needs attention". Syncing runs every 5 minutes, so it keeps failing.
+- **A channel that was neither synced nor connected in the last 30 minutes** (`lastSyncedAt`, `connectedAt`, `notSyncedSince()`) is shown on "Needs attention". Syncing runs every 5 minutes, so it keeps failing.
 
 ## Statuses
 
@@ -450,7 +450,7 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 
 | Table | Columns besides `id` | Unique |
 |---|---|---|
-| `channels` | `type`, `externalId` (the account), `name`, `syncCursor?`, `lastSyncedAt?`, `disabledAt?`, `cancellationWindow` (`1d`), `retryWindow` (`3d`), `shippingWindow` (`3d`) | `type` + `externalId` |
+| `channels` | `type`, `externalId` (the account), `name`, `syncCursor?`, `lastSyncedAt?`, `connectedAt`, `disabledAt?`, `cancellationWindow` (`1d`), `retryWindow` (`3d`), `shippingWindow` (`3d`) | `type` + `externalId` |
 | `orders` | see below | `channelId` + `externalId` |
 | `positions` | `orderId`, `kind` (`PRODUCT`, `DELIVERY`), `offerId?`, `deliveryMethodId?`, `externalId?`, `title`, `imgSrc?`, `quantity`, `unitPrice`, `removedQuantity`, `restoredQuantity`, `sourceQuantity?`, `chargedQuantity?`, `returnedQuantity` | `orderId` + `externalId` |
 | `payments` | `orderId`, `externalId?`, `status`, `amount`, `paidAt?`, `cancelledAt?` | `orderId` + `externalId` |
@@ -520,8 +520,10 @@ The home page has its own list: `home-page.md`.
 
 ## The app around the core
 
-- **`@wae/channel`** has the channels, their windows and cursors, and the products of delivery methods. The API creates one channel per connected Allegro seller, as soon as the seller confirms the account, and checks that with every sync; `disabledAt` is set when the seller's last account is disconnected, and its orders stay.
-  - **Reconnecting never changes an account's seller:** tokens of another one are thrown away (`OTHER_SELLER`). Otherwise a sync running for the old seller would save the new one's orders in the wrong shop.
+- **`@wae/channel`** has the channels, their windows and cursors, and the products of delivery methods. The API creates one channel per connected Allegro seller, as soon as the page's check finds the code approved, and checks that with every sync; `disabledAt` is set when the seller's last account is disconnected, and its orders stay.
+  - **Reconnecting never changes an account's seller:** tokens of another one are thrown away (`OTHER_SELLER`). Otherwise the old seller's shop would stay on with nobody syncing it.
+  - **A sync works for one seller:** before each step that needs a token, the account must still be that seller's. If it was disconnected and connected again as another one's, the sync stops with an error, and the cursor and staff's unsent changes stay.
+  - **A shop is synced as soon as the page's check finds that its own seller approved the code,** in the background, after a sync of it that is already running. It's late 30 minutes after its last sync or its last connection (`connectedAt`), whichever is later, so "Not syncing" means that syncing keeps failing. Only when the sync job used the code itself does a late shop stay "Not syncing" until that sync ends.
   - **Only disconnecting disables a channel, never a sync:** if the file with the accounts were lost, a sync would switch off every shop without a word. Now they show as "Not syncing".
 - **Sync job** (`apps/api/src/sync`): all channels every 5 minutes, and when staff ask for it. Only one runs at a time; a second request waits for the same result. A channel that fails doesn't stop the others, and an order that can't be saved doesn't stop its channel. When a channel left orders out, the rest is saved, the sync reports it, and the cursor stays. New pulls start 10 minutes before the cursor.
 - **Every request that changes orders returns the changed orders**, so the web app replaces its copies instead of guessing.

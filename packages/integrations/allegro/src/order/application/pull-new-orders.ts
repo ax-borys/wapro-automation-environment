@@ -1,7 +1,7 @@
 import type { PulledNewOrders, PullNewOrdersInput } from '@wae/contract';
 import { toSeconds } from '@wae/lib';
 import { obtainAccessToken } from '../../auth';
-import type { User } from '../../store/store';
+import type { SellerAccount } from '../../auth/utils/seller-account';
 import { store } from '../../store/store';
 import { fetchOrders } from '../api';
 import { readOrders } from './read-orders';
@@ -18,11 +18,11 @@ const OVERLAP_MS = toSeconds('10m') * 1000;
  * An order that isn't ready yet gets a new date once it is.
  */
 export async function pullNewOrders(
-   userName: User['name'],
+   account: SellerAccount,
    { cursor }: PullNewOrdersInput,
 ): Promise<PulledNewOrders> {
    const { userAgent, initialCursorUpdatedAtIsoDate } = store.getState();
-   const auth = { accessToken: await obtainAccessToken(userName), userAgent };
+   const auth = { accessToken: await obtainAccessToken(account), userAgent };
    const pulledUntil = new Date(cursor ?? initialCursorUpdatedAtIsoDate);
 
    const orders = await fetchOrders(auth, {
@@ -37,7 +37,7 @@ export async function pullNewOrders(
    );
 
    return {
-      ...(await readOrders(userName, auth, orders)),
+      ...(await readOrders(account, auth, orders)),
       nextCursor: new Date(newest).toISOString(),
    };
 }

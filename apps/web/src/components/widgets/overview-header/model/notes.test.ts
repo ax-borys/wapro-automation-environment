@@ -11,6 +11,7 @@ const channel = (overrides: Partial<Channel> = {}): Channel => ({
    name: 'main',
    syncCursor: null,
    lastSyncedAt: minutesAgo(4),
+   connectedAt: minutesAgo(9999),
    cancellationWindow: 0,
    retryWindow: 0,
    shippingWindow: 0,
@@ -37,7 +38,7 @@ describe('syncNoteOf()', () => {
       ],
       [
          'none was synced yet',
-         [channel({ lastSyncedAt: null, createdAt: minutesAgo(1) })],
+         [channel({ lastSyncedAt: null, connectedAt: minutesAgo(1) })],
          { type: 'nothing' },
       ],
       [
