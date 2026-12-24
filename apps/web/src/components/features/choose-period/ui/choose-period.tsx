@@ -1,7 +1,7 @@
 'use client';
 
+import type { Period } from '@wae/kernel';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { Period } from '@/entities/overview';
 import { PERIODS, usePeriodStore } from '@/entities/overview';
 
 const isPeriod = (value: string): value is Period => value in PERIODS;

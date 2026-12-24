@@ -2,7 +2,12 @@ import { useOrdersStore } from '@/entities/order/orders.store';
 import { nextMoment } from '@/lib/latest';
 import type { LinkedProduct } from './api';
 import { fetchOffers, linkProducts } from './api';
-import { latestOfferItems, useOffersStore } from './offer.store';
+import {
+   latestOfferItems,
+   latestOfferList,
+   offersAddedSince,
+   useOffersStore,
+} from './offer.store';
 
 /** Loads all offers, their products also into every order that has them. */
 export async function loadOffers(): Promise<void> {
@@ -13,7 +18,13 @@ export async function loadOffers(): Promise<void> {
       items: latestOfferItems.load(offer.id, offer.items, askedAt),
    }));
 
-   useOffersStore.getState().setOffers(offers);
+   if (latestOfferList.show(askedAt)) {
+      const known = new Set(offers.map(({ id }) => id));
+      const added = offersAddedSince(askedAt).filter(({ id }) => !known.has(id));
+
+      useOffersStore.getState().setOffers([...offers, ...added]);
+   }
+
    useOrdersStore.getState().setOfferItems(offers);
 }
 

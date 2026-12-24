@@ -1,5 +1,12 @@
+import type { Period } from '@wae/kernel';
 import { create } from 'zustand';
-import type { Period } from './types';
+
+/** What the switch calls each period. */
+export const PERIODS: Record<Period, string> = {
+   today: 'Today',
+   week: '7 days',
+   month: 'Month',
+};
 
 type PeriodStore = {
    period: Period;

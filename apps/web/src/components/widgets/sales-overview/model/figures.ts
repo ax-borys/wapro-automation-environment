@@ -1,4 +1,5 @@
-import type { Overview, Period } from '@/entities/overview';
+import type { Overview, Totals } from '@wae/contract';
+import type { Period } from '@wae/kernel';
 import { formatDuration, formatZloty, plural } from '@/lib/format';
 
 export type FigureId =
@@ -7,86 +8,105 @@ export type FigureId =
    | 'average'
    | 'refunded'
    | 'recording'
-   | 'on-the-way';
+   | 'sent';
 
 export type Figure = {
    id: FigureId;
    name: string;
-   value: string;
+   /** null = there is none. */
+   value: number | null;
+   textOf: (value: number) => string;
    /** Where the orders behind it are. */
    href: string;
    /** What gives the value a meaning: a change, or a second number. */
    context:
       | { now: number; before: number; isLessBetter?: boolean }
-      | string;
+      | string
+      | null;
 };
 
 const HISTORY = '/orders/repository';
 
 /** The price of an average order. 0 without orders. */
-export const averageOf = ({
-   orders,
-   revenue,
-}: {
-   orders: number;
-   revenue: number;
-}): number => (orders ? revenue / orders : 0);
+export const averageOf = ({ orders, revenue }: Totals): number =>
+   orders ? revenue / orders : 0;
 
-/** The first four are for the period, the last two for now. */
+/**
+ * The minutes from order to document, null = nothing was recorded. The two
+ * moments come from different clocks, so a quick one can seem to take less
+ * than no time.
+ */
+export const recordingTimeOf = (
+   row: Overview['recording'][number] | undefined,
+): number | null =>
+   typeof row?.minutes === 'number' ? Math.max(0, row.minutes) : null;
+
+/** null when there's nothing to compare. */
+const recordingChange = (now: number | null, before: number | null) =>
+   now === null || before === null ? null : { now, before, isLessBetter: true };
+
+/**
+ * The first four are for the period, the last two for today. `toSend` is how
+ * many orders wait for a parcel, null = not known yet.
+ */
 export function figuresOf(
-   { sales, recordingTimes, onTheWay, doneToday }: Overview,
+   { sales, recording, days }: Overview,
    period: Period,
+   toSend: number | null,
 ): Array<Figure> {
    const { orders, revenue, before, refunded } = sales[period];
-   const recordingTime = recordingTimes.at(-1)?.value ?? 0;
+   const recordingTime = recordingTimeOf(recording.at(-1));
+   // The same weekday a week ago.
+   const timeBefore = recordingTimeOf(recording.at(-8));
 
    return [
       {
          id: 'sales',
          name: 'Sales',
-         value: formatZloty(revenue),
+         value: revenue,
+         textOf: formatZloty,
          href: HISTORY,
          context: { now: revenue, before: before.revenue },
       },
       {
          id: 'orders',
          name: 'Orders',
-         value: String(orders),
+         value: orders,
+         textOf: String,
          href: HISTORY,
          context: { now: orders, before: before.orders },
       },
       {
          id: 'average',
          name: 'Average order',
-         value: formatZloty(averageOf(sales[period])),
+         value: averageOf(sales[period]),
+         textOf: formatZloty,
          href: HISTORY,
          context: { now: averageOf(sales[period]), before: averageOf(before) },
       },
       {
          id: 'refunded',
          name: 'Refunded',
-         value: formatZloty(refunded.amount),
+         value: refunded.amount,
+         textOf: formatZloty,
          href: HISTORY,
          context: plural(refunded.orders, 'order'),
       },
       {
          id: 'recording',
          name: 'Recorded in',
-         value: formatDuration(recordingTime),
+         value: recordingTime,
+         textOf: formatDuration,
          href: '/orders/pending',
-         context: {
-            now: recordingTime,
-            // The same weekday a week ago.
-            before: recordingTimes.at(-8)?.value ?? 0,
-            isLessBetter: true,
-         },
+         context: recordingChange(recordingTime, timeBefore),
       },
       {
-         id: 'on-the-way',
-         name: 'On the way',
-         value: String(onTheWay),
+         id: 'sent',
+         name: 'Sent today',
+         value: days.at(-1)?.sent ?? 0,
+         textOf: String,
          href: HISTORY,
-         context: `${doneToday.delivered} arrived`,
+         context: toSend === null ? null : `${toSend} to send`,
       },
    ];
 }

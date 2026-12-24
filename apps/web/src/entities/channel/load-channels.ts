@@ -1,11 +1,21 @@
 import { nextMoment } from '@/lib/latest';
 import { changeChannelWindows, fetchChannels, syncOrders } from './api';
-import { latestChannels, useChannelsStore } from './channels.store';
+import {
+   latestChannelList,
+   latestChannels,
+   useChannelsStore,
+} from './channels.store';
 
 /** Loads the channels for every page. */
 export async function loadChannels(): Promise<void> {
    const askedAt = nextMoment();
+   const loadedAt = new Date();
    const channels = await fetchChannels();
+
+   // Everything on screen was asked for later, so nothing in it is news.
+   if (!latestChannelList.show(askedAt)) {
+      return;
+   }
 
    useChannelsStore
       .getState()
@@ -13,6 +23,7 @@ export async function loadChannels(): Promise<void> {
          channels.map((channel) =>
             latestChannels.load(channel.id, channel, askedAt),
          ),
+         loadedAt,
       );
 }
 

@@ -40,6 +40,20 @@ beforeEach(() => {
    useChannelsStore.setState({ channels: null });
 });
 
+/** Two loads: the later one also has a new channel. */
+function loadTwice() {
+   const [older, newer] = [
+      Promise.withResolvers<Array<Channel>>(),
+      Promise.withResolvers<Array<Channel>>(),
+   ];
+
+   vi.mocked(fetchChannels)
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise);
+
+   return { older, newer, loading: [loadChannels(), loadChannels()] };
+}
+
 describe('the channels', () => {
    const windows = {
       channelId: 'a',
@@ -74,6 +88,28 @@ describe('the channels', () => {
       await loading;
 
       expect(channels()).toEqual([saved]);
+   });
+
+   it('keep a new one when an older answer arrives last', async () => {
+      const { older, newer, loading } = loadTwice();
+
+      newer.resolve([channel('a'), channel('new')]);
+      await loading[1];
+      older.resolve([channel('a')]);
+      await loading[0];
+
+      expect(channels()).toEqual([channel('a'), channel('new')]);
+   });
+
+   it('are those of an older answer when the later load failed', async () => {
+      const { older, newer, loading } = loadTwice();
+
+      newer.reject(new Error('No.'));
+      await expect(loading[1]).rejects.toThrow('No.');
+      older.resolve([channel('a')]);
+      await loading[0];
+
+      expect(channels()).toEqual([channel('a')]);
    });
 
    it('are loaded again after a sync', async () => {

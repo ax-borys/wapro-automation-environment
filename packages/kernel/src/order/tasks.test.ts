@@ -11,7 +11,6 @@ import {
    parcel,
    pendingOrder,
    PLACED_AT,
-   RECORDED_AT,
    recordedOrder,
    shipping,
    tracked,
@@ -29,18 +28,28 @@ const ofOrder = {
    reason: null,
 };
 
+/** Its parcel has left, so only recording is left to do. */
+const sentOrder = (overrides: Partial<FullOrder> = {}) =>
+   pendingOrder({
+      fulfillment: shipping('SHIPPED'),
+      shipments: [parcel('Mug', 3)],
+      ...overrides,
+   });
+
 describe('a pending order', () => {
    it.each([
       ['RECEIPT', 'receipt'],
       ['INVOICE', 'invoice'],
-   ] as const)('that needs a %s', (requiredDocumentType, kind) => {
+   ] as const)('needs its %s and a parcel', (requiredDocumentType, kind) => {
+      const work = {
+         ...ofOrder,
+         items: [{ title: 'Mug', quantity: 3 }],
+         waitingSinceAt: PLACED_AT,
+      };
+
       expect(tasksOf(pendingOrder({ requiredDocumentType }), NOW)).toEqual([
-         {
-            ...ofOrder,
-            kind,
-            items: [{ title: 'Mug', quantity: 3 }],
-            waitingSinceAt: PLACED_AT,
-         },
+         { ...work, kind },
+         { ...work, kind: 'send' },
       ]);
    });
 
@@ -51,13 +60,15 @@ describe('a pending order', () => {
             item('Spoon', { removedQuantity: 3 }),
          ],
       });
+      const items = [{ title: 'Mug', quantity: 2 }];
 
       expect(tasksOf(order, NOW)).toMatchObject([
-         { kind: 'receipt', items: [{ title: 'Mug', quantity: 2 }] },
+         { kind: 'receipt', items },
+         { kind: 'send', items },
       ]);
    });
 
-   it('with an unlinked offer has only that to do', () => {
+   it('that isn’t linked also needs its receipt and a parcel', () => {
       const order = pendingOrder({
          positions: [
             item('Mug'),
@@ -65,6 +76,10 @@ describe('a pending order', () => {
             delivery(1000),
          ],
       });
+      const items = [
+         { title: 'Mug', quantity: 3 },
+         { title: 'Spoon', quantity: 2 },
+      ];
 
       expect(tasksOf(order, NOW)).toEqual([
          {
@@ -73,16 +88,19 @@ describe('a pending order', () => {
             items: [{ title: 'Spoon', quantity: 2 }],
             waitingSinceAt: PLACED_AT,
          },
+         { ...ofOrder, kind: 'receipt', items, waitingSinceAt: PLACED_AT },
+         { ...ofOrder, kind: 'send', items, waitingSinceAt: PLACED_AT },
       ]);
    });
 
    it('with an unlinked paid delivery', () => {
-      const order = pendingOrder({
+      const order = sentOrder({
          positions: [item('Mug'), delivery(1000, null)],
       });
 
       expect(tasksOf(order, NOW)).toMatchObject([
          { kind: 'unlinked', items: [{ title: 'Courier', quantity: 1 }] },
+         { kind: 'receipt', items: [{ title: 'Mug', quantity: 3 }] },
       ]);
    });
 
@@ -92,25 +110,45 @@ describe('a pending order', () => {
          'an unlinked offer that was removed',
          [item('Mug'), unlinkedItem('Spoon', { removedQuantity: 3 })],
       ],
-   ])('with %s is ready for its receipt', (_, positions) => {
-      expect(tasksOf(pendingOrder({ positions }), NOW)).toMatchObject([
+   ])('with %s needs no link', (_, positions) => {
+      expect(tasksOf(sentOrder({ positions }), NOW)).toMatchObject([
          { kind: 'receipt', items: [{ title: 'Mug', quantity: 3 }] },
+      ]);
+   });
+
+   it('has only items without a parcel to send', () => {
+      const order = pendingOrder({
+         fulfillment: shipping('PARTIALLY_SHIPPED'),
+         shipments: [parcel('Mug', 1)],
+      });
+
+      expect(tasksOf(order, NOW)).toMatchObject([
+         { kind: 'receipt', items: [{ title: 'Mug', quantity: 3 }] },
+         { kind: 'send', items: [{ title: 'Mug', quantity: 2 }] },
       ]);
    });
 
    it.each<[string, Partial<FullOrder>, Array<string>]>([
       ['on hold', { fulfillment: shipping('SUSPENDED') }, []],
       ['empty', { fulfillment: shipping('CANCELLED') }, []],
-      ['with an open failure', { importFailure: failure() }, []],
-      ['with a dismissed failure', { importFailure: failure(NOW) }, ['receipt']],
+      [
+         'with an open failure',
+         { importFailure: failure() },
+         ['receipt', 'send'],
+      ],
+      [
+         'with a dismissed failure',
+         { importFailure: failure(NOW) },
+         ['receipt', 'send'],
+      ],
+      ['no longer tracked', { trackedOrder: null }, ['receipt']],
    ])('%s', (_, overrides, kinds) => {
       expect(kindsOf(pendingOrder(overrides))).toEqual(kinds);
-      // Nor does it ask for a link while it can't be recorded.
       expect(
          kindsOf(
             pendingOrder({ ...overrides, positions: [unlinkedItem('Mug')] }),
          ),
-      ).toEqual(kinds.map(() => 'unlinked'));
+      ).toEqual(kinds.length ? ['unlinked', ...kinds] : []);
    });
 });
 
@@ -151,13 +189,13 @@ const partlySent = (overrides: Partial<FullOrder> = {}) =>
    });
 
 describe('a recorded order with items to send', () => {
-   it('waits for a parcel since it was recorded', () => {
+   it('waits for a parcel since it was placed', () => {
       expect(tasksOf(partlySent(), NOW)).toEqual([
          {
             ...ofOrder,
             kind: 'send',
             items: [{ title: 'Mug', quantity: 2 }],
-            waitingSinceAt: RECORDED_AT,
+            waitingSinceAt: PLACED_AT,
          },
       ]);
    });
@@ -207,7 +245,7 @@ describe('a recorded order the channel cancelled items of', () => {
             ...ofOrder,
             kind: 'send',
             items: [{ title: 'Mug', quantity: 2 }],
-            waitingSinceAt: RECORDED_AT,
+            waitingSinceAt: PLACED_AT,
          },
       ]);
    });
@@ -227,6 +265,15 @@ describe('a recorded order the channel cancelled items of', () => {
             waitingSinceAt: sourceCancelledAt,
          },
       ]);
+   });
+
+   it('needs a refund, but no parcel, while it is on hold', () => {
+      const order = recordedOrder({
+         fulfillment: shipping('SUSPENDED'),
+         positions: [item('Mug', { sourceQuantity: 2 }), delivery(1000)],
+      });
+
+      expect(kindsOf(order)).toEqual(['refund']);
    });
 
    it('neither refunds nor sends a cancelled gift', () => {
@@ -259,7 +306,7 @@ it.each([
    ['neither', { firstName: null, lastName: null }, null],
 ])('names a buyer with %s', (_, contact, name) => {
    expect(
-      tasksOf(pendingOrder({ buyer: buyer(contact) }), NOW).map((t) => t.buyer),
+      tasksOf(sentOrder({ buyer: buyer(contact) }), NOW).map((t) => t.buyer),
    ).toEqual([name]);
 });
 

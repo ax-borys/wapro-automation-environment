@@ -1,93 +1,133 @@
-import { notSyncedSince } from '@wae/kernel';
-import { format } from 'date-fns';
 import type {
-   OfferSales,
+   Channel,
+   OfferStock,
    Overview,
    Task,
    TaskKind,
-} from '@/entities/overview';
-import { isRunningOut, isSoldOut } from '@/entities/overview';
-import { formatAge, plural } from '@/lib/format';
+} from '@wae/contract';
+import { isStockOld, notSyncedSince } from '@wae/kernel';
+import { connectedChannels } from '@/entities/channel';
+import { formatAge, formatMoment, plural } from '@/lib/format';
 
 export type CheckId = 'sync' | 'sold-out' | 'running-out' | TaskKind;
 
 /** What a problem is about, to list it. */
 export type Subject =
    | { type: 'tasks'; tasks: Array<Task> }
-   | { type: 'offers'; offers: Array<OfferSales> }
+   | { type: 'offers'; offers: Array<OfferStock> }
    | { type: 'channels' };
 
-export type Check = {
+export type Problem = {
    id: CheckId;
-   /** 0 = it's fine. */
+   state: 'problem';
    count: number;
-   /** The part worth knowing first. Empty when it's fine. */
+   /** The part worth knowing first. */
    detail: string;
    subject: Subject;
 };
 
-/** The ones that wait longest first. */
-export const oldestFirst = (tasks: Array<Task>): Array<Task> =>
-   tasks.toSorted((a, b) => a.since.getTime() - b.since.getTime());
+export type Check =
+   | Problem
+   /**
+    * unknown = nothing was found, but the data is too old to say it's fine.
+    * not-connected = there's no shop to sync.
+    */
+   | { id: CheckId; state: 'loading' | 'fine' | 'unknown' | 'not-connected' };
 
-function checkSync({ channels, at }: Overview): Check {
+/** What the checks look at. null = not loaded yet. */
+export type Facts = {
+   channels: Array<Channel> | null;
+   /** What waits longest first. */
+   tasks: Array<Task> | null;
+   stock: Pick<Overview, 'lowStock' | 'stockSyncedAt'> | null;
+   now: Date;
+};
+
+const problemOf = (
+   id: CheckId,
+   count: number,
+   detail: string,
+   subject: Subject,
+): Problem => ({ id, state: 'problem', count, detail, subject });
+
+function checkSync({ channels, now }: Facts): Check {
+   if (!channels) {
+      return { id: 'sync', state: 'loading' };
+   }
+
+   if (!connectedChannels(channels).length) {
+      return { id: 'sync', state: 'not-connected' };
+   }
+
    const late = channels.flatMap((channel) => {
-      const since = notSyncedSince(channel, at);
+      const since = notSyncedSince(channel, now);
 
-      return since ? [`${channel.name}, since ${format(since, 'd MMM, HH:mm')}`] : [];
+      return since ? [`${channel.name}, since ${formatMoment(since)}`] : [];
    });
 
-   return {
-      id: 'sync',
-      count: late.length,
-      detail: late.join('; '),
-      subject: { type: 'channels' },
-   };
+   return late.length
+      ? problemOf('sync', late.length, late.join('; '), { type: 'channels' })
+      : { id: 'sync', state: 'fine' };
 }
 
-function checkTasks({ tasks, at }: Overview, kind: TaskKind): Check {
-   const own = oldestFirst(tasks.filter((task) => task.kind === kind));
+function checkTasks({ tasks, now }: Facts, kind: TaskKind): Check {
+   if (!tasks) {
+      return { id: kind, state: 'loading' };
+   }
 
-   return {
-      id: kind,
-      count: own.length,
-      detail: own.length ? `Oldest waits ${formatAge(own[0].since, at)}` : '',
-      subject: { type: 'tasks', tasks: own },
-   };
+   const own = tasks.filter((task) => task.kind === kind);
+
+   return own.length
+      ? problemOf(
+           kind,
+           own.length,
+           `Oldest waits ${formatAge(own[0].waitingSinceAt, now)}`,
+           { type: 'tasks', tasks: own },
+        )
+      : { id: kind, state: 'fine' };
 }
 
-function checkSoldOut({ offers }: Overview): Check {
-   const soldOut = offers.month.filter(isSoldOut);
+function checkStock(
+   { stock, now }: Facts,
+   id: 'sold-out' | 'running-out',
+): Check {
+   if (!stock) {
+      return { id, state: 'loading' };
+   }
 
-   return {
-      id: 'sold-out',
-      count: soldOut.length,
-      detail: soldOut[0]?.title ?? '',
-      subject: { type: 'offers', offers: soldOut },
-   };
-}
+   const isSoldOut = id === 'sold-out';
+   const offers = stock.lowStock.filter(
+      (offer) => (offer.stock === 0) === isSoldOut,
+   );
 
-function checkRunningOut({ offers }: Overview): Check {
-   const low = offers.month.filter(isRunningOut);
-   const days = Math.min(...low.map(({ daysLeft }) => daysLeft ?? Infinity));
+   if (!offers.length) {
+      return {
+         id,
+         state: isStockOld(stock.stockSyncedAt, now) ? 'unknown' : 'fine',
+      };
+   }
 
-   return {
-      id: 'running-out',
-      count: low.length,
-      detail: low.length ? `First one in ${plural(Math.max(1, days), 'day')}` : '',
-      subject: { type: 'offers', offers: low },
-   };
+   const days = Math.min(...offers.map(({ daysLeft }) => daysLeft ?? Infinity));
+
+   return problemOf(
+      id,
+      offers.length,
+      isSoldOut
+         ? offers[0].title
+         : `First one in ${plural(Math.max(1, days), 'day')}`,
+      { type: 'offers', offers },
+   );
 }
 
 /** Always the same nine in the same order, so each keeps its place. */
-export const checksOf = (overview: Overview): Array<Check> => [
-   checkSync(overview),
-   checkTasks(overview, 'failure'),
-   checkTasks(overview, 'unlinked'),
-   checkSoldOut(overview),
-   checkRunningOut(overview),
-   checkTasks(overview, 'refund'),
-   checkTasks(overview, 'receipt'),
-   checkTasks(overview, 'invoice'),
-   checkTasks(overview, 'send'),
+export const checksOf = (facts: Facts): Array<Check> => [
+   checkSync(facts),
+   checkTasks(facts, 'failure'),
+   checkTasks(facts, 'unlinked'),
+   checkStock(facts, 'sold-out'),
+   checkStock(facts, 'running-out'),
+   checkTasks(facts, 'refund'),
+   checkTasks(facts, 'receipt'),
+   checkTasks(facts, 'invoice'),
+   checkTasks(facts, 'send'),
 ];

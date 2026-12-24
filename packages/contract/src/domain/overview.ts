@@ -11,7 +11,7 @@ export const TASK_KINDS = [
    'refund',
    'receipt',
    'invoice',
-   /** Recorded, but some items have no parcel. */
+   /** Some items have no parcel, whether the order is recorded or not. */
    'send',
 ] as const;
 

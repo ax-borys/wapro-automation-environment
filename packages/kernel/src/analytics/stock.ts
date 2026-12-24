@@ -1,7 +1,11 @@
 import type { OfferStock } from '@wae/contract';
+import { toSeconds } from '@wae/lib';
 
 /** With fewer days of stock than this, it's time to order. */
 const LOW_STOCK_DAYS = 5;
+
+/** WAPRO's stock is copied every 15 minutes, so four copies were missed. */
+const STOCK_OLD_AFTER_MS = toSeconds('1h') * 1000;
 
 /** A product linked to an offer. */
 export type LinkedStock = {
@@ -50,3 +54,11 @@ export const isLowStock = ({
 }: Pick<OfferStock, 'stock' | 'daysLeft'>): boolean =>
    stock === 0 ||
    (stock !== null && daysLeft !== null && daysLeft < LOW_STOCK_DAYS);
+
+/**
+ * Whether the stock can't be relied on: it was copied from WAPRO too long ago,
+ * or never (null).
+ */
+export const isStockOld = (stockSyncedAt: Date | null, now: Date): boolean =>
+   stockSyncedAt === null ||
+   now.getTime() - stockSyncedAt.getTime() > STOCK_OLD_AFTER_MS;

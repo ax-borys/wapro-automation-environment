@@ -532,7 +532,9 @@ What several pages show is in one store that all of them load into and read from
 
 **Which data wins:**
 
-- **Of two loads, the one asked for later,** whichever answer arrives first (`lib/latest.ts`). Going by arrival, a slow old answer would undo a newer one.
+- **Of two loads, the one asked for later,** whichever answer arrives first (`lib/latest.ts`). Going by arrival, a slow old answer would undo a newer one. For the channels and the offers that also decides which ones are in the list (`createLatestList()`): otherwise a new channel would be missing until the next load.
+- **A load that fails doesn't count:** an older answer that arrives after it is shown.
+- **An offer that came with an order while the offers were loading stays,** also when their answer doesn't have it: it may have been read before.
 - **A change made here wins over every load asked for before it,** for the order's data and for its place on the lists. So changes are sent at once and never wait for a load.
 - **Only real changes count as made here.** An order that was only loaded doesn't: otherwise one a colleague finished would stay on the worklist when two pages load at once.
 - **An order's copies of its offers and delivery method** follow the same rule, in every order that has them.
@@ -548,6 +550,8 @@ What several pages show is in one store that all of them load into and read from
 - A refused recording loads the whole list, not only the refused orders: what staff see is out of date anyway, and it needs no endpoint of its own.
 
 **Cards don't move under staff's hands.** A change here only puts an order on the lists it now belongs to; only a load takes one off. So a recorded order stays on the pending page, and a refunded one on the attention page, until the next load.
+
+**The work list and the channels keep when they were loaded** (`loadedAt`). The home page needs it to say how old its numbers are when it can't update, see "Loading" in `home-page.md`.
 
 **The worklist's rule exists twice:** `getWorklist()` in SQL, and `isOnWorklist()` in the kernel, because the web app has to place a changed order without asking. The tests of `getWorklist()` compare the two.
 

@@ -35,8 +35,31 @@ export function createLatest<T>() {
          latest.set(id, { at, value });
          changedAt.set(id, at);
       },
+      /** undefined = nothing known. */
+      get: (id: string): T | undefined => latest.get(id)?.value,
       /** What was changed here since the moment. Loads don't count. */
       changedSince: (start: number): Array<string> =>
          [...changedAt].flatMap(([id, at]) => (at > start ? [id] : [])),
+   };
+}
+
+/**
+ * Tells whether a whole list that arrived may be shown: not once one that was
+ * asked for later is on screen. Ask only for answers: a failed load doesn't
+ * count.
+ */
+export function createLatestList() {
+   let shownAt = 0;
+
+   return {
+      show: (askedAt: number): boolean => {
+         if (askedAt < shownAt) {
+            return false;
+         }
+
+         shownAt = askedAt;
+
+         return true;
+      },
    };
 }

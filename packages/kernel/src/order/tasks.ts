@@ -6,7 +6,6 @@ import type {
 } from '@wae/contract';
 import { chargedQuantityOf, isMissingProduct } from './charged-positions';
 import { contactNameOf } from './contact-name';
-import { isRecorded, recordBlocker } from './order-moves';
 import { leftQuantity, sentQuantity } from './parcels';
 import { isRefundNeeded, refundNeededQuantity } from './refunds';
 import { isBeforeShipping } from './shipping-status';
@@ -28,28 +27,37 @@ const productsIn = (order: FullOrder) =>
 
 type Work = Pick<Task, 'kind' | 'items' | 'waitingSinceAt'>;
 
-/** What a pending order needs before it's recorded. null = it's blocked. */
-function recordingWork(order: FullOrder): Work | null {
-   if (order.status !== 'PENDING' || recordBlocker(order) !== null) {
-      return null;
+/**
+ * Whether the order waits for something else than staff: it's on hold, or the
+ * channel removed every item.
+ */
+const isIdle = ({ fulfillment }: FullOrder): boolean =>
+   fulfillment?.status === 'SUSPENDED' || fulfillment?.status === 'CANCELLED';
+
+/** The missing links and the document of a pending order. */
+function recordingWork(order: FullOrder): Array<Work> {
+   if (order.status !== 'PENDING' || isIdle(order)) {
+      return [];
    }
 
    const unlinked = order.positions.filter((p) => isMissingProduct(p));
    const waitingSinceAt = order.placedAt;
-
-   if (unlinked.length) {
-      return {
-         kind: 'unlinked',
-         items: itemsOfTask(unlinked, chargedQuantityOf),
-         waitingSinceAt,
-      };
-   }
-
-   return {
+   const document: Work = {
       kind: order.requiredDocumentType === 'INVOICE' ? 'invoice' : 'receipt',
       items: itemsOfTask(productsIn(order), leftQuantity),
       waitingSinceAt,
    };
+
+   return unlinked.length
+      ? [
+           {
+              kind: 'unlinked',
+              items: itemsOfTask(unlinked, chargedQuantityOf),
+              waitingSinceAt,
+           },
+           document,
+        ]
+      : [document];
 }
 
 function refundWork(order: FullOrder): Work | null {
@@ -80,8 +88,7 @@ function isWaitingForParcel({ fulfillment }: FullOrder): boolean {
 
 function sendingWork(order: FullOrder, now: Date): Work | null {
    if (
-      !isRecorded(order.status) ||
-      order.recordedAt === null ||
+      order.status === 'CANCELLED' ||
       !isWaitingForParcel(order) ||
       !isTracked(order.trackedOrder, now)
    ) {
@@ -97,18 +104,20 @@ function sendingWork(order: FullOrder, now: Date): Work | null {
          refundNeededQuantity(order, position),
    );
 
+   // Since it was placed, or recording a late order would make it look new.
    return items.length
-      ? { kind: 'send', items, waitingSinceAt: order.recordedAt }
+      ? { kind: 'send', items, waitingSinceAt: order.placedAt }
       : null;
 }
 
 /**
- * What staff have to do with the order: at most one thing while it's pending,
- * then maybe a refund and a parcel at once. A failed update isn't here: that's
- * a task of its own, see `taskOfFailure()`.
+ * Everything the order still needs from staff. No task hides another one: an
+ * order with a missing link also needs its document and its parcel, although
+ * the link comes first. A failed update isn't here: that's a task of its own,
+ * see `taskOfFailure()`.
  */
 export const tasksOf = (order: FullOrder, now: Date): Array<Task> =>
-   [recordingWork(order), refundWork(order), sendingWork(order, now)].flatMap(
+   [...recordingWork(order), refundWork(order), sendingWork(order, now)].flatMap(
       (work) =>
          work
             ? {

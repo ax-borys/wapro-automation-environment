@@ -8,8 +8,9 @@ import type {
    SortingState,
 } from '@tanstack/react-table';
 import { useTable } from '@tanstack/react-table';
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import type { DateRange } from 'react-day-picker';
+import { useIsMounted } from './use-is-mounted';
 
 export function useDataTable<TData extends RowData>(
    data: Array<TData>,
@@ -32,13 +33,8 @@ export function useDataTable<TData extends RowData>(
 
    const [globalFilter, setGlobalFilter] = useState('');
 
-   // False during server rendering and hydration (fixes a hydration error with
-   // pageIndex=0), true once running in the browser.
-   const isMounted = useSyncExternalStore(
-      subscribeToNothing,
-      () => true,
-      () => false,
-   );
+   // Fixes a hydration error with pageIndex=0.
+   const isMounted = useIsMounted();
 
    const [sorting, setSorting] = useState<SortingState>(
       options?.initialSortingState ?? [],
@@ -94,8 +90,6 @@ export function useDataTable<TData extends RowData>(
       setSorting,
    };
 }
-
-const subscribeToNothing = () => () => {};
 
 const sameValues = (a: Array<unknown>, b: Array<unknown>) =>
    a.length === b.length && a.every((value, i) => Object.is(value, b[i]));

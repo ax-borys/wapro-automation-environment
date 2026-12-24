@@ -2,11 +2,11 @@
 
 Part 2 of 2, the page. It needs part 1, the shared stores, merged first: see "The web app's stores" in `docs/architecture/orders.md`.
 
-Status: approved by Alex on 2026-12-24, not built yet.
+Status: approved by Alex and built on 2026-12-24.
 
 The home page shows real data instead of made-up numbers. The design stays as it is, except for the few places below where the mock had something the API doesn't.
 
-**Out of scope:** the API, the shared stores (except for one fix, see "Two loads at once") and the other pages, filters in the address, courier tracking, the lab (`/lab/home` has its own data).
+**Out of scope:** the API, the shared stores (except for one fix, see "Two loads at once", and when each was loaded, see "Loading") and the other pages, filters in the address, courier tracking, the lab (`/lab/home` has its own data).
 
 ## Where the data comes from
 
@@ -31,6 +31,7 @@ The home page shows real data instead of made-up numbers. The design stays as it
 - One update at a time. An answer with an older `calculatedAt` than the one on screen is ignored.
 - **The first update fails**, any part, with nothing to show for it yet: in place of the board, what went wrong and "Try again". No error dialog.
 - **A later one fails**, any part: the numbers stay, and the header says "Couldn't update, numbers from 14:20" (of the oldest part) with "Try again". No error dialog: it would come back every 5 minutes. The next success clears it.
+- For that time, the work list's and the channels' stores keep when they were last loaded (`loadedAt`), whichever page loaded them.
 
 ### Two loads at once
 
@@ -63,6 +64,7 @@ It shows what changed: every value moves from what's on screen to what the new a
 - **How long** depends on the difference: `200 ms + 400 ms × |to − from| / max(from, to)`. So 37 → 38 orders takes about 210 ms, and anything from zero 600 ms. A chart moves as one, with the duration of its largest change. When its highest value changes, so does its scale: then every column moves to its new height.
 - **Curve:** `cubic-bezier(0.23, 1, 0.32, 1)`, the same for a number and its chart. No stagger, no bounce.
 - **Values in between** look like real ones: whole orders, whole złoty, whole minutes. The last one is exactly the answer's.
+- **A late frame delays the motion** instead of skipping a part of it: it goes on by at most 40 ms per frame, so on a slow computer it takes longer.
 - **An answer during the motion** starts from what's on screen at that moment, not from the old target.
 - **Lists:** rows are matched by id (tasks by kind and id, deliveries by name), and only within the same period.
   - The first time, rows fade in over 200 ms with their real numbers.
@@ -92,6 +94,7 @@ Days come as `YYYY-MM-DD` and are shown as that day in any time zone of the brow
 
 - **Out of stock:** `lowStock` with `stock` 0. **Running out:** the rest of `lowStock`. Both in the order of the API, no longer from this month's best offers.
 - **When the stock is old or was never copied**, a stock check without a problem isn't "fine": it says "Stock unknown", without the green tick. One with a problem shows it as usual.
+- **Without a connected channel** (none, or all disabled) the sync check isn't "fine" either: it says "Not connected", quiet and without the green tick, and doesn't count as a problem.
 - The six about orders count the tasks by `kind`.
 - The list behind a stock check shows how many pieces are left where the best offers show the units sold.
 
@@ -108,7 +111,9 @@ The tasks are facts, so the page words them:
 | `receipt`, `invoice`, `send` | The buyer | The items |
 
 - Items are "2 × Title", with commas between them. A buyer that is null is "No name given", as on the order card.
-- One order can be in the list twice, with a refund and items to send. So a row's key is its `kind` and `id`, and the number next to "Waiting longest" counts each order once (`orderId`, or `id` without one).
+- **An order has a task for everything it needs, at once:** a missing link, its document and a parcel. None hides another one. An order on hold, or with nothing left, has none of these. A parcel waits since the order was placed.
+- "Waiting longest" has one row per order (`orderId`, or `id` without one): the buyer, the items and an icon for each thing it needs. A click leads to the page of what comes first: failure, link, refund, document, parcel. The number next to it counts the rows.
+- The list behind a check has one row per task, so its key is its `kind` and `id`.
 - "Nothing to do" shows today's recorded documents (the last row of `recording`) and orders sent (the last of `days`). "Parcels arrived" goes: WAE doesn't know it.
 
 ### Numbers and their charts
@@ -152,21 +157,21 @@ The web app tests functions, not components, so keep the logic above in function
 | T-3 | The 1st of a month | Sales against last month: one day against a whole month; the 4 weeks of refunds and parcels still have 28 columns |
 | T-4 | Today's `minutes` null; the one a week ago null | "–" without a change; the value without a change |
 | T-5 | Every kind of task, a null buyer, several items | The texts of the table |
-| T-6 | One order with `refund` and `send`; a failure with and one without an `orderId` | Different keys; the count has each order once |
+| T-6 | One order with `refund` and `send`; a failure with and one without an `orderId` | Different keys; one row per order, that starts with what comes first |
 | T-7 | `lowStock` with stock 0 and with 3 days left | One in each stock check, in the API's order |
 | T-8 | No low stock, `stockSyncedAt` 10 minutes ago, 61 minutes ago, null | Fine; unknown; unknown |
 | T-9 | Low stock, and the stock is old | The problem is shown |
 | T-10 | 6 delivery methods; 4; none | 4 and "Other", shares of all orders; 4; the empty text |
-| T-11 | No channels; all disabled; one late | "No shop connected" twice; the sync check |
+| T-11 | No channels; all disabled; one late | "No shop connected" and a sync check that says "Not connected", twice; the sync check has a problem |
 | T-12 | An answer older than the one shown; a failed update; a success after it | Ignored; the numbers and a note; the note is gone |
 | T-13 | `isStockOld`: exactly an hour, a second more, null | false, true, true |
 | T-14 | The empty overview for `2026-12-23T13:20Z` | 24 hours, 53 days, 14 recording days, 7 × 24 zeros, no offers; passes `overviewSchema` |
 | T-15 | Duration of 0 → 0, 37 → 38, 0 → 5, 5 → 0, 100 → 50 | No motion; about 210 ms; 600; 600; 400 |
 | T-16 | A value at the start, in between and at the end of the motion | `from`; a whole number between the two; exactly `to` |
 | T-17 | Rows before and after: one kept, one new, one gone, order changed; then another period | Kept rows start from their old numbers, the new one from its own; another period starts from its own numbers |
-| T-18 | 10 orders wait for a receipt; one is recorded, through the store | 9 receipts and one to send, without a request |
-| T-19 | An unlinked order; its offer gets a product (`setOfferItems()`) | From "not linked" to "receipts" |
-| T-20 | A failure of an order that waits for a receipt is dismissed | From "not saved" to "receipts" |
+| T-18 | 10 orders wait for a receipt; one is recorded, through the store | From 10 receipts and 10 to send to 9 receipts and 10 to send, without a request |
+| T-19 | An unlinked order; its offer gets a product (`setOfferItems()`) | No longer "not linked"; still in "receipts" |
+| T-20 | A failure of an order that waits for a receipt is dismissed | No longer "not saved"; still in "receipts" |
 | T-21 | A work list with every kind of task, one order on both of its lists, one refunded here and still on the list | Each check counts exactly the orders that still need it, so not the refunded one; the longest waiting is first |
 | T-22 | Two loads of the channels, the later one with a new channel; the older answer arrives last. The same with offers | The new one stays in the list |
 | T-23 | The later of two loads fails, then the older answer arrives | The older answer is shown |

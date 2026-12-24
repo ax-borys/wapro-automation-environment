@@ -1,3 +1,7 @@
+'use client';
+
+import { useMovingParts } from '@/hooks/use-motion';
+import { useShown } from '@/hooks/use-rows';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip';
 import { ChartNumbers } from './chart-numbers';
@@ -14,6 +18,9 @@ export type HeatMapRow = {
    }>;
 };
 
+/** An empty cell is still there. */
+const opacityOf = (share: number) => 0.06 + share * 0.94;
+
 /** The higher the value, the stronger the colour. */
 export function HeatMap({
    caption,
@@ -27,6 +34,22 @@ export function HeatMap({
    const max = Math.max(
       1,
       ...rows.flatMap(({ cells }) => cells.map(({ value }) => value)),
+   );
+   const cellRef = useMovingParts(
+      {
+         to: Object.fromEntries(
+            rows.flatMap((row) =>
+               row.cells.map(({ name, value }) => [
+                  `${row.name} ${name}`,
+                  value / max,
+               ]),
+            ),
+         ),
+         shown: useShown(caption),
+      },
+      (cell, share) => {
+         cell.style.opacity = String(opacityOf(share));
+      },
    );
 
    return (
@@ -42,8 +65,9 @@ export function HeatMap({
                         <TooltipTrigger asChild>
                            <span className="relative flex-1 outline-offset-1 outline-chart hover:outline-2">
                               <span
+                                 ref={cellRef(`${row.name} ${name}`)}
                                  className="absolute inset-0 rounded-[3px] bg-chart"
-                                 style={{ opacity: 0.06 + (value / max) * 0.94 }}
+                                 style={{ opacity: opacityOf(value / max) }}
                               />
                            </span>
                         </TooltipTrigger>

@@ -2,6 +2,7 @@ export * from './api/orders';
 export * from './hooks/use-dismiss-failure';
 export * from './hooks/use-order-changes';
 export * from './hooks/use-record-orders';
+export * from './hooks/use-tasks';
 export { changeOrders, loadOrders } from './load-orders';
 export * from './load-work-list';
 export { useOrdersStore } from './orders.store';

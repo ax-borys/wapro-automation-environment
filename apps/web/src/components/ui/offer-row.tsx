@@ -1,8 +1,8 @@
 import { ImageIcon } from '@phosphor-icons/react';
+import type { OfferStock } from '@wae/contract';
+import { isLowStock } from '@wae/kernel';
 import Image from 'next/image';
 import Link from 'next/link';
-import type { OfferSales } from '@/entities/overview';
-import { isRunningOut, isSoldOut } from '@/entities/overview';
 import { plural } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Badge } from './badge';
@@ -35,19 +35,19 @@ export const OfferPicture = ({
    </span>
 );
 
-/** Says nothing while there's enough. */
+/** Says nothing while there's enough, or when no product is linked. */
 export function StockNote({
    offer,
    className,
 }: {
-   offer: OfferSales;
+   offer: OfferStock;
    className?: string;
 }) {
-   const soldOut = isSoldOut(offer);
-
-   if (!soldOut && !isRunningOut(offer)) {
+   if (!isLowStock(offer)) {
       return null;
    }
+
+   const soldOut = offer.stock === 0;
 
    return (
       <Badge
@@ -64,15 +64,17 @@ export function StockNote({
    );
 }
 
-/** An offer in a list of the best ones: its place, and how many were sold. */
+/** An offer in a list: its place, and at the end the number the list is about. */
 export const OfferRow = ({
    offer,
    place,
    href,
+   children,
 }: {
-   offer: OfferSales;
+   offer: OfferStock;
    place: number;
    href: string;
+   children: React.ReactNode;
 }) => (
    <Link
       href={href}
@@ -86,6 +88,8 @@ export const OfferRow = ({
          {offer.title}
       </span>
       <StockNote offer={offer} />
-      <span className="font-semibold tabular-nums">{offer.units}</span>
+      <span className="font-semibold whitespace-nowrap tabular-nums">
+         {children}
+      </span>
    </Link>
 );

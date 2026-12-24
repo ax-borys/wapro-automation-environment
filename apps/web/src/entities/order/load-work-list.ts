@@ -11,6 +11,7 @@ import {
 
 async function load(): Promise<void> {
    const askedAt = nextMoment();
+   const loadedAt = new Date();
    const [worklist, { toRefund, failures }] = await Promise.all([
       fetchWorklist(finishedSince()),
       fetchAttention(),
@@ -29,6 +30,7 @@ async function load(): Promise<void> {
          failures: failures.filter(({ id }) => !dismissed.includes(id)),
       },
       latestOrders.changedSince(askedAt),
+      loadedAt,
    );
 }
 

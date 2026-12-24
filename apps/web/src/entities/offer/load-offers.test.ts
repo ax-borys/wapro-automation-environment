@@ -27,6 +27,24 @@ const linksOfOrder = () =>
          ({ productId, quantity }) => ({ productId, quantity }),
       );
 
+const cupOffer = { ...mugOffer([]), id: 'offer-cup', title: 'cup' };
+const offerIds = () =>
+   useOffersStore.getState().offers?.map(({ id }) => id);
+
+/** Two loads: the later one also has a new offer. */
+function loadTwice() {
+   const [older, newer] = [
+      Promise.withResolvers<Array<OfferModel>>(),
+      Promise.withResolvers<Array<OfferModel>>(),
+   ];
+
+   vi.mocked(fetchOffers)
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise);
+
+   return { older, newer, loading: [loadOffers(), loadOffers()] };
+}
+
 beforeEach(() => {
    useOffersStore.setState({ offers: null });
    useOrdersStore.setState({ orders: {} });
@@ -95,4 +113,60 @@ describe('loadOffers()', () => {
       ]);
       expect(linksOfOrder()).toEqual([{ productId: 'mine', quantity: 2 }]);
    });
+
+   it('keeps a new offer when an older answer arrives last', async () => {
+      const { older, newer, loading } = loadTwice();
+
+      newer.resolve([mugOffer([]), cupOffer]);
+      await loading[1];
+      older.resolve([mugOffer([])]);
+      await loading[0];
+
+      expect(offerIds()).toEqual(['offer-mug', 'offer-cup']);
+   });
+
+   it('shows an older answer when the later load failed', async () => {
+      const { older, newer, loading } = loadTwice();
+
+      newer.reject(new Error('No.'));
+      await expect(loading[1]).rejects.toThrow('No.');
+      older.resolve([mugOffer([])]);
+      await loading[0];
+
+      expect(offerIds()).toEqual(['offer-mug']);
+   });
+
+   it.each([
+      ['the first', null],
+      ['a later', [mugOffer([])]],
+   ])(
+      'keeps an unknown offer of orders that arrived during %s load',
+      async (_, before) => {
+         const answer = Promise.withResolvers<Array<OfferModel>>();
+
+         useOffersStore.setState({ offers: before });
+         vi.mocked(fetchOffers).mockReturnValueOnce(answer.promise);
+
+         const loading = loadOffers();
+
+         await loadOrders(() =>
+            Promise.resolve([
+               fullOrder({ id: 'other', positions: [item('cup', {}, [])] }),
+            ]),
+         );
+         await linkOffer('offer-cup', linked('mine'));
+         answer.resolve([mugOffer([])]);
+         await loading;
+
+         expect(useOffersStore.getState().offers).toMatchObject([
+            { id: 'offer-mug', items: [] },
+            { id: 'offer-cup', items: [{ id: 'mine' }] },
+         ]);
+
+         // The next answer is newer than those orders.
+         vi.mocked(fetchOffers).mockResolvedValueOnce([mugOffer([])]);
+         await loadOffers();
+         expect(offerIds()).toEqual(['offer-mug']);
+      },
+   );
 });

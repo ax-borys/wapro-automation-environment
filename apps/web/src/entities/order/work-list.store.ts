@@ -22,8 +22,14 @@ export type WorkList = {
 type WorkListStore = {
    /** null = not loaded yet. The orders themselves are in the orders store. */
    workList: WorkList | null;
+   /** When the list was asked for. null = not loaded yet. */
+   loadedAt: Date | null;
    /** Shows an answer, but orders changed here since then by the rules. */
-   setWorkList: (answer: WorkList, changedIds: Array<OrderId>) => void;
+   setWorkList: (
+      answer: WorkList,
+      changedIds: Array<OrderId>,
+      loadedAt: Date,
+   ) => void;
    /** Puts changed orders on the lists they now belong to. None goes. */
    addChanged: (ids: Array<OrderId>) => void;
    removeFailure: (id: OpenFailure['id']) => void;
@@ -77,9 +83,11 @@ function settle(
 
 export const useWorkListStore = create<WorkListStore>()((set) => ({
    workList: null,
-   setWorkList: (answer, changedIds) =>
+   loadedAt: null,
+   setWorkList: (answer, changedIds, loadedAt) =>
       set(({ workList }) => ({
          workList: settle(workList ?? NOTHING, answer, changedIds),
+         loadedAt,
       })),
    addChanged: (ids) =>
       set(({ workList }) => ({

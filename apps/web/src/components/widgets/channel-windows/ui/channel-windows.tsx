@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { PageSection } from '@/components/ui/page';
 import {
+   connectedChannels,
    loadChannels,
    saveChannelWindows,
    useChannelsStore,
@@ -52,7 +53,7 @@ export function ChannelWindows() {
       loadChannels().catch(raiseError);
    }, [raiseError]);
 
-   const connected = channels?.filter((c) => c.disabledAt === null) ?? [];
+   const connected = connectedChannels(channels ?? []);
 
    // An account becomes a channel with its first sync.
    if (!connected.length) {

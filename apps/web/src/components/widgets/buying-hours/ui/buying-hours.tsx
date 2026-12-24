@@ -11,7 +11,10 @@ const FIRST_HOUR = 7;
 const TICK_EVERY = 4;
 
 export function BuyingHours({ className }: { className?: string }) {
-   const { ordersByHour } = useOverview();
+   const {
+      overview: { ordersByHour },
+      isLoading,
+   } = useOverview();
    const rows = ordersByHour.map((hours, weekday) => ({
       name: WEEKDAYS[weekday],
       cells: hours.slice(FIRST_HOUR).map((orders, i) => {
@@ -28,7 +31,7 @@ export function BuyingHours({ className }: { className?: string }) {
    }));
 
    return (
-      <BoardCell className={className}>
+      <BoardCell className={className} aria-busy={isLoading}>
          <BoardCellHeader title="When buyers order">last 4 weeks</BoardCellHeader>
          <HeatMap
             caption="Orders by weekday and hour, last 4 weeks"
