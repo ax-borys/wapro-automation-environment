@@ -8,6 +8,7 @@ import './config/init-allegro-storage';
 
 import { serve } from '@hono/node-server';
 import { app } from './app';
+import { startProductsJob } from './product/products-job';
 import { startSyncJob } from './sync/sync-job';
 
 export type { ApiError, ApiResponse, AppType } from './app';
@@ -24,6 +25,7 @@ serve(
    },
    (info) => {
       void startSyncJob();
+      void startProductsJob();
       console.log(
          `Server is running on http://${process.env.API_HOST}:${info.port}`,
       );

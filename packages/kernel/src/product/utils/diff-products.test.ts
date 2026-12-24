@@ -11,6 +11,7 @@ describe('diff-products.ts: diffProducts()', () => {
          name: 'Name of product',
          tax: 23,
          externalId: 'external-1',
+         syncedAt: null,
       };
 
       const result = diffProducts({ ...product }, product);
@@ -27,6 +28,7 @@ describe('diff-products.ts: diffProducts()', () => {
          name: 'Name of product',
          tax: 23,
          externalId: 'external-1',
+         syncedAt: null,
       };
 
       const result = diffProducts(
@@ -46,6 +48,7 @@ describe('diff-products.ts: diffProducts()', () => {
          name: 'Name of product',
          tax: 23,
          externalId: 'external-1',
+         syncedAt: null,
       };
 
       const result = diffProducts({}, product);
@@ -62,6 +65,7 @@ describe('diff-products.ts: diffProducts()', () => {
          name: 'Name of product',
          tax: 23,
          externalId: 'external-1',
+         syncedAt: null,
       };
 
       const anotherProduct: Product = {
@@ -72,6 +76,7 @@ describe('diff-products.ts: diffProducts()', () => {
          name: 'Name of another product',
          tax: 8,
          externalId: 'external-2',
+         syncedAt: new Date('2026-12-01T10:00:00Z'),
       };
 
       const result = diffProducts(anotherProduct, product);
@@ -91,6 +96,7 @@ describe('diff-products.ts: diffProducts()', () => {
          name: 'Name of product',
          tax: 23,
          externalId: 'external-1',
+         syncedAt: null,
       };
 
       const anotherProduct: Partial<Product> = {
@@ -115,6 +121,7 @@ describe('diff-products.ts: diffProducts()', () => {
          name: 'Name of product',
          tax: 23,
          externalId: 'external-1',
+         syncedAt: null,
       };
 
       const anotherProduct: Partial<Product> = {

@@ -2,6 +2,7 @@ import cloudflare from '@cloudflare/oxlint-config';
 import { defineConfig } from 'oxlint';
 
 const domainPackages = [
+   'analytics',
    'order',
    'offer',
    'product',

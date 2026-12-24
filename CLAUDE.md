@@ -10,7 +10,7 @@ TypeScript (ESM) in pnpm workspaces: Hono, Next.js, Drizzle on SQLite (the app's
 
 - `apps/api` – validates input, opens transactions and combines packages
 - `apps/web` – the dashboard, with its own `AGENTS.md`; takes API types from `@wae/api-types`
-- `packages/{order,offer,product,channel,receipt,invoice}` – domain packages; they never import each other or a sales channel adapter. Add a new one to `domainPackages` in `oxlint.config.ts`, which enforces the boundaries
+- `packages/{analytics,order,offer,product,channel,receipt,invoice}` – domain packages; they never import each other or a sales channel adapter. Add a new one to `domainPackages` in `oxlint.config.ts`, which enforces the boundaries
 - `packages/kernel` – pure business rules, and any rule two domain packages need; no database, usable in the web app
 - `packages/lib` – helpers with no domain knowledge
 - `packages/contract` – every entity schema with its type, and the sales channel adapter contract; take them from here, never redefine them

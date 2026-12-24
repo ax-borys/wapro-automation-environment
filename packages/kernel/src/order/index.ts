@@ -1,4 +1,6 @@
 export * from './channel-cancellation';
+export * from './charged-positions';
+export * from './contact-name';
 export * from './order-moves';
 export * from './late-sync';
 export * from './parcels';
@@ -9,5 +11,6 @@ export * from './removals';
 export * from './returns';
 export * from './shipping-status';
 export * from './staff-rules';
+export * from './tasks';
 export * from './tracking';
 export * from './windows';

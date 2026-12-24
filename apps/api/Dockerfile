@@ -10,6 +10,7 @@ COPY apps/api/package.json apps/api/package.json
 
 COPY packages/contract/package.json packages/contract/package.json
 COPY packages/error/package.json packages/error/package.json
+COPY packages/analytics/package.json packages/analytics/package.json
 COPY packages/channel/package.json packages/channel/package.json
 COPY packages/product/package.json packages/product/package.json
 COPY packages/order/package.json packages/order/package.json

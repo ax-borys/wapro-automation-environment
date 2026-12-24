@@ -4,6 +4,7 @@ export * from './utils/chunk-ranges';
 export * from './utils/create-compare-entity';
 export * from './utils/distribute-number';
 export * from './utils/env';
+export * from './utils/median';
 export * from './utils/money';
 export * from './utils/is-unique';
 export * from './utils/new-id';

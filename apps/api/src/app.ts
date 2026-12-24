@@ -10,6 +10,7 @@ import { channel } from './channel';
 import { mock } from './mock';
 import { product } from './product';
 import { order } from './order';
+import { overview } from './overview';
 import { allegroRoutes } from './allegro';
 import { codeToStatus } from '@wae/error';
 import type { HandledStatusCodes } from '@wae/error';
@@ -47,6 +48,7 @@ export const app = new Hono()
    .route('/offer', offer)
    .route('/product', product)
    .route('/order', order)
+   .route('/overview', overview)
    .route('/channel', channel)
    .route('/mock', mock)
    .route('/allegro', allegroRoutes)

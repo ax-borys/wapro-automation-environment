@@ -1,9 +1,6 @@
-import type { FakeAccount } from '@wae/allegro/testing';
 import { fakeAllegro, rawOrder, rawShipment } from '@wae/allegro/testing';
 import { channelsTable, db } from '@wae/db';
-import { recordingCopyOf } from '@wae/kernel';
 import { newId } from '@wae/lib';
-import { getOrders } from '@wae/order';
 import { checkWapro, WaproError } from '@wae/wapro';
 import { sql } from 'drizzle-orm';
 import { testClient } from 'hono/testing';
@@ -11,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { app } from '../app';
 import { addAllegroUser } from '../test/allegro';
 import { parseErrorBody } from '../test/error-body';
+import { connect, linkOffers, record, seen, sync } from '../test/orders';
 
 vi.mock('@wae/wapro', { spy: true });
 
@@ -22,47 +20,6 @@ const START_OF_TIME = { query: { finishedSince: '2026-01-01T00:00:00.000Z' } };
 const worklist = async () =>
    (await (await order.worklist.$get(START_OF_TIME)).json()).data ?? [];
 const attention = async () => (await (await order.attention.$get()).json()).data;
-const sync = async () => (await (await order.sync.$post()).json()).data;
-
-/** A connected account whose orders the test can change. */
-function connect(
-   name: string,
-   orders: FakeAccount['orders'],
-   overrides: Parameters<typeof addAllegroUser>[1] = {},
-): FakeAccount {
-   return {
-      token: addAllegroUser(name, overrides).accessToken ?? '',
-      offers: ['offer-1', 'offer-2'],
-      orders,
-      shipments: {},
-   };
-}
-
-/** Links every offer to a product, so orders can be recorded. */
-async function linkOffers() {
-   const products = (await (await client.product.$get()).json()).data ?? [];
-   const offers = (await (await client.offer.$get()).json()).data ?? [];
-
-   for (const { id: offerId } of offers) {
-      await client.offer.items.$put({
-         json: { offerId, items: [{ productId: products[0].id, quantity: 1 }] },
-      });
-   }
-}
-
-/** What the web app sends along when it records the order. */
-const seen = (orderId: string) =>
-   db.transaction(async (tx) =>
-      (await getOrders(tx, [orderId])).map((shown) => recordingCopyOf(shown)),
-   );
-
-const record = async (orderId: string, fiscalNumber = 'W000001') =>
-   order.record.$post({
-      json: {
-         orders: await seen(orderId),
-         receipts: [{ orderId, fiscalNumber }],
-      },
-   });
 
 /** One order of alice's, pulled and ready to be recorded. */
 async function pulledOrder() {

@@ -1,17 +1,14 @@
 import {
+   isMissingProduct,
    leftQuantity,
+   productsOfPosition,
    refundNeededQuantity,
    refundedQuantity,
 } from '@wae/kernel';
 import { formatGrosze } from '@wae/lib';
 import type React from 'react';
 import type { OrderModel, PositionModel } from '@/entities/order';
-import {
-   isMissingProduct,
-   offerUrl,
-   productsOfPosition,
-   vatOfPosition,
-} from '@/entities/order';
+import { offerUrl, vatOfPosition } from '@/entities/order';
 import {
    Table,
    TableBody,

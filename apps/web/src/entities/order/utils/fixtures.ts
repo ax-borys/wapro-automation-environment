@@ -12,6 +12,7 @@ export const product = (id: string, tax: Product['tax'] = 23): Product => ({
    imgSrc: null,
    tax,
    stock: 10,
+   syncedAt: null,
 });
 
 /** Two items at 20.00, linked to one product with 23% VAT. */

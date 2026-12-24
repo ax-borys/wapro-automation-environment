@@ -7,6 +7,7 @@ import {
    ordersTable,
    productsTable,
 } from '@wae/db';
+import type { Db } from '@wae/db';
 import { newId } from '@wae/lib';
 
 type ChannelInsert = typeof channelsTable.$inferInsert;
@@ -14,6 +15,9 @@ type ContactInsert = typeof contactsTable.$inferInsert;
 type OfferInsert = typeof offersTable.$inferInsert;
 type OrderInsert = typeof ordersTable.$inferInsert;
 type ProductInsert = typeof productsTable.$inferInsert;
+
+/** The database, or a transaction: one saves many rows much faster. */
+export type SeedTarget = Pick<Db, 'insert'>;
 
 export async function seedChannel(overrides: Partial<ChannelInsert> = {}) {
    const [channel] = await db
@@ -31,8 +35,11 @@ export async function seedChannel(overrides: Partial<ChannelInsert> = {}) {
 }
 
 /** A contact with its own address. */
-export async function seedContact(overrides: Partial<ContactInsert> = {}) {
-   const [address] = await db
+export async function seedContact(
+   overrides: Partial<ContactInsert> = {},
+   target: SeedTarget = db,
+) {
+   const [address] = await target
       .insert(addressesTable)
       .values({
          id: newId(),
@@ -42,7 +49,7 @@ export async function seedContact(overrides: Partial<ContactInsert> = {}) {
          city: 'Warszawa',
       })
       .returning();
-   const [contact] = await db
+   const [contact] = await target
       .insert(contactsTable)
       .values({
          id: newId(),
@@ -60,9 +67,10 @@ export async function seedContact(overrides: Partial<ContactInsert> = {}) {
 export async function seedOrder(
    channelId: string,
    overrides: Partial<OrderInsert> = {},
+   target: SeedTarget = db,
 ) {
-   const buyerId = overrides.buyerId ?? (await seedContact()).id;
-   const [order] = await db
+   const buyerId = overrides.buyerId ?? (await seedContact({}, target)).id;
+   const [order] = await target
       .insert(ordersTable)
       .values({
          id: newId(),

@@ -1,6 +1,6 @@
 # Home page
 
-Status: the page is built, its numbers are made up. **Don't deploy it before they're real.** Branch: `feature/home-page`. Next: agree on the analytics (see "Open questions").
+Status: the page is built and `GET /overview` gives the real numbers, but the page still shows made-up ones. **Don't deploy it before they're connected.** Next: connect them.
 
 ## What it's for
 
@@ -19,38 +19,47 @@ The design is "Crown" (31) from the lab: `/lab/home` in dev mode has all the var
 
 `app/page.tsx` only lays out the widgets: `overview-header`, `work-overview`, `sales-overview`, `best-offers`, `buying-hours` and `delivery-share`. They share the period through `usePeriodStore`.
 
-Every widget reads `useOverview()` of `entities/overview`. The `Overview` type is the list of what the page needs, already worked out: the widgets only show it. To make the page real, replace the mock behind that hook, add a loading state, and delete `entities/overview/mock.ts` and `public/mock` (two widget tests use the mock too).
+Every widget reads `useOverview()` of `entities/overview`. The `Overview` type is the list of what the page needs, already worked out: the widgets only show it.
 
-## Where the numbers can come from
+To make the page real:
 
-| On the page | We have | Missing |
-|---|---|---|
-| Not syncing, not saved, refunds, not linked, receipts, invoices, to send | Everything: channels, failures and orders. The other pages already show them | One request for the page |
-| Sales, orders, average order, months, buying hours | `orders.placedAt` and `total` | What counts as a sale |
-| Refunded | `refunds.amount` and `createdAt` (when staff entered it) | – |
-| Recorded in | `orders.placedAt` and `recordedAt` | Whether it's the average or the middle order |
-| Orders sent by day | `fulfillments.shippedAt` | – |
-| How orders leave | `fulfillments.deliveryMethodId` | – |
-| Best offers | `positions` with their `offerId` | – |
-| Out of stock, running out | `products.stock` from WAPRO, and the products linked to an offer | Regular syncing: it's copied only when someone opens a page that lists products. Which stock counts, and how a set of several products is counted |
-| On the way, arrived | `SHIPPED` orders. `deliveredAt` is only set by hand | Courier tracking. Until then WAE can't tell the two apart |
+- Put `GET /overview` behind that hook, with the `Overview` type of `@wae/contract`, and add a loading state. The two types aren't the same: e.g. the moment is `calculatedAt` instead of `at`, and `stock` can be null.
+- Delete `entities/overview/mock.ts` and `public/mock` (two widget tests use the mock too).
+- Use `isLowStock()` of `@wae/kernel` instead of the 5 days in `entities/overview/stock.ts`.
 
-Rules in the mock that nobody has confirmed yet:
+## Where the numbers come from
 
-- Best sellers are the offers of this month. "Running out" is under 5 days of stock at this month's pace.
-- Today is compared with the same weekday a week ago until the same time, 7 days with the 7 before, the month with the same days of the month before.
-- "Recorded in" is compared with the same weekday a week ago.
+`GET /overview` reads everything in one transaction: the numbers from `getAnalytics()` of `@wae/analytics`, the tasks from `tasksOf()` of `@wae/kernel`. It never calls WAPRO or a sales channel, so the page also works while they're down.
 
-## Open questions
+| On the page | Comes from |
+|---|---|
+| Not saved, refunds, not linked, receipts, invoices, to send | `tasks`: import failures, the work list and the orders to refund |
+| Not syncing | `channels` |
+| Sales, orders, average order, months, buying hours | `orders.placedAt` and `total` |
+| Refunded | `refunds.amount` and `createdAt` (when staff entered it) |
+| Recorded in | `orders.placedAt` and `recordedAt` |
+| Orders sent by day | `fulfillments.shippedAt` |
+| How orders leave | The delivery method of this month's sales |
+| Best offers | `positions` with their `offerId` |
+| Out of stock, running out | `products.stock` from WAPRO, and the products linked to an offer |
+| On the way, arrived | **Missing.** `deliveredAt` is only set by hand, so without courier tracking WAE can't tell the two apart |
 
-1. **Where are the numbers worked out?** On each request from the orders, or ahead of time into a table of their own?
-2. **What is a sale?** Every order or only recorded ones, with or without the delivery, by the day it was placed or recorded? Do refunds lower it, or only show next to it?
-3. **Which stock counts,** WAPRO's or Allegro's? They can differ.
-4. **How far back do we need orders?** "December against November" needs two whole months. Orders of the old app come with the production data, see "Moving to the new database" in `orders.md`.
-5. **One endpoint for the page, or one for each widget?** One is simpler; with several, a slow number doesn't hold up the rest.
+## Decisions
+
+- **Worked out on every request, nothing stored.** A late cancellation or a changed rule then needs no repair.
+- **One endpoint for the page,** so all its numbers are for the same moment, `calculatedAt`. It's taken once the transaction has started: the request may first wait for another one, and nothing it reads may be newer.
+- **A sale is every order that isn't cancelled,** refunded ones too. It counts when it was placed, with its delivery. Refunds are shown next to sales and never lower them.
+- **Days and hours are Polish ones,** whatever the time zone of the process. SQLite knows no time zones, and Node 24 has no `Temporal`, so `@wae/kernel` works them out (`periodsAt()`, `shopDayOf()`, `shopHourOf()`).
+- **Periods are compared up to the same time:** today with the same weekday a week ago, 7 days with the 7 before, the month with the same days of the month before.
+- **"Recorded in" is the median,** by the day of recording.
+- **WAPRO's stock counts,** not Allegro's. A job copies it when the API starts and 15 minutes after each run; `stockSyncedAt` says how old it is.
+- **An offer's stock is what can still be sold:** pending orders are taken off first, through every offer of the product. A set of several products has as many as its scarcest one allows.
+- **An empty answer from WAPRO is an error.** Applying it would delete every product and unlink every offer.
+- **"Running out" is under 5 days** at the pace of the last 30, for the 20 best sellers of those days. This month's pace would say nothing on the 1st.
+- **Orders are needed from the first of last month,** or 30 days back when that's earlier. Those of the old app come with the production data, see "Moving to the new database" in `orders.md`.
 
 ## Next features
 
-1. Agree on the analytics, then build the endpoint and connect the page.
+1. Connect the page to `GET /overview`, see "How it's built".
 2. **Filters in the address** of the pages opened from here, so a click on "Receipts" shows only the orders waiting for a receipt.
 3. **Courier tracking**, for "On the way" and "Arrived". It's in "Future work" of `orders.md`, with the rest of the plans for orders.

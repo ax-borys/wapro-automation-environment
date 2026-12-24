@@ -1,4 +1,5 @@
 export * from './domain/address';
+export * from './domain/analytics';
 export * from './domain/channel';
 export * from './domain/channel-order';
 export * from './domain/contact';
@@ -12,6 +13,7 @@ export * from './domain/item';
 export * from './domain/money';
 export * from './domain/offer';
 export * from './domain/order';
+export * from './domain/overview';
 export * from './domain/payment';
 export * from './domain/pickup-point';
 export * from './domain/position';

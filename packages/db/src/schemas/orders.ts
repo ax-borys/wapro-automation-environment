@@ -82,6 +82,7 @@ export const ordersTable = sqliteTable(
    (t) => [
       unique('orders_channel_id_external_id').on(t.channelId, t.externalId),
       index('orders_status').on(t.status),
+      index('orders_placed_at').on(t.placedAt),
       check(
          'orders_recorded_at',
          sql`(${t.status} IN ('RECORDED', 'PARTIALLY_REFUNDED', 'REFUNDED')) = (${t.recordedAt} IS NOT NULL)`,

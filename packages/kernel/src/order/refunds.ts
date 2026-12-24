@@ -5,7 +5,7 @@ import type {
    Refund,
 } from '@wae/contract';
 import { formatGrosze } from '@wae/lib';
-import { leftQuantity } from './parcels';
+import { chargedQuantityOf } from './charged-positions';
 
 /**
  * Everything the refund rules follow from. A FullOrder fits. The total is what
@@ -173,7 +173,7 @@ export const refundNeededQuantity = (
       ? 0
       : Math.max(
            0,
-           (position.chargedQuantity ?? leftQuantity(position)) -
+           chargedQuantityOf(position) -
               position.sourceQuantity -
               position.restoredQuantity -
               refundedQuantity(order, position),

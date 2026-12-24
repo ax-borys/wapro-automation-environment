@@ -1,12 +1,18 @@
 import { productsTable } from '@wae/db';
 import { diffProducts, mapBySrcExternalId } from '@wae/kernel';
-import { newId } from '@wae/lib';
+import { chunk, newId } from '@wae/lib';
 import type { Product } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import { productInputSchema, productSchema } from '@wae/contract';
 import { eq, inArray } from 'drizzle-orm';
 import * as v from 'valibot';
 import { removeProductsById } from './remove-products';
+
+/**
+ * How many new products one statement saves. SQLite allows 32,766 values in it,
+ * and every column of every row is one.
+ */
+const INSERTED_AT_ONCE = 1000;
 
 const syncableProductSchema = v.pick(productInputSchema, [
    'externalId',
@@ -27,6 +33,10 @@ export type SyncProductsOptions = {
    scope?: Array<Product['src']>;
 };
 
+/**
+ * Copies the ERP's products: new ones, changed ones, and removes the rest of
+ * its sources. Returns the first two; a new syncedAt alone isn't a change.
+ */
 export async function syncProducts(
    tx: Tx,
    unscopeProductsInput: SyncProductsInput,
@@ -49,10 +59,12 @@ export async function syncProducts(
    const [productsInputByExternalId, keyOfProductsInputMap] =
       mapBySrcExternalId(productsInput);
 
+   const syncedAt = new Date();
    const storedProducts = await tx
-      .select()
-      .from(productsTable)
-      .where(inArray(productsTable.src, [...scope]));
+      .update(productsTable)
+      .set({ syncedAt })
+      .where(inArray(productsTable.src, [...scope]))
+      .returning();
 
    const [updatedProducts, keyOfUpdatedProducts] = mapBySrcExternalId<Product>(
       [],
@@ -111,12 +123,18 @@ export async function syncProducts(
       toInsert.push(productInput);
    }
 
-   const createdProducts = toInsert.length
-      ? await tx
-           .insert(productsTable)
-           .values(toInsert.map((product) => ({ ...product, id: newId() })))
-           .returning()
-      : [];
+   const createdProducts: Array<Product> = [];
+
+   for (const batch of chunk(toInsert, INSERTED_AT_ONCE)) {
+      const created = await tx
+         .insert(productsTable)
+         .values(
+            batch.map((product) => ({ ...product, id: newId(), syncedAt })),
+         )
+         .returning();
+
+      createdProducts.push(...created);
+   }
 
    return [...updatedProducts.values(), ...createdProducts];
 }

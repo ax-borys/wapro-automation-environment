@@ -1,6 +1,5 @@
-import { isRefundNeeded, recordBlocker } from '@wae/kernel';
+import { isMissingProduct, isRefundNeeded, recordBlocker } from '@wae/kernel';
 import type { OrderModel } from '../types';
-import { isMissingProduct } from './position-products';
 
 /** What an order needs next, from the seller's point of view. */
 export type OrderStage =

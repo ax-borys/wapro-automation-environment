@@ -1,0 +1,22 @@
+{
+   "name": "@wae/analytics",
+   "private": true,
+   "main": "./dist/index.mjs",
+   "types": "./dist/index.d.ts",
+   "type": "module",
+   "scripts": {
+      "build": "tsc -b && tsdown"
+   },
+   "packageManager": "pnpm@10.33.0",
+   "dependencies": {
+      "@wae/contract": "workspace:*",
+      "@wae/db": "workspace:*",
+      "@wae/kernel": "workspace:*",
+      "@wae/lib": "workspace:*",
+      "drizzle-orm": "1.0.0-rc.4",
+      "valibot": "^1.4.2"
+   },
+   "devDependencies": {
+      "@wae/test": "workspace:*"
+   }
+}

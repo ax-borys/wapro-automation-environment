@@ -15,6 +15,7 @@
       "@hono/valibot-validator": "^0.6.1",
       "@types/mssql": "^12.3.0",
       "@wae/allegro": "workspace:*",
+      "@wae/analytics": "workspace:*",
       "@wae/channel": "workspace:*",
       "@wae/contract": "workspace:*",
       "@wae/db": "workspace:*",

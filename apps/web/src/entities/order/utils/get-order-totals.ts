@@ -1,10 +1,10 @@
-import { distributeNumber } from '@wae/lib';
-import type { OrderModel, PositionModel } from '../types';
 import {
    chargedQuantityOf,
    isOnReceipt,
    productsOfPosition,
-} from './position-products';
+} from '@wae/kernel';
+import { distributeNumber } from '@wae/lib';
+import type { OrderModel, PositionModel } from '../types';
 
 /**
  * Net value in grosze, or null while the position isn't linked. Its price is
