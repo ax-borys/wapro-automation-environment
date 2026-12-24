@@ -51,12 +51,13 @@
 
    /* A light passes over, then rests. */
    @keyframes sheen {
+      /* Like the class that hides it: Tailwind sets translate, not transform. */
       0% {
-         transform: translateX(-100%);
+         translate: -100%;
       }
       18%,
       100% {
-         transform: translateX(100%);
+         translate: 100%;
       }
    }
 }
