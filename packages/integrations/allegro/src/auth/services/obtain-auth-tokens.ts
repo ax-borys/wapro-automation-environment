@@ -8,6 +8,7 @@ import {
    isDeviceCodeRejected,
    isRefreshTokenRejected,
 } from '../utils/allegro-answer';
+import { rejectDeviceCode, saveApprovedTokens } from '../utils/device-code';
 import { saveTokens } from '../utils/save-tokens';
 
 /**
@@ -27,7 +28,6 @@ export async function obtainAccessToken(
 ): Promise<string> {
    const {
       getUserByName,
-      markDeviceCodeAsUsed,
       clearTokens,
       setAuthProblem,
       clientId,
@@ -101,8 +101,7 @@ export async function obtainAccessToken(
          }
 
          // Without this the dead code would be sent again on every call.
-         markDeviceCodeAsUsed(user.name);
-         setAuthProblem(user.name, deviceCodeProblem(error));
+         rejectDeviceCode(user.name, user.deviceCode, deviceCodeProblem(error));
 
          throw badDeviceCode(
             `Allegro rejected the device code of ${user.name}. The account must be authorized again.`,
@@ -110,8 +109,11 @@ export async function obtainAccessToken(
          );
       }
 
-      saveTokens(user.name, tokens);
-      markDeviceCodeAsUsed(user.name);
+      if (!saveApprovedTokens(user, user.deviceCode, tokens)) {
+         throw badDeviceCode(
+            `Another Allegro seller approved the device code of ${user.name}. The account must be authorized again.`,
+         );
+      }
 
       return tokens.access_token;
    }

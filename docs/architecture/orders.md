@@ -520,7 +520,9 @@ The home page has its own list: `home-page.md`.
 
 ## The app around the core
 
-- **`@wae/channel`** has the channels, their windows and cursors, and the products of delivery methods. The API creates one channel per connected Allegro seller, as soon as the seller confirms the account, and checks that with every sync; `disabledAt` is set when the account is disconnected, and its orders stay.
+- **`@wae/channel`** has the channels, their windows and cursors, and the products of delivery methods. The API creates one channel per connected Allegro seller, as soon as the seller confirms the account, and checks that with every sync; `disabledAt` is set when the seller's last account is disconnected, and its orders stay.
+  - **Reconnecting never changes an account's seller:** tokens of another one are thrown away (`OTHER_SELLER`). Otherwise a sync running for the old seller would save the new one's orders in the wrong shop.
+  - **Only disconnecting disables a channel, never a sync:** if the file with the accounts were lost, a sync would switch off every shop without a word. Now they show as "Not syncing".
 - **Sync job** (`apps/api/src/sync`): all channels every 5 minutes, and when staff ask for it. Only one runs at a time; a second request waits for the same result. A channel that fails doesn't stop the others, and an order that can't be saved doesn't stop its channel. When a channel left orders out, the rest is saved, the sync reports it, and the cursor stays. New pulls start 10 minutes before the cursor.
 - **Every request that changes orders returns the changed orders**, so the web app replaces its copies instead of guessing.
 - **The web app** asks `@wae/kernel` what is possible and shows only that. It checks every answer with the contract's schemas.

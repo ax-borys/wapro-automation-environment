@@ -1,6 +1,6 @@
 # An account keeps its seller
 
-Status: approved by Alex on 2026-12-24, not built yet.
+Status: approved by Alex and built on 2026-12-24.
 
 Fixes two entries of `docs/fixes.md`, so that a shop's channel is on exactly while its seller has an account:
 

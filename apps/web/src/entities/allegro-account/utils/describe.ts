@@ -9,6 +9,7 @@ export const STATUS_LABEL: Record<AllegroAccountStatus, string> = {
 /** Why an account must be reconnected, in words for the person using the app. */
 export const PROBLEM_MESSAGE: Record<AllegroAccountProblem, string> = {
    ACCESS_DENIED: 'Access was refused on Allegro.',
+   OTHER_SELLER: 'Access was approved by a different Allegro seller.',
    CODE_REJECTED: 'Allegro didn’t accept the approval code.',
    CODE_EXPIRED: 'The approval code expired before access was approved.',
    TOKENS_REVOKED:

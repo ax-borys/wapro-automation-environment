@@ -1,9 +1,6 @@
 import type { User } from '../store/store';
-import {
-   isTokenFresh,
-   loginOfTokens,
-   tokenExpiresAt,
-} from '../auth/utils/jwt';
+import { isTokenFresh, tokenExpiresAt } from '../auth/utils/jwt';
+import { sellerOf } from '../auth/utils/seller-of';
 import type { AllegroAccount, AllegroAccountProblem } from './types';
 
 const DEFAULT_INTERVAL_SECONDS = 5;
@@ -29,10 +26,7 @@ export function mapAccount(
 
    const base = {
       name: user.name,
-      // Accounts stored before the login was kept still have it in their tokens.
-      allegroLogin:
-         user.allegroLogin ??
-         loginOfTokens(user.accessToken, user.refreshToken),
+      allegroLogin: sellerOf(user),
       connectedUntil: hasFreshTokens ? (connectedUntil ?? null) : null,
    };
 

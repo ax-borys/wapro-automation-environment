@@ -440,6 +440,112 @@ describe('obtainAccessToken: single user', () => {
    });
 });
 
+const approvedByB = () =>
+   tokenResponse(freshToken('seller_b'), freshToken('seller_b'));
+
+describe('obtainAccessToken: a code another seller approved', () => {
+   const code = { value: 'device-x', used: false };
+
+   it('fails like a rejected code and keeps the account as it was', async () => {
+      const account = makeUser('x', {
+         accessToken: expiredToken('seller_a'),
+         refreshToken: expiredToken('seller_a'),
+         allegroLogin: 'seller_a',
+         deviceCode: code,
+      });
+      store.getState().setUser(account);
+      const { fetchMock } = mockFetch(approvedByB);
+
+      const error = await catchError(obtainAccessToken('x'));
+
+      expect(error.code).toBe('UNPROCESSABLE');
+      expect(error.details?.reason).toBe('BAD_DEVICE_CODE');
+      expect(user('x')).toEqual({
+         ...account,
+         deviceCode: { ...code, used: true },
+         authProblem: 'OTHER_SELLER',
+      });
+
+      await catchError(obtainAccessToken('x'));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+   });
+
+   // Revoked tokens are cleared, and an old account has its seller only there.
+   it('is refused too when the tokens that say the seller were just revoked', async () => {
+      store.getState().setUser(
+         makeUser('x', {
+            refreshToken: freshToken('seller_a'),
+            deviceCode: code,
+         }),
+      );
+      mockFetch(async (request) =>
+         formBody(await request.text()).grant_type === 'refresh_token'
+            ? jsonResponse({ error: 'invalid_grant' }, 400)
+            : approvedByB(),
+      );
+
+      await catchError(obtainAccessToken('x'));
+
+      expect(user('x')).toMatchObject({
+         accessToken: null,
+         refreshToken: null,
+         allegroLogin: 'seller_a',
+         authProblem: 'OTHER_SELLER',
+      });
+   });
+
+   it('gives no token when the account is removed meanwhile', async () => {
+      store
+         .getState()
+         .setUser(makeUser('x', { allegroLogin: 'seller_a', deviceCode: code }));
+      mockFetch(() => {
+         store.getState().removeUser('x');
+         return approvedByB();
+      });
+
+      await catchError(obtainAccessToken('x'));
+
+      expect(store.getState().getUserByName('x')).toBeUndefined();
+   });
+
+   it('leaves a newer code waiting', async () => {
+      const newer = { value: 'device-new', used: false };
+      store
+         .getState()
+         .setUser(makeUser('x', { allegroLogin: 'seller_a', deviceCode: code }));
+      mockFetch(() => {
+         store.getState().setDeviceCode('x', newer);
+         return approvedByB();
+      });
+
+      await catchError(obtainAccessToken('x'));
+
+      expect(user('x').deviceCode).toEqual(newer);
+      expect(user('x').authProblem ?? null).toBeNull();
+   });
+
+   it('stays the problem when a second request sends the code too late', async () => {
+      store
+         .getState()
+         .setUser(makeUser('x', { allegroLogin: 'seller_a', deviceCode: code }));
+      let sent = 0;
+      mockFetch(() => {
+         sent += 1;
+         return sent === 1
+            ? approvedByB()
+            : jsonResponse({ error: 'Invalid device code' }, 400);
+      });
+
+      await Promise.all([
+         catchError(obtainAccessToken('x')),
+         catchError(obtainAccessToken('x')),
+      ]);
+
+      expect(sent).toBe(2);
+      expect(user('x').authProblem).toBe('OTHER_SELLER');
+   });
+});
+
 describe('obtainAccessToken: multiple users', () => {
    it('returns each user their own token', async () => {
       const aliceAccess = freshToken('alice');

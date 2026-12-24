@@ -7,7 +7,11 @@ import {
    isDeviceCodeRejected,
    isSlowDown,
 } from '../../auth/utils/allegro-answer';
-import { saveTokens } from '../../auth/utils/save-tokens';
+import {
+   isCodeWaiting,
+   rejectDeviceCode,
+   saveApprovedTokens,
+} from '../../auth/utils/device-code';
 import { accountNotFound, getAccount } from './get-accounts';
 import type { AllegroAccount } from '../types';
 
@@ -18,8 +22,9 @@ import type { AllegroAccount } from '../types';
  *
  * Allegro's "not confirmed yet" and "slow down" answers are not errors here: the
  * account just stays pending. A refused, invalid or expired code makes it
- * REAUTHORIZATION_REQUIRED with the reason in `problem`. Anything else (Allegro
- * down, network) is thrown.
+ * REAUTHORIZATION_REQUIRED with the reason in `problem`, unless its old tokens
+ * still work. So does a code another seller approved. Anything else (Allegro down,
+ * network) is thrown.
  *
  * The account may be disconnected, given a new code, or connected by another request
  * while Allegro answers. Then the answer is about a code the account no longer waits
@@ -42,18 +47,10 @@ export async function checkAuthorization(
    }
 
    if (code.expiresAt && new Date(code.expiresAt).getTime() <= Date.now()) {
-      state.markDeviceCodeAsUsed(name);
-      state.setAuthProblem(name, 'CODE_EXPIRED');
+      rejectDeviceCode(name, code, 'CODE_EXPIRED');
 
       return getAccount(name);
    }
-
-   // False once the code was replaced, removed or used by another request
-   // (e.g. loading pending orders exchanged it first).
-   const isStillWaitingFor = () => {
-      const current = store.getState().getUserByName(name)?.deviceCode;
-      return current?.value === code.value && !current.used;
-   };
 
    try {
       const tokens = await requestAuthTokens({
@@ -62,17 +59,11 @@ export async function checkAuthorization(
          deviceCode: code.value,
       });
 
-      if (!isStillWaitingFor()) {
-         return getAccount(name);
+      if (isCodeWaiting(name, code)) {
+         saveApprovedTokens(user, code, tokens);
       }
-
-      saveTokens(name, tokens);
-      store.getState().markDeviceCodeAsUsed(name);
    } catch (error) {
-      if (!isStillWaitingFor()) {
-         return getAccount(name);
-      }
-      if (isAuthorizationPending(error)) {
+      if (!isCodeWaiting(name, code) || isAuthorizationPending(error)) {
          return getAccount(name);
       }
 
@@ -86,8 +77,7 @@ export async function checkAuthorization(
       }
 
       if (isDeviceCodeRejected(error)) {
-         store.getState().markDeviceCodeAsUsed(name);
-         store.getState().setAuthProblem(name, deviceCodeProblem(error));
+         rejectDeviceCode(name, code, deviceCodeProblem(error));
 
          return getAccount(name);
       }

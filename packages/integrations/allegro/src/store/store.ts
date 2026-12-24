@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { StateStorage } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import { assertStore } from '../assertions';
+import { sellerOf } from '../auth/utils/seller-of';
 
 type Token = string;
 
@@ -29,7 +30,12 @@ export type DeviceCode = {
 
 /** Why an account can no longer get tokens, as learned from Allegro's answers. */
 export type AuthProblem =
-   'ACCESS_DENIED' | 'CODE_REJECTED' | 'CODE_EXPIRED' | 'TOKENS_REVOKED';
+   | 'ACCESS_DENIED'
+   /** Another seller than the account's approved the code. */
+   | 'OTHER_SELLER'
+   | 'CODE_REJECTED'
+   | 'CODE_EXPIRED'
+   | 'TOKENS_REVOKED';
 
 export type User = {
    name: string;
@@ -135,6 +141,8 @@ export const createPersistentStore = ({
                      return;
                   }
 
+                  // A new code must still be approved by the same seller.
+                  user.allegroLogin = sellerOf(user);
                   user.accessToken = null;
                   user.refreshToken = null;
                }),

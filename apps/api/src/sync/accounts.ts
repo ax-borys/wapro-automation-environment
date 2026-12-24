@@ -1,6 +1,6 @@
 import type { AllegroAccount, AllegroAccountStatus } from '@wae/allegro';
 import { createAllegroAdapter, getAccounts } from '@wae/allegro';
-import { saveChannel } from '@wae/channel';
+import { disableChannel, saveChannel } from '@wae/channel';
 import type { Channel, SalesChannelAdapter } from '@wae/contract';
 import { db } from '@wae/db';
 
@@ -41,7 +41,11 @@ function linkedAccounts(): Array<LinkedAccount> {
    return [...bySeller.values()];
 }
 
-/** Every connected account with its channel, created when it's new. */
+/**
+ * Every connected account with its channel, created when it's new. Never disables
+ * one: if the file with the accounts were lost, every shop would be switched off
+ * without a word.
+ */
 export function connectedChannels(): Promise<Array<ConnectedChannel>> {
    return db.transaction(async (tx) => {
       const channels: Array<ConnectedChannel> = [];
@@ -58,5 +62,24 @@ export function connectedChannels(): Promise<Array<ConnectedChannel>> {
       }
 
       return channels;
+   });
+}
+
+/**
+ * Call it once one of the seller's accounts is removed. Their channel is
+ * disabled, unless they have another account: then it goes on under that name.
+ */
+export function updateChannelOf(allegroLogin: string): Promise<void> {
+   return db.transaction(async (tx) => {
+      const seller = { type: 'ALLEGRO', externalId: allegroLogin } as const;
+      const left = linkedAccounts().find(
+         (account) => account.allegroLogin === allegroLogin,
+      );
+
+      if (left) {
+         await saveChannel(tx, { ...seller, name: left.name });
+      } else {
+         await disableChannel(tx, seller);
+      }
    });
 }

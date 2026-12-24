@@ -1,10 +1,8 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import * as allegro from '@wae/allegro';
-import { disableChannel } from '@wae/channel';
-import { db } from '@wae/db';
 import type { ApiResponse } from '@wae/contract';
-import { connectedChannels } from '../sync/accounts';
+import { connectedChannels, updateChannelOf } from '../sync/accounts';
 import {
    valibotJsonMiddleware,
    valibotParamMiddleware,
@@ -69,9 +67,7 @@ export const allegroRoutes = new Hono()
       const removed = allegro.disconnectAccount(name);
 
       if (allegroLogin !== null) {
-         await db.transaction((tx) =>
-            disableChannel(tx, { type: 'ALLEGRO', externalId: allegroLogin }),
-         );
+         await updateChannelOf(allegroLogin);
       }
 
       return c.json<ApiResponse<typeof removed>>({

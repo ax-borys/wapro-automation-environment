@@ -16,6 +16,7 @@ import { saveTokens } from '../auth/utils/save-tokens';
 import { AllegroError } from '../error/allegro-error';
 import { formBody, jsonResponse, mockFetch } from '@wae/test';
 import {
+   allegroJwt,
    BASIC_AUTH,
    expiredToken,
    freshToken,
@@ -332,6 +333,138 @@ describe('checkAuthorization', () => {
       expect(getAccount('alice').status).toBe('CONNECTED');
       expect(getAccount('bob').status).toBe('AUTHORIZATION_PENDING');
    });
+});
+
+/** An account of seller A whose tokens expired. */
+const dead = () => ({
+   accessToken: expiredToken('seller_a'),
+   refreshToken: expiredToken('seller_a'),
+   allegroLogin: 'seller_a',
+});
+
+const approvedBy = (login: string) => {
+   const tokens = { access: freshToken(login), refresh: freshToken(login) };
+
+   return {
+      ...mockFetch(() => tokenResponse(tokens.access, tokens.refresh)),
+      tokens,
+   };
+};
+
+describe('the seller who approved a code', () => {
+   const refused = {
+      status: 'REAUTHORIZATION_REQUIRED',
+      problem: 'OTHER_SELLER',
+      allegroLogin: 'seller_a',
+   };
+
+   it('is refused when it is another one, and nothing of theirs is stored', async () => {
+      const tokens = dead();
+      store.getState().setUser(pendingUser('x', tokens));
+      const { fetchMock } = approvedBy('seller_b');
+
+      expect(await checkAuthorization('x')).toMatchObject(refused);
+      expect(user('x')).toMatchObject({ ...tokens, deviceCode: { used: true } });
+
+      expect(await checkAuthorization('x')).toMatchObject(refused);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+   });
+
+   it('is refused when it is another one, but the account stays connected while its tokens work', async () => {
+      const tokens = {
+         accessToken: freshToken('seller_a'),
+         refreshToken: freshToken('seller_a'),
+         allegroLogin: 'seller_a',
+      };
+      store.getState().setUser(pendingUser('x', tokens));
+      approvedBy('seller_b');
+
+      expect(await checkAuthorization('x')).toMatchObject({
+         status: 'CONNECTED',
+         allegroLogin: 'seller_a',
+         problem: null,
+      });
+      expect(user('x')).toMatchObject({
+         ...tokens,
+         authProblem: 'OTHER_SELLER',
+      });
+   });
+
+   it('is accepted when it is the same one', async () => {
+      store.getState().setUser(pendingUser('x', dead()));
+      const { tokens } = approvedBy('seller_a');
+
+      expect(await checkAuthorization('x')).toMatchObject({
+         status: 'CONNECTED',
+         allegroLogin: 'seller_a',
+         problem: null,
+      });
+      expect(user('x')).toMatchObject({
+         accessToken: tokens.access,
+         refreshToken: tokens.refresh,
+         authProblem: null,
+      });
+   });
+
+   it('is accepted when it is the same one, after another one was refused', async () => {
+      store.getState().setUser(pendingUser('x', dead()));
+      approvedBy('seller_b');
+      await checkAuthorization('x');
+
+      mockFetch(() => deviceCodeAnswer(2));
+      await reauthorizeAccount('x');
+      approvedBy('seller_a');
+
+      expect(await checkAuthorization('x')).toMatchObject({
+         status: 'CONNECTED',
+         allegroLogin: 'seller_a',
+         problem: null,
+      });
+      expect(user('x')?.authProblem).toBeNull();
+   });
+
+   it('becomes the seller of a new account', async () => {
+      store.getState().setUser(pendingUser('x'));
+      approvedBy('seller_b');
+
+      expect(await checkAuthorization('x')).toMatchObject({
+         status: 'CONNECTED',
+         allegroLogin: 'seller_b',
+      });
+   });
+
+   it('is refused when only the old tokens say the seller', async () => {
+      store
+         .getState()
+         .setUser(pendingUser('x', { ...dead(), allegroLogin: undefined }));
+      approvedBy('seller_b');
+
+      expect(await checkAuthorization('x')).toMatchObject(refused);
+   });
+
+   it.each([
+      ['the account', 'seller_a'],
+      ['only the old tokens', undefined],
+   ])(
+      'keeps the seller %s had when the new tokens don\'t say one',
+      async (_, allegroLogin) => {
+         store
+            .getState()
+            .setUser(pendingUser('x', { ...dead(), allegroLogin }));
+         const access = allegroJwt('', { user_name: undefined });
+         const refresh = allegroJwt('', { user_name: undefined });
+         mockFetch(() => tokenResponse(access, refresh));
+
+         expect(await checkAuthorization('x')).toMatchObject({
+            status: 'CONNECTED',
+            allegroLogin: 'seller_a',
+         });
+         expect(user('x')).toMatchObject({
+            accessToken: access,
+            refreshToken: refresh,
+         });
+      },
+   );
 });
 
 describe('getAccounts', () => {
