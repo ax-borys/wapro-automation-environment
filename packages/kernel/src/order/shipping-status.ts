@@ -10,6 +10,12 @@ import {
 
 type FulfillmentStatus = Fulfillment['status'];
 
+/** The shipping statuses of an order with items that have no parcel. */
+export const UNSENT_STATUSES = [
+   ...CHANNEL_FULFILLMENT_STATUSES,
+   'PARTIALLY_SHIPPED',
+] as const;
+
 /** Whether staff and the channel set it; the others follow from facts. */
 export const isBeforeShipping = (
    status: FulfillmentStatus,

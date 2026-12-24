@@ -14,12 +14,12 @@ import {
 } from '@/components/ui/item';
 import { Page, PageSection } from '@/components/ui/page';
 import { Skeleton } from '@/components/ui/skeleton';
-import { fetchDeliveryMethods } from '@/entities/channel';
+import { loadDeliveryMethods } from '@/entities/channel';
 import { useLoaded } from '@/hooks/use-loaded';
 
 /** Which WAPRO product each delivery method is put on the receipt as. */
 export function DeliveryMethods() {
-   const { data: methods, setData } = useLoaded(fetchDeliveryMethods);
+   const { data: methods, setData } = useLoaded(loadDeliveryMethods);
 
    return (
       <Page>

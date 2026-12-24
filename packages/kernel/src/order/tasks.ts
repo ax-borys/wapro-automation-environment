@@ -1,4 +1,9 @@
-import type { FullOrder, FullPosition, Task } from '@wae/contract';
+import type {
+   FullOrder,
+   FullPosition,
+   ImportFailure,
+   Task,
+} from '@wae/contract';
 import { chargedQuantityOf, isMissingProduct } from './charged-positions';
 import { contactNameOf } from './contact-name';
 import { isRecorded, recordBlocker } from './order-moves';
@@ -100,7 +105,7 @@ function sendingWork(order: FullOrder, now: Date): Work | null {
 /**
  * What staff have to do with the order: at most one thing while it's pending,
  * then maybe a refund and a parcel at once. A failed update isn't here: that's
- * a task of its own, with the failure's reason.
+ * a task of its own, see `taskOfFailure()`.
  */
 export const tasksOf = (order: FullOrder, now: Date): Array<Task> =>
    [recordingWork(order), refundWork(order), sendingWork(order, now)].flatMap(
@@ -115,3 +120,22 @@ export const tasksOf = (order: FullOrder, now: Date): Array<Task> =>
               }
             : [],
    );
+
+/** The task of a failure that staff haven't dismissed. */
+export const taskOfFailure = ({
+   id,
+   reason,
+   createdAt,
+   orderId,
+}: Pick<ImportFailure, 'id' | 'reason' | 'createdAt'> & {
+   /** null = the order isn't in WAE. */
+   orderId: string | null;
+}): Task => ({
+   id,
+   kind: 'failure',
+   orderId,
+   buyer: null,
+   items: [],
+   reason,
+   waitingSinceAt: createdAt,
+});

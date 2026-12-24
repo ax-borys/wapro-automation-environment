@@ -1,12 +1,10 @@
-import { startOfDay } from 'date-fns';
 import { useEffect, useEffectEvent, useState } from 'react';
+import { syncChannels } from '@/entities/channel';
 import { useError } from '@/entities/error';
 import {
-   fetchWorklist,
-   mergeOrders,
-   syncChannels,
-   useLoadOrders,
-   useOrdersStore,
+   loadWorkList,
+   reloadWorkList,
+   useWorkListStore,
 } from '@/entities/order';
 import { useOrdersListStore } from './store';
 
@@ -18,38 +16,26 @@ export type FailedChannel = { channel: string; error: string };
  */
 export function usePullOrders() {
    const { raiseError } = useError();
-   const loadOrders = useLoadOrders();
-   const setOrderIds = useOrdersListStore((s) => s.setOrderIds);
-   const isLoaded = useOrdersListStore((s) => s.orderIds !== null);
-   // The first load starts by itself.
-   const [isPulling, setIsPulling] = useState(!isLoaded);
+   const isLoaded = useWorkListStore((s) => s.workList !== null);
+   const isSynced = useOrdersListStore((s) => s.isSynced);
+   const setSynced = useOrdersListStore((s) => s.setSynced);
+   // The first load and sync start by themselves.
+   const [isPulling, setIsPulling] = useState(!isLoaded || !isSynced);
    const [failedChannels, setFailedChannels] = useState<Array<FailedChannel>>(
       [],
    );
 
-   const showWorklist = async () => {
-      const ids = await loadOrders(() => fetchWorklist(startOfDay(new Date())));
-      const { orders } = useOrdersStore.getState();
-
-      const { orderIds } = useOrdersListStore.getState();
-
-      setOrderIds(
-         mergeOrders(
-            orderIds ?? [],
-            ids.map((id) => orders[id]),
-         ).map(({ id }) => id),
-      );
-   };
-
    const syncAndShow = async () => {
-      const results = await syncChannels();
+      setSynced();
+
+      const results = await syncChannels(raiseError);
 
       setFailedChannels(
          results.flatMap(({ channel, error }) =>
             error === null ? [] : [{ channel, error }],
          ),
       );
-      await showWorklist();
+      await reloadWorkList();
    };
 
    const pull = () => {
@@ -61,12 +47,15 @@ export function usePullOrders() {
    };
 
    const start = useEffectEvent(() => {
-      if (isLoaded) {
+      if (!isPulling) {
          return;
       }
 
-      showWorklist()
-         .then(syncAndShow)
+      // Another page may have loaded the list already.
+      const shown = isLoaded ? Promise.resolve() : loadWorkList();
+
+      shown
+         .then(() => (isSynced ? undefined : syncAndShow()))
          .catch(raiseError)
          .finally(() => setIsPulling(false));
    });

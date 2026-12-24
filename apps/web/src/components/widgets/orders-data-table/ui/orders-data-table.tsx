@@ -18,7 +18,7 @@ import { useDataTable } from '@/hooks/use-data-table';
 import type { OrderModel } from '@/entities/order';
 import {
    fetchFinishedOrders,
-   useLoadOrders,
+   loadOrders,
    useOrdersStore,
 } from '@/entities/order';
 import { FinishedOrder } from './finished-order';
@@ -38,7 +38,6 @@ export function OrdersDataTable() {
    }));
    const [loaded, setLoaded] = useState<Loaded>();
    const orders = useOrdersStore((s) => s.orders);
-   const loadOrders = useLoadOrders();
    const { raiseError } = useError();
 
    const load = useEffectEvent(async () => {

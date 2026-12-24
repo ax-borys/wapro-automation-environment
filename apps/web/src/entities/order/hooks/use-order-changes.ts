@@ -2,7 +2,7 @@ import type { FullOrder } from '@wae/contract';
 import { useMemo } from 'react';
 import { useError } from '@/entities/error';
 import { orderChanges } from '../api/orders';
-import { useOrdersStore } from '../orders.store';
+import { changeOrders } from '../load-orders';
 
 /**
  * Wraps the API's order changes: the changed orders are shown, and a refusal
@@ -11,14 +11,13 @@ import { useOrdersStore } from '../orders.store';
  */
 export function useOrderChanges() {
    const { raiseError } = useError();
-   const saveOrders = useOrdersStore((s) => s.saveOrders);
 
    return useMemo(() => {
       const shown =
          <TInput>(change: (input: TInput) => Promise<Array<FullOrder>>) =>
          async (input: TInput): Promise<boolean> => {
             try {
-               saveOrders(await change(input));
+               await changeOrders(() => change(input));
                return true;
             } catch (error) {
                raiseError(error);
@@ -41,5 +40,5 @@ export function useOrderChanges() {
          setReturnedItems: shown(orderChanges.setReturnedItems),
          setTrackingWindow: shown(orderChanges.setTrackingWindow),
       };
-   }, [raiseError, saveOrders]);
+   }, [raiseError]);
 }

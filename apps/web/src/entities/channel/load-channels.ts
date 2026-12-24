@@ -1,0 +1,37 @@
+import { nextMoment } from '@/lib/latest';
+import { changeChannelWindows, fetchChannels, syncOrders } from './api';
+import { latestChannels, useChannelsStore } from './channels.store';
+
+/** Loads the channels for every page. */
+export async function loadChannels(): Promise<void> {
+   const askedAt = nextMoment();
+   const channels = await fetchChannels();
+
+   useChannelsStore
+      .getState()
+      .setChannels(
+         channels.map((channel) =>
+            latestChannels.load(channel.id, channel, askedAt),
+         ),
+      );
+}
+
+/**
+ * Pulls orders from all channels, then loads when each was synced last. Each
+ * result says whether that worked. They count also when the channels can't be
+ * loaded again: that error goes to `onReloadError`.
+ */
+export async function syncChannels(onReloadError: (error: unknown) => void) {
+   const results = await syncOrders();
+
+   await loadChannels().catch(onReloadError);
+
+   return results;
+}
+
+/** Changes how long a channel's orders are watched. */
+export async function saveChannelWindows(
+   input: Parameters<typeof changeChannelWindows>[0],
+): Promise<void> {
+   useChannelsStore.getState().saveChannel(await changeChannelWindows(input));
+}

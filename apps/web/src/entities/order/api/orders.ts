@@ -15,11 +15,6 @@ type Json<TRoute> = InferRequestType<TRoute> extends { json: infer TJson }
    ? TJson
    : never;
 
-const syncResultSchema = v.object({
-   channel: v.string(),
-   error: v.nullable(v.string()),
-});
-
 const openFailureSchema = v.object({
    ...importFailureSchema.entries,
    channel: v.pick(channelSchema, ['type', 'name', 'retryWindow']),
@@ -28,10 +23,6 @@ const openFailureSchema = v.object({
 });
 
 export type OpenFailure = v.InferOutput<typeof openFailureSchema>;
-
-/** Pulls orders from all channels; each says whether that worked. */
-export const syncChannels = () =>
-   ask(order.sync.$post(), v.array(syncResultSchema));
 
 /** Pending and unsent orders, and the ones finished since the given time. */
 export const fetchWorklist = (finishedSince: Date) =>

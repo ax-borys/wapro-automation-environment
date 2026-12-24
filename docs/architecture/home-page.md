@@ -1,6 +1,6 @@
 # Home page
 
-Status: the page is built and `GET /overview` gives the real numbers, but the page still shows made-up ones. **Don't deploy it before they're connected.** Next: connect them.
+Status: the page is built, and `GET /overview` gives the real numbers and the web app's stores have the work, but the page still shows made-up ones. **Don't deploy it before they're connected.** Next: connect them.
 
 ## What it's for
 
@@ -24,17 +24,20 @@ Every widget reads `useOverview()` of `entities/overview`. The `Overview` type i
 To make the page real:
 
 - Put `GET /overview` behind that hook, with the `Overview` type of `@wae/contract`, and add a loading state. The two types aren't the same: e.g. the moment is `calculatedAt` instead of `at`, and `stock` can be null.
+- Take the tasks and the channels from the stores the other pages use, see below.
 - Delete `entities/overview/mock.ts` and `public/mock` (two widget tests use the mock too).
 - Use `isLowStock()` of `@wae/kernel` instead of the 5 days in `entities/overview/stock.ts`.
 
 ## Where the numbers come from
 
-`GET /overview` reads everything in one transaction: the numbers from `getAnalytics()` of `@wae/analytics`, the tasks from `tasksOf()` of `@wae/kernel`. It never calls WAPRO or a sales channel, so the page also works while they're down.
+`GET /overview` reads the numbers in one transaction, with `getAnalytics()` of `@wae/analytics`. It never calls WAPRO or a sales channel, so the page also works while they're down.
+
+It doesn't give the tasks and the channels: a second source could say something else than the pages behind the checks. The web app has both in stores that all pages share: `useWorkListStore` with `useOrdersStore`, and `useChannelsStore`. `tasksOf()` and `taskOfFailure()` of `@wae/kernel` make the tasks.
 
 | On the page | Comes from |
 |---|---|
-| Not saved, refunds, not linked, receipts, invoices, to send | `tasks`: import failures, the work list and the orders to refund |
-| Not syncing | `channels` |
+| Not saved, refunds, not linked, receipts, invoices, to send | The work list's store: import failures, the worklist and the orders to refund |
+| Not syncing | The channels' store |
 | Sales, orders, average order, months, buying hours | `orders.placedAt` and `total` |
 | Refunded | `refunds.amount` and `createdAt` (when staff entered it) |
 | Recorded in | `orders.placedAt` and `recordedAt` |
@@ -47,7 +50,7 @@ To make the page real:
 ## Decisions
 
 - **Worked out on every request, nothing stored.** A late cancellation or a changed rule then needs no repair.
-- **One endpoint for the page,** so all its numbers are for the same moment, `calculatedAt`. It's taken once the transaction has started: the request may first wait for another one, and nothing it reads may be newer.
+- **One endpoint for the numbers,** so they are all for the same moment, `calculatedAt`. It's taken once the transaction has started: the request may first wait for another one, and nothing it reads may be newer.
 - **A sale is every order that isn't cancelled,** refunded ones too. It counts when it was placed, with its delivery. Refunds are shown next to sales and never lower them.
 - **Days and hours are Polish ones,** whatever the time zone of the process. SQLite knows no time zones, and Node 24 has no `Temporal`, so `@wae/kernel` works them out (`periodsAt()`, `shopDayOf()`, `shopHourOf()`).
 - **Periods are compared up to the same time:** today with the same weekday a week ago, 7 days with the 7 before, the month with the same days of the month before.

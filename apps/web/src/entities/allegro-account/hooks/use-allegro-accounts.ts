@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as v from 'valibot';
-import { errorModelSchema } from '@/entities/error';
+import { loadChannels } from '@/entities/channel';
+import { errorModelSchema, useError } from '@/entities/error';
 import {
    checkAllegroAuthorization,
    connectAllegroAccount,
@@ -25,6 +26,12 @@ export function useAllegroAccounts() {
    const [accounts, setAccounts] = useState<Array<AllegroAccount> | null>(null);
    const [loadError, setLoadError] = useState<unknown>(null);
    const [checks, setChecks] = useState<Record<string, CheckState>>({});
+   const { raiseError } = useError();
+
+   // Not awaited: the account itself is connected or disconnected already.
+   const reloadChannels = useCallback(() => {
+      loadChannels().catch(raiseError);
+   }, [raiseError]);
 
    const upsert = useCallback((account: AllegroAccount) => {
       setAccounts((current) => {
@@ -119,6 +126,10 @@ export function useAllegroAccounts() {
                setChecks((c) => ({ ...c, [account.name]: { failing: false } }));
                refresh(updated);
 
+               if (updated.status === 'CONNECTED') {
+                  reloadChannels();
+               }
+
                // Still pending with the same code and interval: this effect won't
                // re-run, so keep polling from here.
                if (
@@ -136,6 +147,7 @@ export function useAllegroAccounts() {
                const parsed = v.safeParse(errorModelSchema, error);
                if (parsed.success && parsed.output.code === 'NOT_FOUND') {
                   forget(account.name);
+                  reloadChannels();
                   return;
                }
 
@@ -152,7 +164,7 @@ export function useAllegroAccounts() {
          stopped = true;
          timers.forEach(clearTimeout);
       };
-   }, [pendingKey, refresh, forget]);
+   }, [pendingKey, refresh, forget, reloadChannels]);
 
    const connect = useCallback(
       async (name: string) => {
@@ -176,8 +188,9 @@ export function useAllegroAccounts() {
       async (name: string) => {
          await disconnectAllegroAccount(name);
          forget(name);
+         reloadChannels();
       },
-      [forget],
+      [forget, reloadChannels],
    );
 
    return {

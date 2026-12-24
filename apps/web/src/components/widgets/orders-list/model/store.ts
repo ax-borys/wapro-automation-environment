@@ -1,21 +1,20 @@
 import type { FullOrder } from '@wae/contract';
 import { create } from 'zustand';
-import type { OrderModel } from '@/entities/order';
 
 export type DocumentTypeFilter = FullOrder['requiredDocumentType'] | 'ALL';
 
 type OrdersListStore = {
-   /** In display order. null = not loaded yet. */
-   orderIds: Array<OrderModel['id']> | null;
+   /** Whether the page has synced the channels since the app was opened. */
+   isSynced: boolean;
    documentType: DocumentTypeFilter;
-   setOrderIds: (ids: Array<OrderModel['id']>) => void;
+   setSynced: () => void;
    setDocumentType: (documentType: DocumentTypeFilter) => void;
 };
 
 /** Kept while the user visits other pages. */
 export const useOrdersListStore = create<OrdersListStore>()((set) => ({
-   orderIds: null,
+   isSynced: false,
    documentType: 'ALL',
-   setOrderIds: (orderIds) => set({ orderIds }),
+   setSynced: () => set({ isSynced: true }),
    setDocumentType: (documentType) => set({ documentType }),
 }));

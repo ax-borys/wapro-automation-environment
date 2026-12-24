@@ -1,6 +1,6 @@
 import type { FullOrder } from '@wae/contract';
 import { FULFILLMENT_STATUSES } from '@wae/contract';
-import { tasksOf } from '../index';
+import { taskOfFailure, tasksOf } from '../index';
 import {
    buyer,
    CHANGED_AT,
@@ -261,4 +261,21 @@ it.each([
    expect(
       tasksOf(pendingOrder({ buyer: buyer(contact) }), NOW).map((t) => t.buyer),
    ).toEqual([name]);
+});
+
+describe('taskOfFailure()', () => {
+   it.each([
+      ['with', 'order'],
+      ['without', null],
+   ])('of a failure %s an order', (_, orderId) => {
+      expect(taskOfFailure({ ...failure(), orderId })).toEqual({
+         id: 'failure',
+         kind: 'failure',
+         orderId,
+         buyer: null,
+         items: [],
+         reason: 'The total is wrong.',
+         waitingSinceAt: PLACED_AT,
+      });
+   });
 });

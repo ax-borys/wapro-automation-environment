@@ -1,9 +1,11 @@
 export * from './api/orders';
 export * from './hooks/use-dismiss-failure';
-export * from './hooks/use-load-orders';
 export * from './hooks/use-order-changes';
 export * from './hooks/use-record-orders';
-export * from './orders.store';
+export { changeOrders, loadOrders } from './load-orders';
+export * from './load-work-list';
+export { useOrdersStore } from './orders.store';
+export { useWorkListStore, type WorkList } from './work-list.store';
 export * from './types';
 export * from './utils/channel-links';
 export * from './utils/fiscal-numbers';

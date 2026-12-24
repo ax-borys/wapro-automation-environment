@@ -18,9 +18,8 @@ import {
    EditOfferDialogSelect,
 } from '@/components/ui/edit-offer-dialog';
 import type { DeliveryMethodModel } from '@/entities/channel';
-import { mapDeliveryMethod } from '@/entities/channel';
+import { linkDeliveryMethod } from '@/entities/channel';
 import { useError } from '@/entities/error';
-import { useOrdersStore } from '@/entities/order';
 import { useProducts } from '@/entities/product';
 import { TruckIcon } from '@phosphor-icons/react';
 
@@ -36,16 +35,14 @@ export function MapDeliveryMethod({
 }) {
    const { raiseError } = useError();
    const { products, load } = useProducts();
-   const setDeliveryProduct = useOrdersStore((s) => s.setDeliveryProduct);
    const [product, setProduct] = useState(method.product);
 
    const save = async () => {
-      const mapped = await mapDeliveryMethod({
+      const mapped = await linkDeliveryMethod({
          deliveryMethodId: method.id,
          productId: product?.id ?? null,
       });
 
-      setDeliveryProduct(method.id, mapped.product);
       onMapped?.(mapped);
    };
 

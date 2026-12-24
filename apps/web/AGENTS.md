@@ -20,6 +20,7 @@ Next.js dashboard for the WAE back office. Project-wide rules live in the root `
 
 ## Rules
 
+- What more than one page shows is in one store, in its entity (orders, the work list, channels, offers): every page loads into it and reads from it, and none keeps a copy or a list of ids.
 - Build UI from existing components before writing new markup: first the project's own components (`components/{ui,features,widgets}` beyond stock shadcn), then shadcn/ui ones (`components/ui`); write custom markup only when neither fits.
 - Dev-only pages are named `page.dev.tsx` (e.g. `/lab`); `next.config.ts` registers that extension only for `next dev`, so production builds never include them.
 

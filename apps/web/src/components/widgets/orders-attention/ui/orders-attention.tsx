@@ -3,7 +3,7 @@
 import { format } from 'date-fns';
 import type { Channel } from '@wae/contract';
 import { notSyncedSince } from '@wae/kernel';
-import { useCallback } from 'react';
+import { useEffect } from 'react';
 import { ArrowSquareOutIcon, WarningIcon } from '@phosphor-icons/react';
 import { AutoDismiss } from '@/components/features/auto-dismiss';
 import { DismissFailure } from '@/components/features/dismiss-failure';
@@ -21,43 +21,36 @@ import { Page, PageSection } from '@/components/ui/page';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { OpenFailure, OrderModel } from '@/entities/order';
 import {
-   fetchAttention,
-   getOrderStage,
+   loadWorkList,
    orderUrl,
-   useLoadOrders,
+   reloadWorkList,
    useOrdersStore,
+   useWorkListStore,
 } from '@/entities/order';
-import { fetchChannels } from '@/entities/channel';
-import { useLoaded } from '@/hooks/use-loaded';
+import { loadChannels, useChannelsStore } from '@/entities/channel';
+import { useError } from '@/entities/error';
 import { OrderToRefund } from './order-to-refund';
 
 /** Orders the usual flow stopped at: staff have to decide. */
 export function OrdersAttention() {
-   const loadOrders = useLoadOrders();
-   const { data, reload } = useLoaded(
-      useCallback(async () => {
-         let failures: Array<OpenFailure> = [];
-         // Fetched inside, so that orders changed meanwhile keep their state.
-         const ids = await loadOrders(async () => {
-            const attention = await fetchAttention();
-            failures = attention.failures;
+   const workList = useWorkListStore((s) => s.workList);
+   const channels = useChannelsStore((s) => s.channels);
+   const { raiseError } = useError();
 
-            return attention.toRefund;
-         });
-
-         return { ids, failures, channels: await fetchChannels() };
-      }, [loadOrders]),
-   );
+   // Until they're loaded, it shows what other pages have loaded.
+   useEffect(() => {
+      Promise.all([loadWorkList(), loadChannels()]).catch(raiseError);
+   }, [raiseError]);
 
    return (
       <Page className="max-w-6xl">
-         <LateChannels channels={data?.channels ?? []} />
+         <LateChannels channels={channels ?? []} />
          <PageSection
             title="Refunds to confirm"
             description="The channel cancelled items of orders that were already recorded. Check that the buyer got the money back, then record it."
          >
-            {data ? (
-               <OrdersToRefund ids={data.ids} />
+            {workList ? (
+               <OrdersToRefund ids={workList.toRefundIds} />
             ) : (
                <Skeleton className="h-24" />
             )}
@@ -66,10 +59,10 @@ export function OrdersAttention() {
             title="Orders that couldn’t be saved"
             description="Automata keeps trying until they’re dismissed. A later change on the channel brings a dismissed one back."
          >
-            {data ? (
+            {workList ? (
                <Failures
-                  failures={data.failures}
-                  onChanged={() => void reload()}
+                  failures={workList.failures}
+                  onChanged={reloadWorkList}
                />
             ) : (
                <Skeleton className="h-24" />
@@ -138,14 +131,10 @@ function Nothing({ children }: { children: string }) {
 
 function OrdersToRefund({ ids }: { ids: Array<OrderModel['id']> }) {
    const orders = useOrdersStore((s) => s.orders);
-   // A refund recorded here takes the order off the list.
-   const open = ids.filter(
-      (id) => getOrderStage(orders[id]) === 'refund-needed',
-   );
 
-   return open.length ? (
+   return ids.length ? (
       <div className="flex flex-col gap-4">
-         {open.map((id) => (
+         {ids.map((id) => (
             <OrderToRefund key={id} order={orders[id]} />
          ))}
       </div>
@@ -159,7 +148,7 @@ function Failures({
    onChanged,
 }: {
    failures: Array<OpenFailure>;
-   onChanged: () => void;
+   onChanged: () => Promise<void>;
 }) {
    if (!failures.length) {
       return <Nothing>Every order was saved.</Nothing>;
@@ -203,7 +192,7 @@ function Failures({
                            </a>
                         </Button>
                      ) : null}
-                     <DismissFailure failureId={id} onDismissed={onChanged}>
+                     <DismissFailure failureId={id}>
                         {orderId ? 'Use our copy' : 'Dismiss'}
                      </DismissFailure>
                   </ItemActions>

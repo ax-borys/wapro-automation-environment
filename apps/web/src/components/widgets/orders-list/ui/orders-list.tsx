@@ -1,7 +1,11 @@
 'use client';
 
 import type { OrderModel } from '@/entities/order';
-import { followingFiscalNumbers, useOrdersStore } from '@/entities/order';
+import {
+   followingFiscalNumbers,
+   useOrdersStore,
+   useWorkListStore,
+} from '@/entities/order';
 import { useEffect, useMemo, useRef } from 'react';
 import { CachedScrollWrapper } from '@/components/ui/cached-scroll-wrapper';
 import { Toolbar, ToolbarPaginationPanel } from '@/components/ui/toolbar';
@@ -25,7 +29,7 @@ const NO_IDS: Array<OrderModel['id']> = [];
 export function OrdersList() {
    const orders = useOrdersStore((s) => s.orders);
    const setDraft = useOrdersStore((s) => s.setDraft);
-   const orderIds = useOrdersListStore((s) => s.orderIds);
+   const orderIds = useWorkListStore((s) => s.workList?.orderIds ?? null);
    const documentType = useOrdersListStore((s) => s.documentType);
 
    const { pull, isPulling, failedChannels } = usePullOrders();

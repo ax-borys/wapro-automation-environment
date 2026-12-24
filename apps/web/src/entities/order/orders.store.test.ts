@@ -24,7 +24,9 @@ describe('orders store', () => {
 
       const before = store().orders.other;
 
-      store().setOfferItems('offer-mug', [{ ...product('new'), quantity: 3 }]);
+      store().setOfferItems([
+         { id: 'offer-mug', items: [{ ...product('new'), quantity: 3 }] },
+      ]);
 
       expect(
          store().orders.order.original.positions[0].offer?.items,
@@ -34,7 +36,9 @@ describe('orders store', () => {
 
    it('shows a delivery method’s product', () => {
       store().saveOrders([fullOrder({ positions: [delivery(1000, null)] })]);
-      store().setDeliveryProduct('courier', product('parcel'));
+      store().setDeliveryProducts([
+         { id: 'courier', product: product('parcel') },
+      ]);
 
       expect(
          store().orders.order.original.positions[0].deliveryMethod,

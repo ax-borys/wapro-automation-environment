@@ -1,4 +1,4 @@
-export * from './api';
-export * from './offer.store';
+export type { LinkedProduct, OfferModel } from './api';
 export * from './hooks/use-offers';
-export * from './hooks/use-link-products';
+export * from './load-offers';
+export { useOffersStore } from './offer.store';

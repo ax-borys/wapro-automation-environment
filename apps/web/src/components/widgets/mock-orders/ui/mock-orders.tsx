@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/item';
 import { Page, PageSection } from '@/components/ui/page';
 import { Skeleton } from '@/components/ui/skeleton';
+import { syncChannels } from '@/entities/channel';
 import { useError } from '@/entities/error';
 import type { MockChange, MockOrder } from '@/entities/mock';
 import {
@@ -36,7 +37,6 @@ import {
    fetchMockOrders,
    linkEverything,
 } from '@/entities/mock';
-import { syncChannels } from '@/entities/order';
 import { useLoaded } from '@/hooks/use-loaded';
 
 const changes: Array<{ change: MockChange; label: string }> = [
@@ -58,8 +58,10 @@ const changes: Array<{ change: MockChange; label: string }> = [
 ];
 
 /** Pulls the changes, and says how that went. */
-async function sync(): Promise<string> {
-   const results = await syncChannels();
+async function pullChanges(
+   onReloadError: (error: unknown) => void,
+): Promise<string> {
+   const results = await syncChannels(onReloadError);
    const failed = results.filter(({ error }) => error !== null);
 
    if (!results.length) {
@@ -94,6 +96,7 @@ export function MockOrders() {
 function MockOrdersPage({ canLink }: { canLink: boolean }) {
    const { raiseError } = useError();
    const { data: orders, reload } = useLoaded(fetchMockOrders);
+   const sync = () => pullChanges(raiseError);
    const [message, setMessage] = useState<string | null>(null);
    const [isBusy, setIsBusy] = useState(false);
 

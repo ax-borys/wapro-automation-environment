@@ -1,40 +1,20 @@
 import { useError } from '@/entities/error';
 import { dismissFailure } from '../api/orders';
-import { useOrdersStore } from '../orders.store';
+import { showDismissal } from '../show-dismissal';
 
 /**
  * Accepts WAE's copy of an order the channel's last change couldn't be saved
- * for. Resolves to whether it worked.
+ * for. A refusal opens the error dialog.
  */
 export function useDismissFailure() {
    const { raiseError } = useError();
 
-   return async (failureId: string): Promise<boolean> => {
+   return async (failureId: string): Promise<void> => {
       try {
          await dismissFailure(failureId);
+         showDismissal(failureId);
       } catch (error) {
          raiseError(error);
-         return false;
       }
-
-      const { orders, saveOrders } = useOrdersStore.getState();
-
-      saveOrders(
-         Object.values(orders).flatMap(({ original }) =>
-            original.importFailure?.id === failureId
-               ? [
-                    {
-                       ...original,
-                       importFailure: {
-                          ...original.importFailure,
-                          dismissedAt: new Date(),
-                       },
-                    },
-                 ]
-               : [],
-         ),
-      );
-
-      return true;
    };
 }

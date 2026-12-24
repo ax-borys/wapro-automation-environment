@@ -2,12 +2,11 @@ import type { FullOrder } from '@wae/contract';
 import { fullOrderSchema, idSchema } from '@wae/contract';
 import type { Tx } from '@wae/db';
 import {
-   CHANNEL_FULFILLMENT_STATUSES,
    RECORDED_STATUSES,
    ordersTable,
    positionsTable,
 } from '@wae/db';
-import { isRefundNeeded } from '@wae/kernel';
+import { isRefundNeeded, UNSENT_STATUSES } from '@wae/kernel';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as v from 'valibot';
 import { fullOrderRelations } from '../utils/full-order';
@@ -36,12 +35,6 @@ const dateSchema = v.pipe(
    v.transform((value) => new Date(value)),
 );
 
-/** The shipping statuses of an order with items that have no parcel. */
-const UNSENT_STATUSES = [
-   ...CHANNEL_FULFILLMENT_STATUSES,
-   'PARTIALLY_SHIPPED',
-] as const;
-
 export const getWorklistInputSchema = v.object({
    /** Usually the start of today. */
    finishedSince: dateSchema,
@@ -52,7 +45,8 @@ export const getWorklistInputSchema = v.object({
  * recorded ones with items to send. The last ones only while they're tracked,
  * which leaves out orders from the old database and ones staff stopped
  * following. Plus the ones recorded or cancelled since the given moment: staff
- * see what they did, and can undo it.
+ * see what they did, and can undo it. The web app asks `isOnWorklist()` of
+ * `@wae/kernel` the same about one order: change both.
  */
 export const getWorklist = (
    tx: Tx,

@@ -1,6 +1,5 @@
 import * as v from 'valibot';
 import { analyticsSchema } from './analytics';
-import { channelSchema } from './channel';
 import { countSchema } from './count';
 
 /** Work that waits for staff, by what they do about it. */
@@ -36,17 +35,6 @@ export const overviewSchema = v.object({
    ...analyticsSchema.entries,
    /** The moment every number is for. */
    calculatedAt: v.date(),
-   channels: v.array(
-      v.pick(channelSchema, [
-         'id',
-         'name',
-         'lastSyncedAt',
-         'createdAt',
-         'disabledAt',
-      ]),
-   ),
-   /** The longest waiting first. */
-   tasks: v.array(taskSchema),
 });
 
 export type Task = v.InferOutput<typeof taskSchema>;

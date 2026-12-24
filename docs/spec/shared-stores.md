@@ -23,7 +23,8 @@ What more than one page shows is in one store, in its entity. Every page loads i
 
 It has the ids of the worklist in display order, the ids of the orders to refund (one can be both), and the failures that aren't dismissed. The orders themselves are only in `useOrdersStore`. null = not loaded yet.
 
-- **Loading it** is one function for every page: `GET /order/worklist` (finished since the start of today, as now) and `GET /order/attention`. Calls at the same time share one run. When either request fails, the lists stay as they were and the caller gets the error.
+- **Loading it** is one function for every page: `GET /order/worklist` (finished since the start of today, as now) and `GET /order/attention`. When either request fails, the lists stay as they were and the caller gets the error.
+- **Loads at the same time:** a page that opens shares a load that's already running. A load that has to show something that just happened waits until the running one is over, also when that one fails, and then makes its own requests: after a sync, after a refused recording, and after a dismiss window is changed. Several that wait share the next load. Nothing else waits: changes are sent at once, and an older load can't undo them.
 - **What an answer does:** orders already on the worklist keep their places, and new ones come where `mergeOrders()` puts them. Orders that aren't in the answer go: someone else finished them, and their old copy would count as work forever.
 - **An order changed here** gets onto the lists it now belongs to, e.g. a restored one onto the worklist. It belongs to the worklist when it's pending, has items to send, or was finished today; to the refunds when it needs one. It stays where it is until the next load, so a card doesn't vanish under staff's hands.
 - **A change made while an answer was on its way** wins over that answer, as in `useLoadOrders()`: for the order's data and for its place on the lists.
@@ -32,7 +33,7 @@ It has the ids of the worklist in display order, the ids of the orders to refund
 ### The pages
 
 - **Pending** shows the worklist itself; the `orderIds` of its own store go. Orders another page has loaded are there when it opens, without a request. It loads the list only when nobody has yet, when asked, and after a refused recording. It still syncs the channels the first time it's opened, also when another page has loaded the list before.
-- **Attention** shows the orders to refund and the failures. It loads when it opens and after a dismiss window is changed, as now. Until its first load it shows what the store has.
+- **Attention** shows the orders to refund and the failures. It loads when it opens and after a dismiss window is changed, as now. Until its first load it shows what the store has. An order whose refund is recorded here stays, shown as refunded, until the next load.
 
 ## Channels
 
@@ -67,7 +68,7 @@ The web app tests functions and stores, not components, so keep the logic above 
 | T-6 | One order only needs a refund; one needs a refund and has items to send | Only to refund; on both lists |
 | T-7 | A cancelled order that isn't on the worklist is restored | It's on the worklist |
 | T-8 | An order recorded yesterday gets its last parcel here; then the list is loaded again | It keeps its place; it's gone |
-| T-9 | Two loads at the same time | One request to each endpoint, both callers get the result |
+| T-9 | Two pages open at the same time | One request to each endpoint, both callers get the result |
 | T-10 | One of the two requests fails | The lists are unchanged, the caller gets the error |
 | T-11 | A failure is dismissed | It's off the list, and its order has `dismissedAt` |
 | T-12 | Offers are loaded with a link a colleague made; delivery methods too | The orders' copies have the products |
@@ -76,6 +77,9 @@ The web app tests functions and stores, not components, so keep the logic above 
 | T-15 | A channel's settings are saved | All readers have the new channel |
 | T-16 | `GET /overview` | It passes the smaller `overviewSchema`, without `tasks` and `channels` |
 | T-17 | The task of a failure with and one without an `orderId` | Kind `failure`, its `reason`, waiting since its `createdAt` |
+| T-18 | A load after a sync, while a page's load is running | It asks only once that one is over, and the lists have what its own answer has |
+| T-19 | Two such loads while a page's load is running | One more request to each endpoint, both callers get its result |
+| T-20 | Such a load while a page's load is running, which then fails | It still makes its own requests and shows them; only the page gets the error |
 
 ## Check in the browser
 

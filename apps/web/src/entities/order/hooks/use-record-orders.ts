@@ -1,16 +1,13 @@
 import { recordingCopyOf } from '@wae/kernel';
-import { startOfDay } from 'date-fns';
-import { fetchWorklist } from '../api/orders';
+import { reloadWorkList } from '../load-work-list';
 import { useOrdersStore } from '../orders.store';
 import type { OrderModel } from '../types';
 import { getOrderStage } from '../utils/get-order-stage';
-import { useLoadOrders } from './use-load-orders';
 import { useOrderChanges } from './use-order-changes';
 
 /** Records the given orders in WAPRO, all or none. Skips ones not ready. */
 export function useRecordOrders() {
    const { record } = useOrderChanges();
-   const loadOrders = useLoadOrders();
 
    return async (ids: Array<OrderModel['id']>): Promise<boolean> => {
       // Read at call time, so a number saved just before is included.
@@ -57,9 +54,7 @@ export function useRecordOrders() {
 
       if (!isRecorded) {
          // Shows what changed. The error dialog already says what went wrong.
-         await loadOrders(() => fetchWorklist(startOfDay(new Date()))).catch(
-            () => null,
-         );
+         await reloadWorkList().catch(() => null);
       }
 
       return isRecorded;

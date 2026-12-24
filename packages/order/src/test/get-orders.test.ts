@@ -1,12 +1,15 @@
 import { seedChannel } from '@wae/test';
-import { db, trackedOrdersTable } from '@wae/db';
+import { db, ordersTable, trackedOrdersTable } from '@wae/db';
+import { isOnWorklist } from '@wae/kernel';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
    cancelOrders,
+   changeShippingStatus,
    restoreOrders,
    dismissFailure,
    getFinishedOrders,
    getImportFailures,
+   getOrders,
    getOrdersToRefund,
    getWorklist,
    setTrackingWindow,
@@ -33,8 +36,20 @@ beforeEach(async () => {
 const externalIds = (orders: Array<{ externalId: string }>) =>
    orders.map((o) => o.externalId).sort();
 
-const worklist = (finishedSince: Date) =>
-   db.transaction((tx) => getWorklist(tx, { finishedSince }));
+/** Also checks that `isOnWorklist()`, which the web app uses, says the same. */
+const worklist = async (finishedSince: Date) => {
+   const ids = (await db.select().from(ordersTable)).map(({ id }) => id);
+   const { found, stored } = await db.transaction(async (tx) => ({
+      found: await getWorklist(tx, { finishedSince }),
+      stored: await getOrders(tx, ids),
+   }));
+
+   expect(externalIds(found)).toEqual(
+      externalIds(stored.filter((order) => isOnWorklist(order, finishedSince))),
+   );
+
+   return found;
+};
 const finished = (from: Date, to: Date) =>
    db.transaction((tx) => getFinishedOrders(tx, { from, to }));
 const toRefund = () => db.transaction(getOrdersToRefund);
@@ -92,6 +107,29 @@ describe('getWorklist() and getFinishedOrders()', () => {
       );
 
       expect(await worklist(ago(-1))).toEqual([]);
+   });
+
+   it('keeps a recorded order whose shipping is suspended', async () => {
+      await save(channelId, [channelOrder()]);
+      const { id: orderId } = await storedOrder();
+      await record(orderId);
+      await db.transaction((tx) =>
+         changeShippingStatus(tx, { orderId, status: 'SUSPENDED' }),
+      );
+
+      expect((await storedOrder()).fulfillment?.status).toBe('SUSPENDED');
+      expect(await listed()).toEqual(['order-1']);
+   });
+
+   it('drops an unshipped order whose tracking has ended', async () => {
+      await save(channelId, [channelOrder()]);
+      await record((await storedOrder()).id);
+
+      await db.update(trackedOrdersTable).set({ until: ago(-1) });
+      expect(await listed()).toEqual(['order-1']);
+
+      await db.update(trackedOrdersTable).set({ until: ago(1) });
+      expect(await listed()).toEqual([]);
    });
 
    it('leaves out unshipped orders of the old database', async () => {

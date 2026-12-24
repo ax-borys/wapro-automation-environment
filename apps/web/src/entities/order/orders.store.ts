@@ -1,23 +1,31 @@
 import type { FullOrder, Product } from '@wae/contract';
 import { create } from 'zustand';
-import type { OrderModel } from './types';
+import { createLatest } from '@/lib/latest';
+import type { OrderModel, PositionModel } from './types';
 
 type OrderId = OrderModel['id'];
 
 type OrdersStore = {
    orders: Record<OrderId, OrderModel>;
-   /** Takes over what the API sent; typed numbers and selection stay. */
+   /**
+    * Takes over what the API sent; typed numbers and selection stay. Use
+    * `loadOrders()` or `changeOrders()`: they also update the other stores.
+    */
    saveOrders: (orders: Array<FullOrder>) => void;
    setSelected: (ids: Array<OrderId>, isSelected: boolean) => void;
    setRecording: (ids: Array<OrderId>, isRecording: boolean) => void;
    setDraft: (id: OrderId, draft: Partial<OrderModel['draft']>) => void;
-   /** Shows an offer's new products in every order that has it. */
+   /** Shows the offers' products in every order that has them. */
    setOfferItems: (
-      offerId: string,
-      products: Array<Product & { quantity: number }>,
+      offers: Array<{
+         id: string;
+         items: Array<Product & { quantity: number }>;
+      }>,
    ) => void;
-   /** Shows a delivery method's product in every order that uses it. */
-   setDeliveryProduct: (methodId: string, product: Product | null) => void;
+   /** Shows the delivery methods' products in every order that uses them. */
+   setDeliveryProducts: (
+      methods: Array<{ id: string; product: Product | null }>,
+   ) => void;
 };
 
 const NEW_ORDER = {
@@ -25,6 +33,9 @@ const NEW_ORDER = {
    isRecording: false,
    isSelected: false,
 } as const;
+
+/** Which data of an order is the latest: loaded, or changed here. */
+export const latestOrders = createLatest<FullOrder>();
 
 /** Changes the given orders, leaving the others as the same objects. */
 const changeOrders = (
@@ -40,28 +51,19 @@ const changeOrders = (
    },
 });
 
-type Positions = FullOrder['positions'];
-
+/** `change` gives a position it leaves alone back as the same object. */
 const changePositions = (
    orders: OrdersStore['orders'],
-   isAffected: (position: Positions[number]) => boolean,
-   change: (position: Positions[number]) => Positions[number],
+   change: (position: PositionModel) => PositionModel,
 ) =>
-   changeOrders(
-      orders,
-      Object.values(orders)
-         .filter(({ original }) => original.positions.some(isAffected))
-         .map(({ id }) => id),
-      (order) => ({
-         ...order,
-         original: {
-            ...order.original,
-            positions: order.original.positions.map((position) =>
-               isAffected(position) ? change(position) : position,
-            ),
-         },
-      }),
-   );
+   changeOrders(orders, Object.keys(orders), (order) => {
+      const { positions } = order.original;
+      const changed = positions.map(change);
+
+      return changed.some((position, index) => position !== positions[index])
+         ? { ...order, original: { ...order.original, positions: changed } }
+         : order;
+   });
 
 export const useOrdersStore = create<OrdersStore>()((set) => ({
    orders: {},
@@ -92,38 +94,50 @@ export const useOrdersStore = create<OrdersStore>()((set) => ({
             draft: { ...order.draft, ...draft },
          })),
       ),
-   setOfferItems: (offerId, products) =>
+   setOfferItems: (offers) => {
+      const itemsOf = new Map(offers.map(({ id, items }) => [id, items]));
+
       set(({ orders }) =>
-         changePositions(
-            orders,
-            (position) => position.offerId === offerId,
-            (position) => ({
-               ...position,
-               offer: position.offer && {
-                  ...position.offer,
-                  items: products.map(({ quantity, ...product }) => ({
-                     offerId,
-                     productId: product.id,
-                     quantity,
-                     product,
-                  })),
-               },
-            }),
-         ),
-      ),
-   setDeliveryProduct: (methodId, product) =>
+         changePositions(orders, (position) => {
+            const { offer } = position;
+            const items = offer && itemsOf.get(offer.id);
+
+            return items
+               ? {
+                    ...position,
+                    offer: {
+                       ...offer,
+                       items: items.map(({ quantity, ...product }) => ({
+                          offerId: offer.id,
+                          productId: product.id,
+                          quantity,
+                          product,
+                       })),
+                    },
+                 }
+               : position;
+         }),
+      );
+   },
+   setDeliveryProducts: (methods) => {
+      const methodOf = new Map(methods.map((method) => [method.id, method]));
+
       set(({ orders }) =>
-         changePositions(
-            orders,
-            (position) => position.deliveryMethodId === methodId,
-            (position) => ({
-               ...position,
-               deliveryMethod: position.deliveryMethod && {
-                  ...position.deliveryMethod,
-                  productId: product?.id ?? null,
-                  product,
-               },
-            }),
-         ),
-      ),
+         changePositions(orders, (position) => {
+            const { deliveryMethod } = position;
+            const method = deliveryMethod && methodOf.get(deliveryMethod.id);
+
+            return method
+               ? {
+                    ...position,
+                    deliveryMethod: {
+                       ...deliveryMethod,
+                       productId: method.product?.id ?? null,
+                       product: method.product,
+                    },
+                 }
+               : position;
+         }),
+      );
+   },
 }));

@@ -24,13 +24,18 @@ import {
 } from '@/components/ui/order-card';
 import { Separator } from '@/components/ui/separator';
 import type { OrderModel } from '@/entities/order';
+import { getOrderStage } from '@/entities/order';
 
-/** A recorded order whose refund staff have to confirm. */
+/**
+ * A recorded order whose refund staff have to confirm. It stays here once
+ * that's done.
+ */
 export function OrderToRefund({ order }: { order: OrderModel }) {
    const { original } = order;
+   const isRefundNeeded = getOrderStage(order) === 'refund-needed';
 
    return (
-      <OrderCard rail="attention">
+      <OrderCard rail={isRefundNeeded ? 'attention' : undefined}>
          <OrderCardMain>
             <OrderCardHeader>
                <OrderCardTitle>
@@ -67,7 +72,7 @@ export function OrderToRefund({ order }: { order: OrderModel }) {
             <OrderCardDocumentNumbers order={original} />
             <div className="mt-auto flex flex-col gap-2">
                <OrderCardOutcome order={original} />
-               <ConfirmRefund order={original} />
+               {isRefundNeeded ? <ConfirmRefund order={original} /> : null}
             </div>
          </OrderCardAside>
       </OrderCard>

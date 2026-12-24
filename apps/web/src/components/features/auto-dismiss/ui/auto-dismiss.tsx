@@ -19,7 +19,8 @@ export function AutoDismiss({
    onChanged,
 }: {
    failure: OpenFailure;
-   onChanged: () => void;
+   /** Loads the failure again. */
+   onChanged: () => Promise<void>;
 }) {
    const { raiseError } = useError();
    const { retryWindow } = failure.channel;
@@ -28,15 +29,28 @@ export function AutoDismiss({
    const saved = formatWindow(
       [window, retryWindow].find((w) => w !== NO_END) ?? FALLBACK,
    );
-   // Kept while the switch is off, so turning it on brings the time back.
-   const [value, setValue] = useState(saved);
+   // null = the field shows what's saved.
+   const [typed, setTyped] = useState<string | null>(null);
+   // From before the switch was turned off, so turning it on brings it back.
+   const [kept, setKept] = useState<string | null>(null);
+   const value = typed ?? saved;
 
    const save = async (next: string) => {
       try {
          await setDismissWindow({ failureId: failure.id, window: next });
-         onChanged();
       } catch (error) {
-         setValue(saved);
+         setTyped(null);
+         // The switch may have been turned off before the answer came.
+         setKept((current) => (current === next ? saved : current));
+         raiseError(error);
+         return;
+      }
+
+      try {
+         await onChanged();
+         // Unless something else was typed in the meantime.
+         setTyped((current) => (current === next ? null : current));
+      } catch (error) {
          raiseError(error);
       }
    };
@@ -52,9 +66,15 @@ export function AutoDismiss({
          <label className="flex cursor-pointer items-center gap-2">
             <Checkbox
                checked={dismissedAt !== null}
-               onCheckedChange={(checked) =>
-                  void save(checked === true ? value : String(NO_END))
-               }
+               onCheckedChange={(checked) => {
+                  if (checked === true) {
+                     void save(kept ?? saved);
+                  } else {
+                     setKept(value);
+                     setTyped(null);
+                     void save(String(NO_END));
+                  }
+               }}
             />
             Dismiss automatically
          </label>
@@ -66,7 +86,7 @@ export function AutoDismiss({
                   autoComplete="off"
                   className="h-7 w-16"
                   value={value}
-                  onChange={(e) => setValue(e.target.value)}
+                  onChange={(e) => setTyped(e.target.value)}
                   onBlur={() => {
                      if (value !== saved) {
                         void save(value);

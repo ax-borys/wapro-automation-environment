@@ -2,7 +2,7 @@
 
 import type { Channel } from '@wae/contract';
 import { formatWindow } from '@wae/kernel';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
    Field,
@@ -12,9 +12,12 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PageSection } from '@/components/ui/page';
-import { changeChannelWindows, fetchChannels } from '@/entities/channel';
+import {
+   loadChannels,
+   saveChannelWindows,
+   useChannelsStore,
+} from '@/entities/channel';
 import { useError } from '@/entities/error';
-import { useLoaded } from '@/hooks/use-loaded';
 
 const windows = [
    {
@@ -42,11 +45,17 @@ const windowsOf = (channel: Channel) => ({
 
 /** How long Automata keeps watching orders, per connected account. */
 export function ChannelWindows() {
-   const { data: channels, setData } = useLoaded(fetchChannels);
+   const channels = useChannelsStore((s) => s.channels);
+   const { raiseError } = useError();
+
+   useEffect(() => {
+      loadChannels().catch(raiseError);
+   }, [raiseError]);
+
    const connected = channels?.filter((c) => c.disabledAt === null) ?? [];
 
    // An account becomes a channel with its first sync.
-   if (!channels || !connected.length) {
+   if (!connected.length) {
       return null;
    }
 
@@ -56,28 +65,18 @@ export function ChannelWindows() {
          description="Write a number with a unit: 30m, 12h or 3d. 0 ends at once, -1 never ends."
       >
          {connected.map((channel) => (
-            <WindowsForm
-               key={channel.id}
-               channel={channel}
-               onSaved={(saved) =>
-                  setData(channels.map((c) => (c.id === saved.id ? saved : c)))
-               }
-            />
+            <WindowsForm key={channel.id} channel={channel} />
          ))}
       </PageSection>
    );
 }
 
-function WindowsForm({
-   channel,
-   onSaved,
-}: {
-   channel: Channel;
-   onSaved: (channel: Channel) => void;
-}) {
+function WindowsForm({ channel }: { channel: Channel }) {
    const { raiseError } = useError();
    const saved = windowsOf(channel);
-   const [values, setValues] = useState(saved);
+   // Only what staff typed: the rest follows the channel.
+   const [typed, setTyped] = useState<Partial<typeof saved>>({});
+   const values = { ...saved, ...typed };
    const [isSaving, setIsSaving] = useState(false);
    const isChanged = windows.some(({ name }) => values[name] !== saved[name]);
 
@@ -85,13 +84,8 @@ function WindowsForm({
       setIsSaving(true);
 
       try {
-         const changed = await changeChannelWindows({
-            channelId: channel.id,
-            ...values,
-         });
-
-         setValues(windowsOf(changed));
-         onSaved(changed);
+         await saveChannelWindows({ channelId: channel.id, ...values });
+         setTyped({});
       } catch (error) {
          raiseError(error);
       } finally {
@@ -119,7 +113,7 @@ function WindowsForm({
                      autoComplete="off"
                      value={values[name]}
                      onChange={(e) =>
-                        setValues({ ...values, [name]: e.target.value })
+                        setTyped({ ...typed, [name]: e.target.value })
                      }
                   />
                   <FieldDescription>{description}</FieldDescription>

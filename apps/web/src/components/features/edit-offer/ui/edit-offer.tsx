@@ -21,7 +21,7 @@ import { Kbd } from '@/components/ui/kbd';
 import { useError } from '@/entities/error';
 import { Separator } from '@/components/ui/separator';
 import type { LinkedProduct } from '@/entities/offer';
-import { useLinkProducts } from '@/entities/offer';
+import { linkOffer } from '@/entities/offer';
 import { useProducts } from '@/entities/product';
 import type { Offer, Product } from '@wae/contract';
 import { PlusIcon } from '@phosphor-icons/react';
@@ -38,7 +38,6 @@ export function EditOffer({
    linkedProducts: Array<LinkedProduct>;
    trigger: React.ReactElement;
 }) {
-   const linkProducts = useLinkProducts();
    const { products, load } = useProducts();
    const { raiseError } = useError();
    const [addingItem, setAddingItem] = useState(false);
@@ -76,7 +75,7 @@ export function EditOffer({
          return false;
       }
 
-      await linkProducts(offer.id, draft);
+      await linkOffer(offer.id, draft);
    };
 
    return (
