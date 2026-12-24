@@ -4,10 +4,18 @@ import { loginOfTokens } from './jwt';
 import { saveTokens } from './save-tokens';
 import { sellerOf } from './seller-of';
 
-/**
- * False once the code was replaced, removed or used by another request while
- * Allegro answered.
- */
+export const isCodeExpired = (
+   { expiresAt }: DeviceCode,
+   now: number = Date.now(),
+): boolean => !!expiresAt && new Date(expiresAt).getTime() <= now;
+
+/** The seller can still approve it. */
+export const canBeApproved = (
+   code: DeviceCode | null,
+   now?: number,
+): code is DeviceCode => !!code && !code.used && !isCodeExpired(code, now);
+
+/** False once the code was replaced or removed while Allegro answered. */
 export function isCodeWaiting(
    userName: User['name'],
    { value }: DeviceCode,

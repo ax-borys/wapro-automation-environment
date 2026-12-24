@@ -1,6 +1,7 @@
 import type { FulfillmentPush, TrackOrdersInput } from '@wae/contract';
 import { formBody, jsonResponse, mockFetch } from '@wae/test';
 import { describe, expect, it } from 'vitest';
+import { finishAuthorization, getAccount } from '../../account';
 import { createAllegroAdapter } from '../../adapter';
 import type { User } from '../../store/store';
 import { store } from '../../store/store';
@@ -125,9 +126,9 @@ describe('an account that is another seller\'s now', () => {
    });
 });
 
-describe('an account replaced while Allegro answers', () => {
-   const added = () => makeUser('x', { deviceCode: code('device-new') });
+const added = () => makeUser('x', { deviceCode: code('device-new') });
 
+describe('an account replaced while Allegro answers', () => {
    it.each([
       ['accepts the refresh token', accepted, added, toRenew()],
       ['refuses the refresh token', refused, added, toRenew()],
@@ -142,18 +143,6 @@ describe('an account replaced while Allegro answers', () => {
          refused,
          () => connectedTo('seller_b'),
          toRenew(),
-      ],
-      [
-         'accepts the code',
-         accepted,
-         added,
-         toRenew({ refreshToken: null, deviceCode: code('device-old') }),
-      ],
-      [
-         'refuses the code',
-         refused,
-         () => connectedTo('seller_b'),
-         toRenew({ refreshToken: null, deviceCode: code('device-old') }),
       ],
    ])('is left alone when it %s', async (_, answer, replacement, before) => {
       const after = replacement();
@@ -225,6 +214,7 @@ describe('an account that stays the seller\'s', () => {
       await expect(pull()).rejects.toMatchObject({ code: 'UNPROCESSABLE' });
 
       store.getState().setDeviceCode('x', code('device-new'));
+      await finishAuthorization('x');
 
       expect((await pull()).orders).toMatchObject([{ externalId: 'order-1' }]);
       expect(sent).toEqual(['device-new']);
@@ -263,5 +253,123 @@ describe('an account that stays the seller\'s', () => {
 
       await expect(pull()).rejects.toEqual(anotherSellers);
       expect(requests).toHaveLength(1);
+   });
+});
+
+describe('an account whose new code waits for approval', () => {
+   const waits = expect.objectContaining({
+      code: 'UNPROCESSABLE',
+      message: 'The account "x" waits for approval on Allegro.',
+   });
+   const waiting = {
+      ...code('device-new'),
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+   };
+
+   it.each(steps)(
+      'fails %s without tokens, and the code isn\'t sent',
+      async (_, step) => {
+         const user = toRenew({ refreshToken: null, deviceCode: waiting });
+         store.getState().setUser(user);
+         const { requests } = mockFetch(accepted);
+
+         await expect(step()).rejects.toEqual(waits);
+         expect(requests).toEqual([]);
+         expect(x()).toEqual(user);
+      },
+   );
+
+   it('fails when its access was revoked, and the code still waits', async () => {
+      store.getState().setUser(toRenew({ deviceCode: waiting }));
+      const { requests } = mockFetch(refused);
+
+      await expect(pull()).rejects.toEqual(waits);
+      expect(requests.map(({ body }) => formBody(body).grant_type)).toEqual([
+         'refresh_token',
+      ]);
+      expect(getAccount('x').status).toBe('AUTHORIZATION_PENDING');
+      expect(x()).toMatchObject({ refreshToken: null, deviceCode: waiting });
+   });
+
+   it('works while its old access does, and the code still waits', async () => {
+      const user = { ...connectedTo('seller_a'), deviceCode: waiting };
+      store.getState().setUser(user);
+      const api = fakeAllegro({
+         a: {
+            token: user.accessToken ?? '',
+            orders: [rawOrder('order-1')],
+            offers: ['offer-1'],
+         },
+      });
+
+      expect((await pull()).orders).toMatchObject([{ externalId: 'order-1' }]);
+      expect(x()).toEqual(user);
+      expect(
+         api.requests.filter(({ request }) => request.url.includes('/oauth/')),
+      ).toEqual([]);
+   });
+
+   it.each([
+      ['accepts', accepted],
+      ['refuses', refused],
+   ])(
+      'goes on with the tokens of the code when it was approved before Allegro %s the renewal of the old ones',
+      async (_, answerRenewal) => {
+         const accessToken = freshToken('seller_a');
+         const refreshToken = freshToken('seller_a');
+         store.getState().setUser(toRenew({ deviceCode: waiting }));
+         const api = fakeAllegro({
+            a: {
+               token: accessToken,
+               orders: [rawOrder('order-1')],
+               offers: ['offer-1'],
+            },
+         });
+         const answer = api.fetchMock.getMockImplementation()!;
+
+         api.fetchMock.mockImplementation(async (input, init) => {
+            const request = new Request(input, init);
+
+            if (request.url !== 'https://allegro.pl/auth/oauth/token') {
+               return answer(request);
+            }
+            if (formBody(await request.text()).device_code) {
+               return tokenResponse(accessToken, refreshToken);
+            }
+
+            await finishAuthorization('x');
+            return answerRenewal();
+         });
+
+         const [pulled] = await Promise.allSettled([pull()]);
+
+         expect(x()).toMatchObject({
+            accessToken,
+            refreshToken,
+            deviceCode: { ...waiting, used: true },
+            authProblem: null,
+         });
+         expect(pulled).toMatchObject({
+            status: 'fulfilled',
+            value: { orders: [{ externalId: 'order-1' }] },
+         });
+      },
+   );
+
+   it('must be connected again once the code expired', async () => {
+      store.getState().setUser(
+         toRenew({
+            refreshToken: null,
+            deviceCode: {
+               ...code('device-new'),
+               expiresAt: new Date(Date.now() - 1000).toISOString(),
+            },
+         }),
+      );
+
+      await expect(pull()).rejects.toMatchObject({
+         code: 'UNPROCESSABLE',
+         message: 'The account "x" must be connected again.',
+      });
    });
 });

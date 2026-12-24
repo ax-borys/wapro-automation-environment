@@ -33,10 +33,10 @@ export const storedUser = (name: string): User => {
 };
 
 /** The code a seller confirms on allegro.pl. */
-export const deviceCodeAnswer = () =>
+export const deviceCodeAnswer = (deviceCode = 'device-1') =>
    jsonResponse({
       user_code: 'ABCD1234',
-      device_code: 'device-1',
+      device_code: deviceCode,
       expires_in: '3600',
       interval: '5',
       verification_uri: 'https://allegro.pl/skojarz-aplikacje',

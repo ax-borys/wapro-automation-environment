@@ -5,5 +5,5 @@ export {
    connectAccount,
    reauthorizeAccount,
 } from './services/start-authorization';
-export { checkAuthorization } from './services/check-authorization';
+export { finishAuthorization } from './services/finish-authorization';
 export { disconnectAccount } from './services/disconnect-account';

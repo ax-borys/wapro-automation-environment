@@ -326,8 +326,8 @@ function ApproveStep({
 
          <AppDialogFooter className="sm:justify-between sm:items-center">
             <p className="text-xs text-muted-foreground">
-               You can close this. The account connects once you approve, while
-               this page is open.
+               You can close this. The account connects within a few minutes
+               after you approve, also when this page is closed.
             </p>
             <AppDialogCancel>Close</AppDialogCancel>
          </AppDialogFooter>

@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import * as allegro from '@wae/allegro';
 import type { ApiResponse } from '@wae/contract';
 import {
-   connectChannelOf,
+   checkCode,
    connectedChannels,
    updateChannelOf,
 } from '../sync/accounts';
@@ -26,7 +26,8 @@ const accountNameParam = valibotParamMiddleware(
  * 2. POST /accounts/:name/authorization/check every `authorization.interval` seconds
  *    until the status is no longer AUTHORIZATION_PENDING. Once it's CONNECTED, the
  *    account has its channel. The check that finds the code approved also starts
- *    syncing the shop's orders, in the background.
+ *    syncing the shop's orders, in the background. Every sync does the same check
+ *    first, so the account is also connected when nobody calls this.
  * 3. POST /accounts/:name/authorization gives an existing account a new code when it
  *    needs reauthorization.
  */
@@ -58,15 +59,11 @@ export const allegroRoutes = new Hono()
    })
    .post('/accounts/:name/authorization/check', accountNameParam, async (c) => {
       const { name } = c.req.valid('param');
-      const { account, approved } = await allegro.checkAuthorization(name);
+      const { account, connected } = await checkCode(name);
 
       // Not only with the next sync: until then the shop would look unconnected.
-      if (approved && account.allegroLogin !== null) {
-         const channel = await connectChannelOf(account.allegroLogin);
-
-         if (channel) {
-            syncInBackground(channel);
-         }
+      if (connected) {
+         syncInBackground(connected);
       } else if (account.status === 'CONNECTED') {
          await connectedChannels();
       }

@@ -3,9 +3,9 @@ import * as v from 'valibot';
 import { AppError } from '@wae/error';
 import {
    accountNameSchema,
-   checkAuthorization,
    connectAccount,
    disconnectAccount,
+   finishAuthorization,
    getAccount,
    getAccounts,
    reauthorizeAccount,
@@ -66,6 +66,10 @@ const pendingUser = (name: string, overrides = {}) =>
       },
       ...overrides,
    });
+
+const refusedWith = (error: string) => () => jsonResponse({ error }, 400);
+const tokensOf = (login: string) => () =>
+   tokenResponse(freshToken(login), freshToken(login));
 
 describe('accountNameSchema', () => {
    it('trims the name', () => {
@@ -197,14 +201,14 @@ describe('reauthorizeAccount', () => {
    });
 });
 
-describe('checkAuthorization', () => {
+describe('finishAuthorization', () => {
    it('connects the account once the seller confirmed the code', async () => {
       store.getState().setUser(pendingUser('alice'));
       const access = freshToken('alice_login');
       const refresh = freshToken('alice_login');
       const { requests } = mockFetch(() => tokenResponse(access, refresh));
 
-      const { account } = await checkAuthorization('alice');
+      const { account } = await finishAuthorization('alice');
 
       expect(formBody(requests[0].body)).toEqual({
          grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
@@ -228,7 +232,7 @@ describe('checkAuthorization', () => {
       store.getState().setUser(pendingUser('alice'));
       mockFetch(() => jsonResponse({ error: 'authorization_pending' }, 400));
 
-      const { account } = await checkAuthorization('alice');
+      const { account } = await finishAuthorization('alice');
 
       expect(account.status).toBe('AUTHORIZATION_PENDING');
       expect(user('alice')?.deviceCode?.used).toBe(false);
@@ -238,7 +242,7 @@ describe('checkAuthorization', () => {
       store.getState().setUser(pendingUser('alice'));
       mockFetch(() => jsonResponse({ error: 'slow_down' }, 400));
 
-      const { account } = await checkAuthorization('alice');
+      const { account } = await finishAuthorization('alice');
 
       expect(account).toMatchObject({
          status: 'AUTHORIZATION_PENDING',
@@ -250,13 +254,17 @@ describe('checkAuthorization', () => {
       ['access_denied', 'ACCESS_DENIED'],
       ['Invalid device code', 'CODE_REJECTED'],
       ['expired_token', 'CODE_EXPIRED'],
+      // No error name.
+      [undefined, 'CODE_REJECTED'],
    ])(
-      'needs reauthorization when Allegro answers "%s"',
+      'needs reauthorization when Allegro answers "%s", and doesn\'t send the code again',
       async (allegroError, problem) => {
          store.getState().setUser(pendingUser('alice'));
-         mockFetch(() => jsonResponse({ error: allegroError }, 400));
+         const { fetchMock } = mockFetch(() =>
+            jsonResponse({ error: allegroError }, 400),
+         );
 
-         const { account } = await checkAuthorization('alice');
+         const { account } = await finishAuthorization('alice');
 
          expect(account).toMatchObject({
             status: 'REAUTHORIZATION_REQUIRED',
@@ -264,6 +272,9 @@ describe('checkAuthorization', () => {
             authorization: null,
          });
          expect(user('alice')?.deviceCode?.used).toBe(true);
+
+         await finishAuthorization('alice');
+         expect(fetchMock).toHaveBeenCalledTimes(1);
       },
    );
 
@@ -279,7 +290,7 @@ describe('checkAuthorization', () => {
       );
       const { fetchMock } = mockFetch(() => tokenResponse('a', 'r'));
 
-      const { account } = await checkAuthorization('alice');
+      const { account } = await finishAuthorization('alice');
 
       expect(account).toMatchObject({
          status: 'REAUTHORIZATION_REQUIRED',
@@ -291,6 +302,10 @@ describe('checkAuthorization', () => {
    it.each([
       ['Allegro is down', () => jsonResponse({ error: 'x' }, 503)],
       [
+         'the client credentials are wrong',
+         () => jsonResponse({ error: 'unauthorized' }, 401),
+      ],
+      [
          'the network fails',
          () => {
             throw new TypeError('fetch failed');
@@ -300,7 +315,7 @@ describe('checkAuthorization', () => {
       store.getState().setUser(pendingUser('alice'));
       mockFetch(answer);
 
-      await expect(checkAuthorization('alice')).rejects.toBeInstanceOf(
+      await expect(finishAuthorization('alice')).rejects.toBeInstanceOf(
          AllegroError,
       );
       expect(getAccount('alice').status).toBe('AUTHORIZATION_PENDING');
@@ -312,7 +327,7 @@ describe('checkAuthorization', () => {
          .setUser(makeUser('alice', { refreshToken: freshToken('alice') }));
       const { fetchMock } = mockFetch(() => tokenResponse('a', 'r'));
 
-      await expect(checkAuthorization('alice')).resolves.toMatchObject({
+      await expect(finishAuthorization('alice')).resolves.toMatchObject({
          account: { status: 'CONNECTED' },
       });
       expect(fetchMock).not.toHaveBeenCalled();
@@ -321,7 +336,7 @@ describe('checkAuthorization', () => {
    it('rejects an unknown account with NOT_FOUND', async () => {
       mockFetch(() => tokenResponse('a', 'r'));
 
-      expect((await rejection(checkAuthorization('ghost'))).code).toBe(
+      expect((await rejection(finishAuthorization('ghost'))).code).toBe(
          'NOT_FOUND',
       );
    });
@@ -331,10 +346,44 @@ describe('checkAuthorization', () => {
       store.getState().setUser(pendingUser('bob'));
       mockFetch(() => tokenResponse(freshToken('alice'), freshToken('alice')));
 
-      await checkAuthorization('alice');
+      await finishAuthorization('alice');
 
       expect(getAccount('alice').status).toBe('CONNECTED');
       expect(getAccount('bob').status).toBe('AUTHORIZATION_PENDING');
+   });
+
+   it("marks only the refused account's code as used", async () => {
+      store.getState().setUser(pendingUser('alice'));
+      store.getState().setUser(pendingUser('bob'));
+      mockFetch(() => jsonResponse({ error: 'access_denied' }, 400));
+
+      await finishAuthorization('alice');
+
+      expect(user('alice')?.deviceCode?.used).toBe(true);
+      expect(user('bob')?.deviceCode?.used).toBe(false);
+   });
+
+   it.each([
+      ['failed', () => jsonResponse({ error: 'x' }, 503)],
+      [
+         'found it waiting',
+         () => jsonResponse({ error: 'authorization_pending' }, 400),
+      ],
+   ])('sends the code again after a check that %s', async (_, firstAnswer) => {
+      store.getState().setUser(pendingUser('alice'));
+      const answers = [firstAnswer, tokensOf('alice')];
+      const { requests } = mockFetch(() => answers[requests.length - 1]());
+
+      await finishAuthorization('alice').catch(() => null);
+
+      expect(await finishAuthorization('alice')).toMatchObject({
+         account: { status: 'CONNECTED' },
+         approved: true,
+      });
+      expect(requests.map(({ body }) => formBody(body).device_code)).toEqual([
+         'device-alice',
+         'device-alice',
+      ]);
    });
 });
 
@@ -366,10 +415,10 @@ describe('the seller who approved a code', () => {
       store.getState().setUser(pendingUser('x', tokens));
       const { fetchMock } = approvedBy('seller_b');
 
-      expect((await checkAuthorization('x')).account).toMatchObject(refused);
+      expect((await finishAuthorization('x')).account).toMatchObject(refused);
       expect(user('x')).toMatchObject({ ...tokens, deviceCode: { used: true } });
 
-      expect((await checkAuthorization('x')).account).toMatchObject(refused);
+      expect((await finishAuthorization('x')).account).toMatchObject(refused);
       expect(fetchMock).toHaveBeenCalledTimes(1);
    });
 
@@ -382,7 +431,7 @@ describe('the seller who approved a code', () => {
       store.getState().setUser(pendingUser('x', tokens));
       approvedBy('seller_b');
 
-      expect((await checkAuthorization('x')).account).toMatchObject({
+      expect((await finishAuthorization('x')).account).toMatchObject({
          status: 'CONNECTED',
          allegroLogin: 'seller_a',
          problem: null,
@@ -397,7 +446,7 @@ describe('the seller who approved a code', () => {
       store.getState().setUser(pendingUser('x', dead()));
       const { tokens } = approvedBy('seller_a');
 
-      expect((await checkAuthorization('x')).account).toMatchObject({
+      expect((await finishAuthorization('x')).account).toMatchObject({
          status: 'CONNECTED',
          allegroLogin: 'seller_a',
          problem: null,
@@ -412,13 +461,13 @@ describe('the seller who approved a code', () => {
    it('is accepted when it is the same one, after another one was refused', async () => {
       store.getState().setUser(pendingUser('x', dead()));
       approvedBy('seller_b');
-      await checkAuthorization('x');
+      await finishAuthorization('x');
 
       mockFetch(() => deviceCodeAnswer(2));
       await reauthorizeAccount('x');
       approvedBy('seller_a');
 
-      expect((await checkAuthorization('x')).account).toMatchObject({
+      expect((await finishAuthorization('x')).account).toMatchObject({
          status: 'CONNECTED',
          allegroLogin: 'seller_a',
          problem: null,
@@ -430,7 +479,7 @@ describe('the seller who approved a code', () => {
       store.getState().setUser(pendingUser('x'));
       approvedBy('seller_b');
 
-      expect((await checkAuthorization('x')).account).toMatchObject({
+      expect((await finishAuthorization('x')).account).toMatchObject({
          status: 'CONNECTED',
          allegroLogin: 'seller_b',
       });
@@ -442,7 +491,20 @@ describe('the seller who approved a code', () => {
          .setUser(pendingUser('x', { ...dead(), allegroLogin: undefined }));
       approvedBy('seller_b');
 
-      expect((await checkAuthorization('x')).account).toMatchObject(refused);
+      expect((await finishAuthorization('x')).account).toMatchObject(refused);
+   });
+
+   // Revoked tokens are cleared, and an old account has its seller only there.
+   it('is refused when the tokens that say the seller were just revoked', async () => {
+      store
+         .getState()
+         .setUser(pendingUser('x', { refreshToken: freshToken('seller_a') }));
+      mockFetch(refusedWith('invalid_grant'));
+      await rejection(obtain('x', 'seller_a'));
+      approvedBy('seller_b');
+
+      expect((await finishAuthorization('x')).account).toMatchObject(refused);
+      expect(user('x')).toMatchObject({ accessToken: null, refreshToken: null });
    });
 
    it.each([
@@ -458,7 +520,7 @@ describe('the seller who approved a code', () => {
          const refresh = allegroJwt('', { user_name: undefined });
          mockFetch(() => tokenResponse(access, refresh));
 
-         expect((await checkAuthorization('x')).account).toMatchObject({
+         expect((await finishAuthorization('x')).account).toMatchObject({
             status: 'CONNECTED',
             allegroLogin: 'seller_a',
          });
@@ -469,10 +531,6 @@ describe('the seller who approved a code', () => {
       },
    );
 });
-
-const refusedWith = (error: string) => () => jsonResponse({ error }, 400);
-const tokensOf = (login: string) => () =>
-   tokenResponse(freshToken(login), freshToken(login));
 
 describe('whether a check connected an account whose old tokens still work', () => {
    it.each([
@@ -490,7 +548,7 @@ describe('whether a check connected an account whose old tokens still work', () 
       );
       mockFetch(answer);
 
-      const checked = await checkAuthorization('x');
+      const checked = await finishAuthorization('x');
 
       expect(checked).toEqual({ account: getAccount('x'), approved });
       expect(checked.account.allegroLogin).toBe('seller_a');
@@ -501,20 +559,26 @@ describe('whether a check connected an account whose old tokens still work', () 
          .getState()
          .setUser(makeUser('x', { accessToken: freshToken('seller_a') }));
 
-      expect(await checkAuthorization('x')).toEqual({
+      expect(await finishAuthorization('x')).toEqual({
          account: getAccount('x'),
          approved: false,
       });
    });
 
-   it('when the code was replaced while its seller approved it', async () => {
-      store.getState().setUser(pendingUser('x', { allegroLogin: 'seller_a' }));
+   it.each([
+      ['its seller', 'seller_a'],
+      ['another seller', 'seller_b'],
+   ])('when the code was replaced while %s approved it', async (_, login) => {
+      const before = pendingUser('x', { allegroLogin: 'seller_a' });
+      const newer = { value: 'new', used: false };
+      store.getState().setUser(before);
       mockFetch(() => {
-         store.getState().setDeviceCode('x', { value: 'new', used: false });
-         return tokensOf('seller_a')();
+         store.getState().setDeviceCode('x', newer);
+         return tokensOf(login)();
       });
 
-      expect((await checkAuthorization('x')).approved).toBe(false);
+      expect((await finishAuthorization('x')).approved).toBe(false);
+      expect(user('x')).toEqual({ ...before, deviceCode: newer });
    });
 });
 
@@ -627,22 +691,6 @@ describe('problems found while pulling orders show up on the account', () => {
       });
    });
 
-   it('a device code refused while pulling orders makes the account ACCESS_DENIED', async () => {
-      store
-         .getState()
-         .setUser(pendingUser('alice', { allegroLogin: 'alice' }));
-      mockFetch(() => jsonResponse({ error: 'access_denied' }, 400));
-
-      await expect(obtain('alice')).rejects.toBeInstanceOf(
-         AllegroError,
-      );
-
-      expect(getAccount('alice')).toMatchObject({
-         status: 'REAUTHORIZATION_REQUIRED',
-         problem: 'ACCESS_DENIED',
-      });
-   });
-
    it('a refreshed token clears an old problem and remembers the login', async () => {
       store.getState().setUser(
          makeUser('alice', {
@@ -665,7 +713,7 @@ describe('problems found while pulling orders show up on the account', () => {
    });
 });
 
-describe('checkAuthorization while the account changes', () => {
+describe('finishAuthorization while the account changes', () => {
    const newCode = {
       value: 'new',
       used: false,
@@ -681,7 +729,7 @@ describe('checkAuthorization while the account changes', () => {
          return tokenResponse(freshToken('alice'), freshToken('alice'));
       });
 
-      const error = await rejection(checkAuthorization('alice'));
+      const error = await rejection(finishAuthorization('alice'));
 
       expect(error.code).toBe('NOT_FOUND');
       expect(user('alice')).toBeUndefined();
@@ -697,7 +745,7 @@ describe('checkAuthorization while the account changes', () => {
          return tokenResponse(freshToken('alice'), freshToken('alice'));
       });
 
-      const { account } = await checkAuthorization('alice');
+      const { account } = await finishAuthorization('alice');
 
       expect(account.status).toBe('AUTHORIZATION_PENDING');
       expect(user('alice')).toMatchObject({
@@ -714,7 +762,7 @@ describe('checkAuthorization while the account changes', () => {
          return jsonResponse({ error: 'access_denied' }, 400);
       });
 
-      const { account } = await checkAuthorization('alice');
+      const { account } = await finishAuthorization('alice');
 
       expect(account).toMatchObject({
          status: 'AUTHORIZATION_PENDING',
@@ -727,79 +775,9 @@ describe('checkAuthorization while the account changes', () => {
    });
 });
 
-// Allegro accepts a device code or refresh token only once: the slower request
-// is refused although the faster one just stored working tokens.
-const fasterRequestConnects = (name: string, access: string) => {
-   saveTokens(name, {
-      access_token: access,
-      refresh_token: freshToken(name),
-   });
-   store.getState().markDeviceCodeAsUsed(name);
-};
-
-describe('several requests using the same credentials at once', () => {
-   it('page check loses to loading orders: the account stays CONNECTED with no problem', async () => {
-      store.getState().setUser(pendingUser('alice'));
-      mockFetch(() => {
-         fasterRequestConnects('alice', freshToken('alice'));
-         return jsonResponse({ error: 'Invalid device code' }, 400);
-      });
-
-      const { account } = await checkAuthorization('alice');
-
-      expect(account).toMatchObject({ status: 'CONNECTED', problem: null });
-      expect(user('alice')?.authProblem).toBeNull();
-   });
-
-   it('loading orders loses to the page check: it uses the stored token, no problem', async () => {
-      store
-         .getState()
-         .setUser(pendingUser('alice', { allegroLogin: 'alice' }));
-      const access = freshToken('alice');
-      mockFetch(() => {
-         fasterRequestConnects('alice', access);
-         return jsonResponse({ error: 'Invalid device code' }, 400);
-      });
-
-      await expect(obtain('alice')).resolves.toBe(access);
-      expect(user('alice')?.authProblem).toBeNull();
-   });
-
-   it('the page check is refused before loading orders gets the tokens: they are kept', async () => {
-      store
-         .getState()
-         .setUser(pendingUser('alice', { allegroLogin: 'alice' }));
-      const access = freshToken('alice');
-      const answers: Array<(response: Response) => void> = [];
-      mockFetch(
-         () =>
-            new Promise<Response>((resolve) => {
-               answers.push(resolve);
-            }),
-      );
-      const loading = obtain('alice');
-      const checking = checkAuthorization('alice');
-      await vi.waitFor(() => {
-         expect(answers).toHaveLength(2);
-      });
-      const [answerLoading, answerCheck] = answers;
-
-      answerCheck(jsonResponse({ error: 'Invalid device code' }, 400));
-      await checking;
-      answerLoading(tokenResponse(access, freshToken('alice')));
-
-      await expect(loading).resolves.toBe(access);
-      expect(user('alice')).toMatchObject({
-         accessToken: access,
-         authProblem: null,
-         deviceCode: { used: true },
-      });
-      expect(getAccount('alice')).toMatchObject({
-         status: 'CONNECTED',
-         problem: null,
-      });
-   });
-
+// Allegro accepts a refresh token only once: the slower request is refused
+// although the faster one just stored working tokens.
+describe('several requests using the same refresh token at once', () => {
    it('a refresh that loses to another refresh keeps the new tokens', async () => {
       store.getState().setUser(
          makeUser('alice', {
@@ -821,6 +799,141 @@ describe('several requests using the same credentials at once', () => {
          accessToken: access,
          authProblem: null,
       });
+   });
+});
+
+/** Allegro answers each code only when the test says so. */
+const answerLater = () => {
+   const waiting = new Map<string, (response: Response) => void>();
+   const mock = mockFetch(
+      async (request) =>
+         new Promise<Response>((resolve) => {
+            void request.text().then((body) => {
+               waiting.set(formBody(body).device_code, resolve);
+            });
+         }),
+   );
+   const answer = async (code: string, response: Response) => {
+      await vi.waitFor(() => {
+         expect(waiting.has(code)).toBe(true);
+      });
+      waiting.get(code)?.(response);
+   };
+
+   return { ...mock, answer };
+};
+
+const twice = () =>
+   Promise.allSettled([
+      finishAuthorization('alice'),
+      finishAuthorization('alice'),
+   ]);
+
+describe('several checks at once', () => {
+   it('send an approved code once, and both say that it connected the account', async () => {
+      store.getState().setUser(pendingUser('alice'));
+      const { requests } = mockFetch(tokensOf('alice'));
+
+      const checks = await twice();
+
+      const value = { account: getAccount('alice'), approved: true };
+      expect(value.account.status).toBe('CONNECTED');
+      expect(checks).toEqual([
+         { status: 'fulfilled', value },
+         { status: 'fulfilled', value },
+      ]);
+      expect(requests).toHaveLength(1);
+   });
+
+   it('send a refused code once, and both have the problem', async () => {
+      store.getState().setUser(pendingUser('alice'));
+      const { requests } = mockFetch(refusedWith('access_denied'));
+
+      const checks = await twice();
+
+      const value = { account: getAccount('alice'), approved: false };
+      expect(value.account.problem).toBe('ACCESS_DENIED');
+      expect(checks).toEqual([
+         { status: 'fulfilled', value },
+         { status: 'fulfilled', value },
+      ]);
+      expect(requests).toHaveLength(1);
+   });
+
+   it('both fail after one request when Allegro is down, and the code still waits', async () => {
+      store.getState().setUser(pendingUser('alice'));
+      const { requests } = mockFetch(() => jsonResponse({ error: 'x' }, 503));
+
+      const failed = {
+         status: 'rejected',
+         reason: expect.objectContaining({ code: 'UNAVAILABLE' }),
+      };
+      expect(await twice()).toEqual([failed, failed]);
+      expect(requests).toHaveLength(1);
+      expect(getAccount('alice').status).toBe('AUTHORIZATION_PENDING');
+   });
+
+   it('keep the tokens when the code expires between them', async () => {
+      const added = pendingUser('alice');
+      store.getState().setUser(added);
+      const { answer, requests } = answerLater();
+      const first = finishAuthorization('alice');
+      vi.spyOn(Date, 'now').mockReturnValue(
+         new Date(added.deviceCode?.expiresAt ?? '').getTime() + 1,
+      );
+      const second = finishAuthorization('alice');
+      vi.mocked(Date.now).mockRestore();
+      await answer('device-alice', tokensOf('alice')());
+
+      expect(await Promise.all([first, second])).toMatchObject([
+         { approved: true },
+         { approved: true },
+      ]);
+      expect(requests).toHaveLength(1);
+   });
+
+   it('of two accounts send both codes, each with its own answer', async () => {
+      store.getState().setUser(pendingUser('alice'));
+      store.getState().setUser(pendingUser('bob'));
+      const { answer, requests } = answerLater();
+      const checks = Promise.all([
+         finishAuthorization('alice'),
+         finishAuthorization('bob'),
+      ]);
+
+      await answer('device-bob', refusedWith('access_denied')());
+      await answer('device-alice', tokensOf('alice')());
+
+      expect(await checks).toMatchObject([
+         { account: { name: 'alice', status: 'CONNECTED' }, approved: true },
+         { account: { name: 'bob', problem: 'ACCESS_DENIED' }, approved: false },
+      ]);
+      expect(requests).toHaveLength(2);
+   });
+
+   it('of an account and the one that replaced it send both codes', async () => {
+      store.getState().setUser(pendingUser('alice'));
+      const { answer, requests } = answerLater();
+      const old = finishAuthorization('alice');
+      disconnectAccount('alice');
+      const added = pendingUser('alice');
+      const replacement = {
+         ...added,
+         deviceCode: { ...added.deviceCode, value: 'device-new', used: false },
+      };
+      store.getState().setUser(replacement);
+
+      const checking = finishAuthorization('alice');
+      await answer('device-alice', tokensOf('seller_a')());
+      expect((await old).approved).toBe(false);
+      expect(user('alice')).toEqual(replacement);
+
+      await answer('device-new', tokensOf('seller_b')());
+      expect(await checking).toMatchObject({
+         account: { status: 'CONNECTED', allegroLogin: 'seller_b' },
+         approved: true,
+      });
+      expect(requests).toHaveLength(2);
    });
 });
 

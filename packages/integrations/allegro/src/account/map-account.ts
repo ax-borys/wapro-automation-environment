@@ -1,4 +1,5 @@
 import type { User } from '../store/store';
+import { canBeApproved, isCodeExpired } from '../auth/utils/device-code';
 import { isTokenFresh, tokenExpiresAt } from '../auth/utils/jwt';
 import { sellerOf } from '../auth/utils/seller-of';
 import type { AllegroAccount, AllegroAccountProblem } from './types';
@@ -12,9 +13,8 @@ export function mapAccount(
    now: number = Date.now(),
 ): AllegroAccount {
    const code = user.deviceCode;
-   const codeExpired =
-      !!code?.expiresAt && new Date(code.expiresAt).getTime() <= now;
-   const codeWaiting = !!code && !code.used && !codeExpired;
+   const codeExpired = !!code && isCodeExpired(code, now);
+   const codeWaiting = canBeApproved(code, now);
 
    const hasFreshTokens =
       isTokenFresh(user.refreshToken, now) ||

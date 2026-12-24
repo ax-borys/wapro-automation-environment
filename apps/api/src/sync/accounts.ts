@@ -1,5 +1,9 @@
 import type { AllegroAccount, AllegroAccountStatus } from '@wae/allegro';
-import { createAllegroAdapter, getAccounts } from '@wae/allegro';
+import {
+   createAllegroAdapter,
+   finishAuthorization,
+   getAccounts,
+} from '@wae/allegro';
 import { connectChannel, disableChannel, saveChannel } from '@wae/channel';
 import type { Channel, SalesChannelAdapter } from '@wae/contract';
 import { db } from '@wae/db';
@@ -72,13 +76,8 @@ const sellerChannel = (allegroLogin: string) =>
 const accountOf = (allegroLogin: string) =>
    linkedAccounts().find((account) => account.allegroLogin === allegroLogin);
 
-/**
- * Call it once the seller connected one of their accounts. null = it was
- * removed again meanwhile.
- */
-export function connectChannelOf(
-   allegroLogin: string,
-): Promise<Channel | null> {
+/** null = the account was removed again meanwhile. */
+function connectChannelOf(allegroLogin: string): Promise<Channel | null> {
    return db.transaction(async (tx) => {
       const account = accountOf(allegroLogin);
 
@@ -89,6 +88,41 @@ export function connectChannelOf(
            })
          : null;
    });
+}
+
+/**
+ * Finishes connecting an account if its seller approved the code: it gets its
+ * tokens and its channel. `connected` is that channel, or null when nothing was
+ * connected.
+ */
+export async function checkCode(
+   name: AllegroAccount['name'],
+): Promise<{ account: AllegroAccount; connected: Channel | null }> {
+   const { account, approved } = await finishAuthorization(name);
+
+   return {
+      account,
+      connected:
+         approved && account.allegroLogin !== null
+            ? await connectChannelOf(account.allegroLogin)
+            : null,
+   };
+}
+
+/**
+ * Checks the codes of all accounts at once; one without a waiting code makes no
+ * request. A check that fails is only logged: the code waits for the next one.
+ */
+export async function checkCodes(): Promise<void> {
+   await Promise.all(
+      getAccounts().map(async ({ name }) => {
+         try {
+            await checkCode(name);
+         } catch (error) {
+            console.error(`Checking the code of ${name} failed:`, error);
+         }
+      }),
+   );
 }
 
 /**

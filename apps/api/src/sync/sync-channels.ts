@@ -4,7 +4,7 @@ import { db } from '@wae/db';
 import { ordersToTrack } from '@wae/order';
 import { inBackground } from '../helpers/in-background';
 import type { ConnectedChannel } from './accounts';
-import { connectedChannels } from './accounts';
+import { checkCodes, connectedChannels } from './accounts';
 import { oneAtATime } from './one-at-a-time';
 import { pushShipping } from './push-shipping';
 import { savePulled } from './save-pulled';
@@ -67,6 +67,9 @@ export function syncInBackground({ id, name }: Channel): void {
 }
 
 async function syncAll(): Promise<Array<SyncResult>> {
+   // First, so that the shops it connects are synced as well.
+   await checkCodes();
+
    const channels = await connectedChannels();
 
    // One channel's problem doesn't stop the others.
@@ -95,8 +98,9 @@ async function syncAll(): Promise<Array<SyncResult>> {
 let running: Promise<Array<SyncResult>> | null = null;
 
 /**
- * Pulls orders of all connected channels. Called while it's running, e.g. by
- * the job and a click at once, it waits for that run instead of a second one.
+ * Checks the waiting codes, then pulls orders of all connected channels. Called
+ * while it's running, e.g. by the job and a click at once, it waits for that run
+ * instead of a second one.
  */
 export function syncChannels(): Promise<Array<SyncResult>> {
    running ??= syncAll().finally(() => {

@@ -27,7 +27,7 @@ async function newDeviceCode(): Promise<DeviceCode> {
 
 /**
  * Adds an Allegro account and asks Allegro for a code the seller confirms on
- * allegro.pl. Check the result with checkAuthorization until it is CONNECTED.
+ * allegro.pl. Call finishAuthorization until it is CONNECTED.
  *
  * Expects a name already parsed with accountNameSchema (trimmed, allowed characters).
  */
