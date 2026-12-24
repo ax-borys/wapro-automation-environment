@@ -1,6 +1,19 @@
 import cloudflare from '@cloudflare/oxlint-config';
 import { defineConfig } from 'oxlint';
 
+const domainPackages = [
+   'order',
+   'offer',
+   'product',
+   'channel',
+   'receipt',
+   'invoice',
+];
+
+/** Matches the packages by name, with everything they export from subpaths. */
+const packageImports = (names: Array<string>) =>
+   names.flatMap((name) => [`@wae/${name}`, `@wae/${name}/**`]);
+
 export default defineConfig({
    extends: [cloudflare],
    env: cloudflare.env,
@@ -54,6 +67,91 @@ export default defineConfig({
                      {
                         group: ['@/components/{widgets,features}/*'],
                         message: 'Take it through a prop instead.',
+                     },
+                  ],
+               },
+            ],
+         },
+      },
+      // The package boundaries of CLAUDE.md. Only one of these may match a file:
+      // a later override replaces the rule instead of adding to it.
+      {
+         files: [`packages/{${domainPackages.join(',')}}/**`],
+         rules: {
+            'no-restricted-imports': [
+               'error',
+               {
+                  patterns: [
+                     {
+                        group: packageImports(domainPackages),
+                        message:
+                           "Domain packages don't import each other. Move a shared pure rule to @wae/kernel, or let apps/api pass the data in.",
+                     },
+                     {
+                        group: packageImports(['allegro']),
+                        message:
+                           "The core doesn't know any sales channel. Use the adapter contract in @wae/contract.",
+                     },
+                  ],
+               },
+            ],
+         },
+      },
+      {
+         files: ['packages/integrations/**'],
+         rules: {
+            'no-restricted-imports': [
+               'error',
+               {
+                  patterns: [
+                     {
+                        group: packageImports(domainPackages),
+                        message:
+                           "Integrations don't import domain packages. Share through @wae/contract or @wae/kernel.",
+                     },
+                  ],
+               },
+            ],
+         },
+      },
+      {
+         files: ['packages/kernel/**'],
+         rules: {
+            'no-restricted-imports': [
+               'error',
+               {
+                  patterns: [
+                     {
+                        group: packageImports([
+                           ...domainPackages,
+                           'db',
+                           'allegro',
+                           'wapro',
+                        ]),
+                        message:
+                           'The kernel is pure and runs in the web app: no database, domain packages or integrations. Take types from @wae/contract.',
+                     },
+                  ],
+               },
+            ],
+         },
+      },
+      {
+         files: ['packages/test/**'],
+         rules: {
+            'no-restricted-imports': [
+               'error',
+               {
+                  patterns: [
+                     {
+                        group: [
+                           '@wae/**',
+                           '!@wae/db',
+                           '!@wae/db/**',
+                           '!@wae/lib',
+                        ],
+                        message:
+                           "Test helpers import only @wae/db and @wae/lib. A package's own fixtures stay in that package.",
                      },
                   ],
                },
