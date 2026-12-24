@@ -32,7 +32,7 @@ To make the page real:
 
 `GET /overview` reads the numbers in one transaction, with `getAnalytics()` of `@wae/analytics`. It never calls WAPRO or a sales channel, so the page also works while they're down.
 
-It doesn't give the tasks and the channels: a second source could say something else than the pages behind the checks. The web app has both in stores that all pages share: `useWorkListStore` with `useOrdersStore`, and `useChannelsStore`. `tasksOf()` and `taskOfFailure()` of `@wae/kernel` make the tasks.
+It doesn't give the tasks and the channels: a second source could say something else than the pages behind the checks. The web app has both in stores that all pages share: `useWorkListStore` with `useOrdersStore`, and `useChannelsStore` (see "The web app's stores" in `orders.md`). `tasksOf()` and `taskOfFailure()` of `@wae/kernel` make the tasks.
 
 | On the page | Comes from |
 |---|---|

@@ -526,6 +526,31 @@ The home page has its own list: `home-page.md`.
 - **The web app** asks `@wae/kernel` what is possible and shows only that. It checks every answer with the contract's schemas.
 - An offer without a picture has `imgSrc: null`. It never unlinks the offer's products; a new title, or another picture, does.
 
+## The web app's stores
+
+What several pages show is in one store that all of them load into and read from, so two pages can't say different things: the orders, the work list (ids of the worklist and the refunds, and the failures), the channels, and the offers with their products. No page keeps a copy or a list of ids.
+
+**Which data wins:**
+
+- **Of two loads, the one asked for later,** whichever answer arrives first (`lib/latest.ts`). Going by arrival, a slow old answer would undo a newer one.
+- **A change made here wins over every load asked for before it,** for the order's data and for its place on the lists. So changes are sent at once and never wait for a load.
+- **Only real changes count as made here.** An order that was only loaded doesn't: otherwise one a colleague finished would stay on the worklist when two pages load at once.
+- **An order's copies of its offers and delivery method** follow the same rule, in every order that has them.
+
+**Loading the work list** (`GET /order/worklist` and `GET /order/attention`):
+
+| Load | While another one is running |
+|---|---|
+| `loadWorkList()`: a page opens | Shares it: the page only needs the current list |
+| `reloadWorkList()`: after a sync, a refused recording or a changed dismiss window | Waits until it's over, then asks again: the running one may have been read before that happened. Several that wait share the next load |
+
+- It waits for the running load, not for the sync. A sync asks the channel and can take a minute, and staff would wait for it with every click.
+- A refused recording loads the whole list, not only the refused orders: what staff see is out of date anyway, and it needs no endpoint of its own.
+
+**Cards don't move under staff's hands.** A change here only puts an order on the lists it now belongs to; only a load takes one off. So a recorded order stays on the pending page, and a refunded one on the attention page, until the next load.
+
+**The worklist's rule exists twice:** `getWorklist()` in SQL, and `isOnWorklist()` in the kernel, because the web app has to place a changed order without asking. The tests of `getWorklist()` compare the two.
+
 ## Testing without Allegro and WAPRO
 
 1. In `apps/api/.env` set `ALLEGRO_MOCKING_SERVICE_MODE=true`, `WAPRO_MOCKING_SERVICE_MODE=true`, and point `DB_FILE_PATH` and `ALLEGRO_STORE_PATH` to files that don't exist yet. The API creates them.
