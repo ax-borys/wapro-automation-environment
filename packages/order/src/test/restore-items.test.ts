@@ -156,16 +156,17 @@ describe('restoreItems()', () => {
          refunds: [],
       });
 
-      // Everything is gone on the channel, but the restored mug stays.
+      // Staff kept the mug before the whole order was cancelled: they have to
+      // decide about it again.
       await pullLeft(3, [0, 0]);
       const order = await storedOrder();
 
       expect(order).toMatchObject({ status: 'RECORDED', refunds: [] });
       expect(isRefundNeeded(order)).toBe(true);
       expect(order.positions.map((p) => refundNeededQuantity(order, p))).toEqual([
-         1, 1, 0,
+         2, 1, 0,
       ]);
-      expect(await mugCounts()).toEqual([0, 1]);
+      expect(await mugCounts()).toEqual([0, 0]);
    });
 
    it('lets staff refund a restored item before it is sent', async () => {

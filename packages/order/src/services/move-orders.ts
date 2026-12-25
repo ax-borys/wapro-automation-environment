@@ -4,7 +4,7 @@ import type { OrderMove } from '@wae/kernel';
 import { ORDER_MOVES, isMoveDone, moveBlocker } from '@wae/kernel';
 import type { Order } from '@wae/contract';
 import type { Tx } from '@wae/db';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { OrderFacts } from './order-facts';
 import { loadOrderFacts } from './order-facts';
 import { settleOrder } from './settle-order';
@@ -96,20 +96,34 @@ export async function markRecorded(
    return uniqueIds(ids);
 }
 
-/** Returns the ids of the orders it cancelled now. */
-export function markCancelled(
+/**
+ * The channel's cancellations are dealt with, so none cancels the order again
+ * after staff restore it. Returns the ids of the orders it cancelled now.
+ */
+export async function markCancelled(
    tx: Tx,
    ids: Array<string>,
    cancelledBy: NonNullable<Order['cancelledBy']>,
 ): Promise<Array<string>> {
-   return moveOrders(tx, ids, 'cancel', {
+   const cancelled = await moveOrders(tx, ids, 'cancel', {
       cancelledAt: new Date(),
       cancelledBy,
    });
+
+   for (const column of ['buyerCancellation', 'sellerCancellation'] as const) {
+      await tx
+         .update(ordersTable)
+         .set({ [column]: 'COUNTED' })
+         .where(
+            and(inArray(ordersTable.id, cancelled), isNotNull(ordersTable[column])),
+         );
+   }
+
+   return cancelled;
 }
 
 /**
- * Keeps what was seen of the channel's cancellation, so the next import doesn't
+ * Keeps what became of the channel's cancellations, so the next import doesn't
  * cancel them again. Returns the ids of the orders it restored now.
  */
 export function markPending(

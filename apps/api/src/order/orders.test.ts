@@ -404,6 +404,31 @@ describe('a recorded order the channel removes items from', () => {
    });
 });
 
+describe('GET /order/worklist', () => {
+   it('says what became of the cancellations', async () => {
+      const { alice } = await pulledOrder();
+
+      expect(await worklist()).toMatchObject([
+         { buyerCancellation: null, sellerCancellation: null },
+      ]);
+
+      alice.orders = [
+         rawOrder('order-1', {
+            offerIds: ['offer-1', 'offer-2'],
+            fulfillmentStatus: 'CANCELLED',
+         }),
+      ];
+      await sync();
+      expect(await worklist()).toMatchObject([
+         {
+            status: 'CANCELLED',
+            buyerCancellation: null,
+            sellerCancellation: 'COUNTED',
+         },
+      ]);
+   });
+});
+
 describe('staff changes', () => {
    it('cancel, restore and hold an order', async () => {
       const { id } = await pulledOrder();

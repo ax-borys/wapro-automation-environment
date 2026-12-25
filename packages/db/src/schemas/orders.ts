@@ -30,6 +30,13 @@ export const RECORDED_STATUSES = [
 /** Who cancelled the order. The channel can only take back its own. */
 export const CANCELLED_BY = ['STAFF', 'CHANNEL'] as const;
 
+/**
+ * What became of a cancellation the channel shows. OPEN = it couldn't cancel
+ * the order, so staff have to decide. COUNTED = dealt with: it never cancels
+ * the order again. OVERRULED = staff restored items to go on with the order.
+ */
+export const CANCELLATION_STATES = ['OPEN', 'COUNTED', 'OVERRULED'] as const;
+
 /** When the buyer pays, not how. */
 export const PAYMENT_TYPES = ['PREPAID', 'POSTPAID'] as const;
 
@@ -70,13 +77,19 @@ export const ordersTable = sqliteTable(
       recordedAt: time('recorded_at'),
       cancelledAt: time('cancelled_at'),
       cancelledBy: text('cancelled_by', { enum: CANCELLED_BY }),
-      /**
-       * When the buyer, or the channel itself, cancelled the order and it took
-       * effect here. Kept when staff restore it, so the next import doesn't
-       * cancel it again. null once the channel takes it back. What the seller
-       * cancelled is in fulfillments.channelStatus.
-       */
+      /** The buyer's cancellation, or the channel's own. null = none shown. */
+      buyerCancellation: text('buyer_cancellation', {
+         enum: CANCELLATION_STATES,
+      }),
+      /** When the buyer, or the channel itself, cancelled the order. */
       sourceCancelledAt: time('source_cancelled_at'),
+      /**
+       * Our own cancellation, or one made in the channel's panel. null = none
+       * shown.
+       */
+      sellerCancellation: text('seller_cancellation', {
+         enum: CANCELLATION_STATES,
+      }),
       ...timestamps(),
    },
    (t) => [
@@ -94,6 +107,10 @@ export const ordersTable = sqliteTable(
       check(
          'orders_cancelled_by',
          sql`(${t.status} = 'CANCELLED') = (${t.cancelledBy} IS NOT NULL)`,
+      ),
+      check(
+         'orders_source_cancelled_at',
+         sql`(${t.buyerCancellation} IS NULL) = (${t.sourceCancelledAt} IS NULL)`,
       ),
    ],
 );

@@ -1,6 +1,7 @@
 import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Row } from '@libsql/client';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId } from '@wae/lib';
@@ -311,6 +312,18 @@ describe('schemas', () => {
       );
    });
 
+   it.each([
+      ['a cancellation without its date', { buyerCancellation: 'OPEN' }],
+      ['a date without what became of it', { sourceCancelledAt: new Date() }],
+   ] as const)('refuses %s', async (_, values) => {
+      const order = await orderValues(values);
+
+      await expectRefused(
+         db.insert(ordersTable).values(order),
+         'orders_source_cancelled_at',
+      );
+   });
+
    it('refuses the same channel order twice', async () => {
       await db
          .insert(ordersTable)
@@ -446,6 +459,46 @@ describe('schemas', () => {
    });
 });
 
+/** A database with only the migrations that came before the named one. */
+async function dbFromBefore(migration: string): Promise<Db> {
+   const all = join(import.meta.dirname, '../../drizzle');
+   const before = join(dir, `before-${migration}`);
+   const names = readdirSync(all).sort();
+   const last = names.findIndex((name) => name.endsWith(`_${migration}`));
+
+   for (const name of names.slice(0, last)) {
+      cpSync(join(all, name), join(before, name), { recursive: true });
+   }
+
+   const old = createDb(join(dir, `${migration}.db`));
+   await migrate(old, { migrationsFolder: before });
+
+   return old;
+}
+
+/** Every row of every table, by table. */
+async function allRows({ $client }: Db) {
+   const { rows: tables } = await $client.execute(
+      `SELECT name FROM sqlite_master WHERE type = 'table'
+         AND name NOT LIKE 'sqlite_%' AND name <> '__drizzle_migrations'`,
+   );
+   const rows = new Map<string, Array<Row>>();
+
+   for (const { name } of tables) {
+      const table = String(name);
+      const result = await $client.execute(
+         `SELECT * FROM "${table}" ORDER BY rowid`,
+      );
+
+      rows.set(
+         table,
+         result.rows.map((row) => ({ ...row })),
+      );
+   }
+
+   return rows;
+}
+
 describe('migrateDb()', () => {
    it('is safe to repeat', async () => {
       await expect(migrateDb(db)).resolves.toBeUndefined();
@@ -453,19 +506,8 @@ describe('migrateDb()', () => {
    });
 
    it("keeps channels and what points to them, connected since they were created", async () => {
-      // The migrations from before, in a folder of their own.
-      const all = join(import.meta.dirname, '../../drizzle');
-      const before = join(dir, 'before');
-      const names = readdirSync(all).sort();
-      const last = names.findIndex((name) => name.endsWith('_connected_at'));
-
-      for (const name of names.slice(0, last)) {
-         cpSync(join(all, name), join(before, name), { recursive: true });
-      }
-
-      const upgraded = createDb(join(dir, 'upgraded.db'));
+      const upgraded = await dbFromBefore('connected_at');
       const { $client } = upgraded;
-      await migrate(upgraded, { migrationsFolder: before });
       await $client.executeMultiple(`
          INSERT INTO channels (id, type, external_id, name, sync_cursor, last_synced_at, disabled_at, shipping_window, created_at, updated_at) VALUES
             ('a', 'ALLEGRO', 'a', 'A', 'cursor', 3000, NULL, 7, 1000, 4000),
@@ -503,6 +545,76 @@ describe('migrateDb()', () => {
       expect((await $client.execute('PRAGMA foreign_key_check')).rows).toEqual(
          [],
       );
+      $client.close();
+   });
+
+   it('remembers the cancellations that counted, and keeps the rest', async () => {
+      const upgraded = await dbFromBefore('cancellations');
+      const { $client } = upgraded;
+      // Every table that points to an order has rows of each order.
+      const ids = ['buyer', 'seller', 'both', 'staff', 'none', 'recorded'];
+      const each = (row: (id: string) => string) =>
+         ids.map((id) => `(${row(id)})`).join(', ');
+
+      await $client.executeMultiple(`
+         INSERT INTO channels (id, type, external_id, name, connected_at, created_at, updated_at) VALUES
+            ('channel', 'ALLEGRO', 'a', 'A', 1, 1, 1);
+         INSERT INTO contacts (id, first_name, created_at, updated_at) VALUES ('anna', 'Anna', 1, 1);
+         INSERT INTO offers (id, channel_id, external_id, title, image_source) VALUES ('offer', 'channel', 'mug', 'Mug', '');
+         INSERT INTO delivery_methods (id, channel_id, external_id, name, created_at, updated_at) VALUES
+            ('method', 'channel', 'courier', 'Courier', 1, 1);
+         INSERT INTO orders (id, channel_id, external_id, status, required_document_type, document_type_set_by_staff, payment_type, buyer_id, buyer_external_id, total, buyer_note, seller_note, placed_at, source_updated_at, recorded_at, cancelled_at, cancelled_by, source_cancelled_at, created_at, updated_at) VALUES
+            ('buyer', 'channel', '1', 'CANCELLED', 'RECEIPT', 0, 'PREPAID', 'anna', 'login', 100, 'b', 's', 1, 2, NULL, 3, 'CHANNEL', 4, 5, 6),
+            ('seller', 'channel', '2', 'CANCELLED', 'INVOICE', 1, 'POSTPAID', 'anna', NULL, 200, NULL, NULL, 1, 2, NULL, 3, 'CHANNEL', NULL, 5, 6),
+            ('both', 'channel', '3', 'PENDING', 'RECEIPT', 0, 'PREPAID', 'anna', NULL, 300, NULL, NULL, 1, 2, NULL, NULL, NULL, 4, 5, 6),
+            ('staff', 'channel', '4', 'CANCELLED', 'RECEIPT', 0, 'PREPAID', 'anna', NULL, 400, NULL, NULL, 1, 2, NULL, 3, 'STAFF', NULL, 5, 6),
+            ('none', 'channel', '5', 'PENDING', 'RECEIPT', 0, 'PREPAID', 'anna', NULL, 500, NULL, NULL, 1, 2, NULL, NULL, NULL, NULL, 5, 6),
+            ('recorded', 'channel', '6', 'RECORDED', 'RECEIPT', 0, 'PREPAID', 'anna', NULL, 600, NULL, NULL, 1, 2, 3, NULL, NULL, NULL, 5, 6);
+         INSERT INTO positions (id, order_id, kind, offer_id, external_id, title, quantity, unit_price, restored_quantity, source_quantity, created_at, updated_at) VALUES
+            ${each((id) => `'item-${id}', '${id}', 'PRODUCT', 'offer', 'line', 'Mug', 2, 50, 1, 0, 1, 1`)};
+         INSERT INTO payments (id, order_id, status, amount, created_at, updated_at) VALUES
+            ${each((id) => `'payment-${id}', '${id}', 'PAID', 100, 1, 1`)};
+         INSERT INTO fulfillments (id, order_id, status, channel_status, recipient_id, delivery_method_id, created_at, updated_at) VALUES
+            ${each((id) => `'shipping-${id}', '${id}', 'PENDING', ${id === 'seller' || id === 'both' ? "'CANCELLED'" : id === 'none' ? 'NULL' : "'READY'"}, 'anna', 'method', 1, 1`)};
+         INSERT INTO shipments (id, order_id, external_id, created_at, updated_at) VALUES
+            ${each((id) => `'parcel-${id}', '${id}', 'parcel', 1, 1`)};
+         INSERT INTO shipment_positions (id, shipment_id, position_id, channel_quantity) VALUES
+            ${each((id) => `'held-${id}', 'parcel-${id}', 'item-${id}', 2`)};
+         INSERT INTO tracking_numbers (id, shipment_id, number, carrier, source, on_channel, created_at, updated_at) VALUES
+            ${each((id) => `'number-${id}', 'parcel-${id}', 'TRACK', 'INPOST', 'CHANNEL', 1, 1, 1`)};
+         INSERT INTO tracked_orders (id, channel_id, external_id, order_id, source_updated_at, created_at, updated_at) VALUES
+            ${each((id) => `'tracked-${id}', 'channel', '${id}', '${id}', 2, 1, 1`)};
+         INSERT INTO refunds (id, order_id, position_id, quantity, amount, created_at, updated_at) VALUES
+            ('refund', 'recorded', 'item-recorded', 1, 50, 1, 1);
+         INSERT INTO receipts (id, order_id, number, fiscal_number, created_at) VALUES ('receipt', 'recorded', 'P/1', 'W1', 1);
+         INSERT INTO invoices (id, order_id, number, created_at) VALUES ('invoice', 'none', 'FV1', 1);
+      `);
+      const before = await allRows(upgraded);
+      const orders = before.get('orders') ?? [];
+      expect(orders).toHaveLength(ids.length);
+
+      await migrateDb(upgraded);
+
+      const byBuyer = new Set(['buyer', 'both']);
+      const bySeller = new Set(['seller', 'both']);
+      const expected = orders.map((order) => ({
+         ...order,
+         buyer_cancellation: byBuyer.has(String(order.id))
+            ? 'COUNTED'
+            : null,
+         seller_cancellation: bySeller.has(String(order.id))
+            ? 'COUNTED'
+            : null,
+      }));
+
+      expect(await allRows(upgraded)).toEqual(before.set('orders', expected));
+      expect((await $client.execute('PRAGMA foreign_key_check')).rows).toEqual(
+         [],
+      );
+      // The other tables still point to the orders, and are checked again.
+      await expect(
+         $client.execute("DELETE FROM orders WHERE id = 'none'"),
+      ).rejects.toThrow('FOREIGN KEY');
       $client.close();
    });
 

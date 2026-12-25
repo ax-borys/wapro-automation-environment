@@ -161,7 +161,9 @@ export const fullOrder = (overrides: Partial<FullOrder> = {}): FullOrder => ({
    recordedAt: null,
    cancelledAt: null,
    cancelledBy: null,
+   buyerCancellation: null,
    sourceCancelledAt: null,
+   sellerCancellation: null,
    positions: [item('mug'), delivery(1000)],
    payments: [
       {

@@ -80,7 +80,10 @@ describe('order moves', () => {
 
    it('restores a cancelled order, remembering the channel did', async () => {
       const sourceCancelledAt = new Date('2026-12-20T10:00:00Z');
-      const { id } = await seedOrder(channelId, { sourceCancelledAt });
+      const { id } = await seedOrder(channelId, {
+         buyerCancellation: 'COUNTED',
+         sourceCancelledAt,
+      });
 
       await run('cancel', [id]);
       expect(await stored(id)).toMatchObject({

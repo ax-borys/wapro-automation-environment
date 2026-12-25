@@ -115,7 +115,7 @@ The list of channel orders to fetch again. A row points at the channel's order, 
 - An order that's only partly shipped is sent as `SHIPPED`: channels have nothing between.
 - `retryable: false` = the channel refused this order and would again: it's logged and not sent any more.
 - A channel's pushes and pulls run one after another (`oneAtATime()`). Otherwise a pull that read the old status before a push would save it after.
-- Once the channel accepts `CANCELLED`, it's last seen (`channelStatus`), like any status it accepts: a pull that still shows our own cancellation doesn't cancel an order staff restored.
+- Once the channel accepts `CANCELLED`, it's last seen (`channelStatus`), like any status it accepts, and `sellerCancellation` is `COUNTED`: a pull that still shows our own cancellation doesn't cancel an order staff restored.
 
 ### Allegro
 
@@ -231,16 +231,41 @@ An order without items left and a cancelled order are the same thing. Adapters m
 
 There are two cancellations, remembered apart, so that ours never hides the buyer's:
 
-| Whose | In `ChannelOrder` | Remembered in |
+| Whose | In `ChannelOrder` | What became of it |
 |---|---|---|
-| The buyer's, or the channel's own | `cancelledAt` | `orders.sourceCancelledAt`; pushes never touch it |
-| The seller's: ours, or made in the channel's panel | `fulfillmentStatus: 'CANCELLED'` | `fulfillments.channelStatus`, like every shipping status |
+| The buyer's, or the channel's own | `cancelledAt` | `orders.buyerCancellation`, with its date in `sourceCancelledAt`; pushes never touch it |
+| The seller's: ours, or made in the channel's panel | `fulfillmentStatus: 'CANCELLED'` | `orders.sellerCancellation` |
 
-- **Order `PENDING`, nothing handed over:** cancelled, `cancelledBy` = `CHANNEL`. Each cancellation counts once, so an order staff restored stays restored.
-- **Something handed over, not recorded:** nothing is left (`sourceQuantity` 0), and the order card says it was cancelled (`isCancelledAfterShipping()`). It isn't remembered, so once staff mark the shipment or clear the delivery, and the channel still shows it, the order is cancelled. Recorded instead, it shows "Refund needed" at once.
-- **Recorded:** nothing is left, so it shows "Refund needed". Only staff refund.
+| Value | Meaning |
+|---|---|
+| empty | The channel shows no such cancellation |
+| `OPEN` | It couldn't cancel the order, because something is handed over or the order is recorded. Staff have to decide |
+| `COUNTED` | It's dealt with: the order was cancelled after it or before it. It never cancels the order again |
+| `OVERRULED` | Staff restored items to go on with the order |
+
+**A pull of a stored order,** in this order:
+
+1. **The cancellation is over:** when the pull shows neither, both are forgotten. If the channel cancelled the order and the cancellation window isn't over (`0` = at once, `-1` = never), the order is restored now, because the parcels of a cancelled order don't follow the channel. An order that staff cancelled stays cancelled.
+2. **Positions and parcels** are saved.
+3. **Each cancellation the pull shows** is worked out (`followCancellations()` in `@wae/kernel`), see the table. One that is no longer shown is forgotten, also when the other one still is.
+4. **Shipping status** and everything calculated.
+
+A new order takes steps 2 to 4.
+
+| The cancellation was | Order `PENDING`, nothing handed over | `PENDING`, something handed over | Recorded or refunded | `CANCELLED` |
+|---|---|---|---|---|
+| empty (new) | The order is cancelled, `cancelledBy` = `CHANNEL` | `OPEN`, a new decision | `OPEN`, a new decision | `COUNTED` |
+| `OPEN` | The order is cancelled, `cancelledBy` = `CHANNEL` | stays | stays | `COUNTED` |
+| `COUNTED` | stays | stays | stays | stays |
+| `OVERRULED` | stays | stays | stays | `COUNTED` |
+
+- **Whenever an order is cancelled,** by staff or the channel, its cancellations become `COUNTED`. So an order staff restored stays restored.
+- **A new decision:** what staff decided about an earlier cancellation doesn't count for this one. The other one becomes `OPEN` too if it was `OVERRULED`, and `restoredQuantity` of all items goes back to 0, also of items restored before any cancellation.
+- **While one is `OPEN` or `OVERRULED`,** every pull stores that nothing is left (`sourceQuantity` 0), whatever quantities the channel lists. Otherwise the quantities are the channel's.
+- **What staff see while one is `OPEN`:** "Cancelled on the channel" on a pending order (`isCancelledAfterShipping()`), "Refund needed" on a recorded one. With nothing left to refund, a recorded order only says that it was cancelled (`isCancelledAndRefunded()`): that explains why items staff restored after a refund are gone again. Once they mark the shipment or clear the delivery of a pending order, the next pull cancels it. Only staff refund.
+- **Staff restore items** when nothing is left of any item: the cancellations shown become `OVERRULED`, and the order goes on with the restored items, whatever is handed over. The others leave once nothing holds them. When staff undo all of it, they're `OPEN` again. If the channel still has some items, restoring says nothing about a cancellation.
 - **Staff cancelled it, then the buyer too:** stays cancelled by staff, and the order card says so.
-- **Taken back** (neither cancellation is shown any more) within the cancellation window: the order is restored, but only if the channel cancelled it. A window of `0` = never, `-1` = always. After hand-over or recording, the items simply count as there again.
+- **A push:** once the channel accepts `CANCELLED`, the seller's is `COUNTED`, so ours is never new. Once it accepts a status before shipping, the seller's is forgotten. `SHIPPED` changes nothing; the next pull does.
 - **Never in WAE and without items:** not imported.
 
 ### Last seen
@@ -277,7 +302,7 @@ The channel lowering a quantity, or removing a position, is stored as what it ha
 
 **Staff restore items** (`restoreItems()`), counted in `restoredQuantity`, in any order that isn't cancelled:
 
-- **Cancelled on the channel:** staff keep them. Before recording they go on the receipt, and `total` goes up if they were removed. After it, "Refund needed" goes away. Later pulls don't remove them again.
+- **Cancelled on the channel:** staff keep them. Before recording they go on the receipt, and `total` goes up if they were removed. After it, "Refund needed" goes away. Later pulls don't remove them again, unless the whole order is cancelled after that: then staff decide again.
 - **Removed by a refund:** they're in the order again and have to be sent, even when it's `REFUNDED`. The refund stays, and they can't be refunded twice.
 - **Not on the document** (removed before recording): refused once the order is recorded. They'd be sent without a receipt.
 - The input is how many are kept in total, so repeating it changes nothing and `0` undoes it. If the channel puts them back, or they come back from the buyer, `restoredQuantity` goes down by itself. Refunding a kept item removes it after all.
@@ -291,6 +316,7 @@ The channel lowering a quantity, or removing a position, is stored as what it ha
 - **Once items of a shipment have been returned,** neither staff nor the channel can mark its numbers: a return proves the parcel was handed over. If staff undo the return, the next pull marks a number that's gone from the channel.
 - Staff can't mark or unmark numbers while the order is `CANCELLED` (restore it first).
 - **A new channel number on a cancelled order** is saved already marked by the channel, so the order stays cancelled. The order card shows it; after restoring the order, staff can unmark it.
+- **The channel's marks end with the cancellation:** when a pull shows neither cancellation and the order isn't cancelled in WAE after it, they're taken off the numbers still on the channel, also when staff restored the order. Marks by staff and marks on numbers that are gone stay.
 
 ### Items of a parcel
 
@@ -476,7 +502,7 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 - `buyerId` → `contacts`, `buyerExternalId?` (empty = guest)
 - `total`
 - `buyerNote?`, `sellerNote?`
-- `placedAt`, `sourceUpdatedAt`, `recordedAt?`, `cancelledAt?`, `cancelledBy?` (`STAFF`, `CHANNEL`), `sourceCancelledAt?`, `createdAt`, `updatedAt`
+- `placedAt`, `sourceUpdatedAt`, `recordedAt?`, `cancelledAt?`, `cancelledBy?` (`STAFF`, `CHANNEL`), `buyerCancellation?`, `sellerCancellation?` (`OPEN`, `COUNTED`, `OVERRULED`), `sourceCancelledAt?` (empty exactly when `buyerCancellation` is), `createdAt`, `updatedAt`
 
 The windows are stored in seconds. Staff write them as durations (`15m`, `1h`, `3d`), `0` or `-1`, checked with `windowInputSchema` of `@wae/kernel`.
 
@@ -491,6 +517,7 @@ Removed: `customers`, `recipients`, `deliveries`, `orders.deliveryCost`, `paymen
 - **`onChannel` on tracking numbers:** the channel marks a number only when it disappears, so staff's unmarking isn't undone by the next pull. For staff's own numbers it says whether the channel has them.
 - **Two counts on `shipment_positions`:** with one, nobody could tell staff's change from an old count of the channel, and the next pull would undo it.
 - **`tracked_orders` separate from the rules:** the save rules only change rows, `trackOrders` only fetches what it's given. Staff choose per order (`window`).
+- **`buyerCancellation` and `sellerCancellation`:** item counts can't tell whose cancellation staff dealt with, so one by the other party would be missed. It's stored for each, also when it couldn't cancel the order.
 - **`channelStatus` (last seen):** "newest wins" without timestamps, which Allegro doesn't give for shipping.
 - **`pushNeededAt` on the fulfillment:** a failed push would be lost if it was only logged or kept in memory. A date and not a yes/no, so a change made during a push isn't taken for sent.
 - **Adapters get the wanted state and have no store for orders:** the core says `SHIPPED`, and the adapter asks its channel for the rest. Notes of its own could go out of date, and pushes can be merged, so it may never see each step. Add a store only for something neither the core nor the channel can tell, and pass it in when the adapter is created.

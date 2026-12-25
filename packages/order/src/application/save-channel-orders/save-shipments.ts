@@ -10,6 +10,7 @@ import { hasReturnedItems, parcelProblem } from '@wae/kernel';
 import { eq } from 'drizzle-orm';
 import type { OrderFacts } from '../../services/order-facts';
 import { loadOrderFacts } from '../../services/order-facts';
+import { isShownCancelled } from './channel-cancellation';
 
 type IncomingShipment = ChannelOrder['shipments'][number];
 
@@ -113,15 +114,21 @@ const findStored = (
  *   undo the return, the next pull marks it;
  * - a staff mark stays;
  * - a new number on a cancelled order is saved marked, so it stays cancelled.
+ *   Once the cancellation is over, the channel's marks on numbers it still has
+ *   are taken off: they were only there because of it.
  */
 export async function saveShipments(
    tx: Tx,
    orderId: string,
-   incoming: Pick<RecordedChannelOrder, 'positions' | 'shipments'>,
+   incoming: Pick<
+      RecordedChannelOrder,
+      'positions' | 'shipments' | 'cancelledAt' | 'fulfillmentStatus'
+   >,
 ): Promise<void> {
    const order = await loadOrderFacts(tx, orderId);
    const stored = order.shipments;
    const isCancelled = order.status === 'CANCELLED';
+   const isCancellationOver = !isCancelled && !isShownCancelled(incoming);
    const channelMark = { markedAt: new Date(), markedBy: 'CHANNEL' } as const;
    const stillThere = new Set<string>();
    const leftOnChannel = new Set(
@@ -180,12 +187,14 @@ export async function saveShipments(
 
          stillThere.add(known.id);
 
-         if (known.onChannel) {
+         const isBack = !known.onChannel;
+         const unmark =
+            known.markedBy === 'CHANNEL' &&
+            (isCancellationOver || (isBack && !isCancelled));
+
+         if (!isBack && !unmark) {
             continue;
          }
-
-         // Back on the channel: undo the channel's own mark.
-         const unmark = known.markedBy === 'CHANNEL' && !isCancelled;
 
          await tx
             .update(trackingNumbersTable)

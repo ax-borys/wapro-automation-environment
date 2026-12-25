@@ -1,6 +1,7 @@
 import { InfoIcon, WarningIcon } from '@phosphor-icons/react';
 import {
    isCancelledAfterShipping,
+   isCancelledAndRefunded,
    isRecorded,
    isRefundNeeded,
    isTracked,
@@ -104,6 +105,15 @@ export function OrderCardCallouts({
                It’s already shipped. If the parcel can still be stopped, mark its
                tracking number invalid and cancel the order. Otherwise record it,
                then refund it.
+            </Callout>
+         ) : null}
+         {isCancelledAndRefunded(order) ? (
+            <Callout tone="info" title="Cancelled on the channel">
+               {order.buyerCancellation === 'OPEN' && order.sourceCancelledAt
+                  ? `The buyer cancelled this order on ${format(order.sourceCancelledAt, 'd MMM, HH:mm')}`
+                  : 'The seller cancelled this order on the channel'}
+               , so nothing is left to send. If you still want to send items,
+               restore them, even if you did that before.
             </Callout>
          ) : null}
          {order.status === 'CANCELLED' && order.cancelledAt ? (

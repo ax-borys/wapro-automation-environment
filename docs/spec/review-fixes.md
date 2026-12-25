@@ -1,6 +1,6 @@
 # Fixes from the code review
 
-Status: approved by Alex on 2026-12-24, not built yet.
+Status: approved by Alex and built on 2026-12-24. The part on 0003, with `isCancellationOverruled()`, was replaced by `remember-cancellations.md` on 2026-12-25.
 
 Fixes three issues of `docs/issues`: 0002 (a parcel is wrongly invalid), 0003 (an old cancellation cancels an order again) and 0004 (the error dialog hides what is wrong). All three were reproduced with tests on 2026-12-24.
 

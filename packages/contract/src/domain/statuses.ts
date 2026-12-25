@@ -1,5 +1,6 @@
 // The tables define these lists; everyone else takes them from here.
 export {
+   CANCELLATION_STATES,
    CANCELLED_BY,
    CHANNEL_FULFILLMENT_STATUSES,
    CHANNEL_TYPES,

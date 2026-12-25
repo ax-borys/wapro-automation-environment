@@ -181,6 +181,13 @@ export async function savePushedOrders(
             .update(fulfillmentsTable)
             .set({ channelStatus: status })
             .where(eq(fulfillmentsTable.orderId, orderId));
+         // Ours was never new, and another status takes it back.
+         await tx
+            .update(ordersTable)
+            .set({
+               sellerCancellation: status === 'CANCELLED' ? 'COUNTED' : null,
+            })
+            .where(eq(ordersTable.id, orderId));
       }
 
       if (isAccepted || refused.has(push.externalId)) {

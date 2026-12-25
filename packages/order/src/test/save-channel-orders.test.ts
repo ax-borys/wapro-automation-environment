@@ -491,7 +491,8 @@ describe('saveChannelOrders(), cancelled on the channel', () => {
 
       expect(await storedOrder()).toMatchObject({
          status: 'PENDING',
-         sourceCancelledAt: null,
+         buyerCancellation: 'OPEN',
+         sourceCancelledAt: T0,
          fulfillment: { status: 'SHIPPED' },
       });
 

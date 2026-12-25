@@ -16,7 +16,10 @@ import { isCopyFinal, isHandedOver, isRecorded } from '@wae/kernel';
 import { loadOrderFacts } from '../../services/order-facts';
 import { createContact, updateContact } from '../../services/save-contact';
 import { settleOrder } from '../../services/settle-order';
-import { applyChannelCancellation } from './channel-cancellation';
+import {
+   applyChannelCancellation,
+   endChannelCancellation,
+} from './channel-cancellation';
 import {
    clearFailure,
    forgetFailure,
@@ -150,17 +153,14 @@ async function saveRecordedOrder(
    stored: Order,
    incoming: RecordedChannelOrder,
 ): Promise<void> {
+   await endChannelCancellation(tx, stored.id, incoming);
    await tx
       .update(ordersTable)
       .set({ sourceUpdatedAt: incoming.sourceUpdatedAt })
       .where(eq(ordersTable.id, stored.id));
    await saveSourceQuantities(tx, stored.id, incoming.positions);
    await saveShipments(tx, stored.id, incoming);
-   await applyChannelCancellation(
-      tx,
-      await loadOrderFacts(tx, stored.id),
-      incoming,
-   );
+   await applyChannelCancellation(tx, stored.id, incoming);
 
    // Until it's recorded, the failure says whether our copy is good enough.
    if (isRecorded(stored.status)) {
@@ -216,6 +216,7 @@ async function saveOrder(
    }
 
    if (stored) {
+      await endChannelCancellation(tx, stored.id, incoming);
       await updateOrder(tx, stored, incoming);
    }
 
@@ -223,11 +224,7 @@ async function saveOrder(
 
    await saveShipments(tx, order.id, incoming);
    await clearFailure(tx, channel.id, incoming.externalId);
-   await applyChannelCancellation(
-      tx,
-      await loadOrderFacts(tx, order.id),
-      incoming,
-   );
+   await applyChannelCancellation(tx, order.id, incoming);
    await saveChannelStatus(
       tx,
       await loadOrderFacts(tx, order.id),

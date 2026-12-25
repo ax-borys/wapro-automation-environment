@@ -1,8 +1,8 @@
-import { positionsTable } from '@wae/db';
+import { ordersTable, positionsTable } from '@wae/db';
 import type { Tx } from '@wae/db';
 import { idSchema } from '@wae/contract';
 import { businessRuleViolation } from '@wae/error';
-import { restorableQuantity } from '@wae/kernel';
+import { cancellationsAfterRestoring, restorableQuantity } from '@wae/kernel';
 import { eq } from 'drizzle-orm';
 import * as v from 'valibot';
 import { loadOrderFacts, orderOfPosition } from '../services/order-facts';
@@ -20,8 +20,9 @@ export const restoreItemsInputSchema = v.object({
  * shipped, and before recording they go on the receipt. A refund stays. Later
  * pulls don't remove them again. Undone, they're removed again once nothing
  * holds them. Items removed before recording can't be restored after it: they
- * aren't on the receipt. The channel has to be told when that changes the
- * shipping status.
+ * aren't on the receipt. With nothing left on the channel, it also says whether
+ * staff go on with a cancelled order. The channel has to be told when that
+ * changes the shipping status.
  */
 export async function restoreItems(
    tx: Tx,
@@ -61,9 +62,14 @@ export async function restoreItems(
       .where(eq(positionsTable.id, position.id));
    await settleOrder(tx, order.id);
 
-   const { fulfillment } = await loadOrderFacts(tx, order.id);
+   const settled = await loadOrderFacts(tx, order.id);
 
-   if (fulfillment?.status !== order.fulfillment?.status) {
+   await tx
+      .update(ordersTable)
+      .set(cancellationsAfterRestoring(settled))
+      .where(eq(ordersTable.id, order.id));
+
+   if (settled.fulfillment?.status !== order.fulfillment?.status) {
       await requestPush(tx, [order.id]);
    }
 

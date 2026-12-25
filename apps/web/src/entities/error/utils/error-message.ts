@@ -1,27 +1,27 @@
 import * as v from 'valibot';
 
-/** The parts of an API error that carry a message for the user. */
-const apiErrorMessageSchema = v.object({
-   message: v.string(),
-   details: v.optional(
-      v.object({
-         issues: v.optional(v.array(v.object({ message: v.string() }))),
-      }),
-   ),
+/** An input the API rejected. Its own message is generic: "Validation failed." */
+const rejectedInputSchema = v.object({
+   code: v.literal('VALIDATION'),
+   source: v.literal('app'),
+   details: v.object({
+      issues: v.array(v.object({ message: v.string() })),
+   }),
 });
 
+const withMessageSchema = v.object({ message: v.string() });
+
 /**
- * The message to show for an API error. A validation error carries a generic
- * message, so the first issue's (e.g. which characters a name may use) wins.
+ * The message to show for an error. When the API rejected an input, the first
+ * problem says what to write (e.g. which characters a name may use), so its text
+ * wins. Allegro and WAPRO may list problems too, but in technical words.
  */
 export function errorMessage(error: unknown, fallback: string): string {
-   const parsed = v.safeParse(apiErrorMessageSchema, error);
+   const rejected = v.safeParse(rejectedInputSchema, error);
+   const problem = rejected.success
+      ? rejected.output.details.issues[0]?.message
+      : undefined;
+   const parsed = v.safeParse(withMessageSchema, error);
 
-   if (!parsed.success) {
-      return fallback;
-   }
-
-   const { message, details } = parsed.output;
-
-   return details?.issues?.[0]?.message || message || fallback;
+   return problem || (parsed.success && parsed.output.message) || fallback;
 }

@@ -1,6 +1,6 @@
 # An order that staff chose to go on with is cancelled by a cancellation they've already dealt with
 
-Status: planned, `docs/spec/review-fixes.md`
+Status: fixed, 2026-12-24
 Found: 2026-12-24, by a code review, tested
 
 **What happens:** the buyer cancels an order that is shipped but not recorded. Staff restore all its items to go on with it, and later mark the tracking number as invalid, e.g. because the label was wrong. The next sync cancels the order, although nothing new happened on Allegro. The items staff restored aren't counted as restored any more.
