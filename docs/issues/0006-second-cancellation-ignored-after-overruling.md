@@ -12,6 +12,6 @@ It's unlikely on Allegro: marking the parcel or restoring the items normally sen
 
 **Until it's fixed:** before sending an order with restored items, look on Allegro whether the buyer cancelled it, and cancel it by hand.
 
-**Why:** the fix for 0003. `isCancellationOverruled()` (`packages/kernel/src/order/channel-cancellation.ts`) only says that staff overruled a cancellation, not whose. So `applyChannelCancellation()` (`packages/order/src/application/save-channel-orders/channel-cancellation.ts`) treats every cancellation as overruled until a pull shows none, and doesn't remember the new one.
+**Why:** the first fix for 0003, which was replaced before it was committed. It worked out from the item counts that staff overruled a cancellation, but not whose. So `applyChannelCancellation()` (`packages/order/src/application/save-channel-orders/channel-cancellation.ts`) treated every cancellation as overruled until a pull showed none, and didn't remember the new one.
 
-**Fix:** store for the buyer's and the seller's cancellation what became of each: open, counted or overruled by staff. The other one is then always new.
+**Fix:** store for the buyer's and the seller's cancellation what became of each: open, counted or overruled by staff (`orders.buyerCancellation` and `sellerCancellation`). The other one is then always new. This fixes 0003 too.
