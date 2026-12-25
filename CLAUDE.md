@@ -44,3 +44,4 @@ Before calling work done, run build, tests and lint, and fix every error.
 - The app makes every row id with `newId()`, never the database. When equal rows can both be real (refunds), the caller sends the id.
 - Before writing a helper or hook, search `packages/lib`, `packages/kernel`, `apps/web/src/hooks` and `apps/web/src/lib`. Put a new one there if others could use it.
 - Ask before changing the architecture (package boundaries, error model, data flow, new patterns): give the options, recommend one and say why.
+- After changing the package, look whether its README.md needs update.
