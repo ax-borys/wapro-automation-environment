@@ -1,6 +1,6 @@
 # Order architecture
 
-Status: built. An interactive view of the tables and the flow: `orders-explorer.html`. Branch: `refactor/channel-independent-core`.
+Status: built. An interactive view of the tables, the flow and the packages: `orders-explorer.html`.
 
 ## Principles
 
@@ -26,21 +26,14 @@ Own shop ──────────┘           └──── pushFulfill
 ```ts
 type SalesChannelAdapter = {
    // Orders that became ready, or changed, since the cursor.
-   pullNewOrders: (input: { cursor: string | null }) => Promise<{
-      orders: ChannelOrder[];
-      failures: ImportFailure[];
-      offers: ChannelOffer[];
-      nextCursor: string;
-   }>;
+   pullNewOrders: (input: { cursor: string | null }) => Promise<
+      PulledOrders & { nextCursor: string }
+   >;
 
    // The current state of the given orders: the core passes the rows of
    // tracked_orders, each saying whether the order is recorded. The adapter
    // never reads the database.
-   trackOrders: (input: { orders: TrackedOrder[] }) => Promise<{
-      orders: ChannelOrder[];
-      failures: ImportFailure[];
-      offers: ChannelOffer[];
-   }>;
+   trackOrders: (input: TrackOrdersInput) => Promise<PulledOrders>;
 
    // Tells the channel what staff changed. The adapter sends what its channel
    // accepts, at the pace it allows. An order in neither list wasn't sent.
@@ -51,20 +44,30 @@ type SalesChannelAdapter = {
    }>;
 };
 
+type PulledOrders = {
+   orders: ChannelOrder[];
+   recordedOrders: RecordedChannelOrder[]; // passed only the lighter check, which is enough for them
+   failures: ChannelOrderFailure[];
+   offers: ChannelOffer[];
+   leftOut: string | null; // why orders are missing, e.g. the channel had trouble; then the cursor stays
+};
+
 type FulfillmentPush = {
    externalId: string;
-   status: ChannelFulfillmentStatus | 'SHIPPED' | 'CANCELLED' | null; // CANCELLED = staff cancelled it; null = leave it
+   status: ChannelFulfillmentStatus | 'SHIPPED' | 'CANCELLED' | null; // CANCELLED = staff cancelled it, or refunded it before anything was sent; null = leave it
    newTrackingNumbers: { number: string; carrier: string; positions: { externalId: string; quantity: number }[] }[]; // staff's, not on the channel yet
    invalidTrackingNumbers: string[]; // channel numbers staff marked
    validTrackingNumbers: string[];   // channel numbers that aren't marked
 };
 
-type TrackedOrder = {
-   externalId: string;
-   sourceUpdatedAt: Date;
-   recorded: boolean; // check only what WAE still uses; return it in recordedOrders
+type TrackOrdersInput = {
+   orders: {
+      externalId: string;
+      sourceUpdatedAt: Date;
+      recorded: boolean; // check only what WAE still uses; return it in recordedOrders
+   }[];
 };
-type ImportFailure = {
+type ChannelOrderFailure = {
    externalId: string;
    sourceUpdatedAt: Date;
    cancelled: boolean;
@@ -107,7 +110,7 @@ The list of channel orders to fetch again. A row points at the channel's order, 
 
 ### pushFulfillment
 
-- Needed when staff change the shipping status, mark tracking numbers, deliver by hand, cancel an order (`CANCELLED`) or restore one (the status before shipping again). WAE saves the change whether or not the channel accepts it.
+- Needed when staff change the shipping status, mark tracking numbers, deliver by hand, cancel an order (`CANCELLED`) or restore one (the status before shipping again). Also when a refund, restored items or a change of a parcel's items moves the shipping status. WAE saves the change whether or not the channel accepts it.
 - **The core remembers, the adapter sends.** The service that saves the change also sets `fulfillments.pushNeededAt`, in the same transaction. The adapter knows the channel's limits and what it accepts, but never what is still to be sent.
 - The API pushes in the background, so staff don't wait for the channel. Every sync first pushes what is left, e.g. after a failure, a restart, or connecting the account again.
 - `ordersToPush()` gives each order's current state, not a list of changes: ten changes of one order are one push. `savePushedOrders()` clears `pushNeededAt` once the channel accepted or refused it, unless staff changed the order again meanwhile.
@@ -125,7 +128,7 @@ One adapter per account and its seller: `createAllegroAdapter(accountName, alleg
 - **Date for the cursor and the ranges:** Allegro's `updatedAt`. It changes only with the order's `status`, never with `fulfillment.status` or seller notes. Allegro can filter on it (`updatedAt.gte`, `updatedAt.lte`).
 - **Cancelled:** by the buyer or Allegro when the order's `status` is `CANCELLED` (final on Allegro) or no items are left; by the seller when `fulfillment.status` is `CANCELLED` (can be taken back). Allegro gives no date, so `cancelledAt` is when the adapter saw it.
 - **Shipping status:** `NEW` → `PENDING`, `PROCESSING` → `PREPARING`, `READY_FOR_SHIPMENT` and `READY_FOR_PICKUP` → `READY`, `SUSPENDED` → `SUSPENDED`. `SENT`, `PICKED_UP` and `RETURNED` are ignored: WAE decides those from tracking numbers and returns.
-- **Shipments:** one per Allegro tracking number (`/order/checkout-forms/{id}/shipments`), holding the items Allegro lists for it. Allegro lists items without quantities, so the adapter says `null` and the core splits them. Orders whose `shipmentSummary` says `NONE` aren't asked for. If an order's parcels can't be read, the order fails: without them WAE would think they were removed. If Allegro itself has trouble (no answer, or a 5xx), nothing is wrong with the order: it's left out (`leftOut`), the rest is saved, and the next sync pulls from the same cursor again.
+- **Shipments:** one per Allegro tracking number (`/order/checkout-forms/{id}/shipments`), holding the items Allegro lists for it. Allegro lists items without quantities, so the adapter says `null` and the core splits them. An order whose `shipmentSummary` says `NONE` isn't asked for while its `fulfillment.status` is `NEW`, `PROCESSING`, `READY_FOR_SHIPMENT` or `SUSPENDED`. With any other status it is: removing the item a parcel holds can leave `NONE`, though the parcel is still there. If an order's parcels can't be read, the order fails: without them WAE would think they were removed. If Allegro itself has trouble (no answer, or a 5xx), nothing is wrong with the order: it's left out (`leftOut`), the rest is saved, and the next sync pulls from the same cursor again.
 - **Pushing:** one `PUT /order/checkout-forms/{id}/fulfillment` per order, 5 at once; Allegro has no request for several. `PENDING` → `NEW`, `PREPARING` → `PROCESSING`, `READY` → `READY_FOR_SHIPMENT`. The app needs the permission `allegro:api:orders:write`. `addTrackingNumbers()` is a placeholder until staff can add numbers. Marked tracking numbers aren't sent: Allegro can only add a number. So when staff mark the last valid one the order becomes `NEW`, and `SHIPPED` (valid again) becomes `SENT`, unless Allegro already shows `SENT`, `PICKED_UP` or `RETURNED`: the adapter asks first.
 - **Limits:** 9000 requests a minute for the whole app (Client ID), all accounts together; going over blocks it for a minute. After a 429 every request waits a minute and the refused one is tried once more. A second 429 stops the push (the rest goes with the next sync) or fails the pull (nothing is wrong with the orders).
 - **No answer within 30 seconds** counts as none. A push then leaves the rest for the next sync, like after a second 429.
@@ -190,7 +193,7 @@ type ChannelOrder = {
 };
 ```
 
-`Contact`, `Address` and `PickupPoint` are as in step 2.
+`Contact`, `Address` and `PickupPoint` have the fields of their tables, see "Tables".
 
 Checked on import, but only for data WAE still uses (see "Saving"):
 
@@ -203,7 +206,7 @@ The core turns `delivery.cost` into a `DELIVERY` position.
 
 ## Saving
 
-`saveChannelOrders(channelId, result)` saves the result of both pulls. One job runs `pullNewOrders`, then `trackOrders`, outside any transaction, then saves both results. The later copy of an order wins.
+`saveChannelOrders(tx, { channelId, ...result })` saves what a pull returned. One job runs `pullNewOrders`, then `trackOrders`, outside any transaction, then saves both results. The later copy of an order wins.
 
 **Each order has its own transaction, and the cursor moves last** (`apps/api/src/sync/save-pulled.ts`). So:
 
@@ -472,7 +475,7 @@ Both belong to positions and are independent of each other and of shipments. Sta
 
 ## Tables
 
-Every table except `items` has a text `id` (UUIDv7). New tables also have `createdAt` and `updatedAt`.
+Every table except `items` has a text `id` (UUIDv7). All have `createdAt` and `updatedAt`, except `receipts` and `invoices` (only `createdAt`), and `shipment_positions`, `addresses`, `offers`, `items` and `products` (neither).
 
 | Table | Columns besides `id` | Unique |
 |---|---|---|
@@ -490,9 +493,12 @@ Every table except `items` has a text `id` (UUIDv7). New tables also have `creat
 | `delivery_methods` | `channelId`, `externalId`, `name`, `productId?` (empty = not mapped yet) | `channelId` + `externalId` |
 | `import_failures` | `channelId`, `externalId`, `reason`, `dismissedAt?`, `dismissWindow?` (empty = the channel's) | `channelId` + `externalId` |
 | `tracked_orders` | `channelId`, `externalId`, `orderId?` (empty = failed import), `sourceUpdatedAt`, `until?` (empty = no end), `window?` (empty = the channel's) | `channelId` + `externalId` |
-| `receipts`, `invoices` | as today, without `clientTag` | also `orderId` |
-| `offers` | as today, with `channelId` instead of `src` | `channelId` + `externalId` |
-| `addresses`, `products`, `items` | as today, without `clientTag` | as today |
+| `receipts` | `orderId`, `number`, `fiscalNumber` | `orderId`; `number`; `fiscalNumber` |
+| `invoices` | `orderId`, `number` | `orderId`; `number` |
+| `offers` | `channelId`, `externalId`, `title`, `imgSrc?`, `approved` | `channelId` + `externalId` |
+| `items` | `offerId`, `productId`, `quantity` (pieces in one unit of the offer) | `offerId` + `productId` |
+| `products` | `src` (the ERP), `externalId`, `name`, `imgSrc?`, `tax` (0, 8, 23), `stock`, `syncedAt?` (empty = not compared with the ERP yet) | `src` + `externalId` |
+| `addresses` | `street`, `postalCode`, `city`, `countryCode` | |
 
 `orders`:
 

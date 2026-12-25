@@ -379,7 +379,7 @@ const TABLES = [
    ], 'offerId + productId'],
    ['products', 'catalog', 0, 4, [
       'id text PK', 'externalId text', 'src text', 'name text', 'imgSrc text ?',
-      'tax int(0|8|23)', 'stock real',
+      'tax int(0|8|23)', 'stock real', 'syncedAt time ?',
    ], 'src + externalId'],
 ].map(([name, group, col, row, cols, unique]) => ({
    name, group, col, row, unique,
@@ -1537,7 +1537,7 @@ const EVENTS = [
             return end('applied', 'Compensation saved', ['A refunds row without positionId.', 'Cap = paid payments − item and delivery refunds already made.', 'The order status doesn\'t change. Payments don\'t change either.']);
          }
          if (t.ask('Would the refunds of this position exceed its amount?', p.amount === 'overPosition', 'Refused: over the position\'s cap', GO_ON)) {
-            return end('refused', 'Refused: over the position\'s cap', ['Cap = quantity × unitPrice of the position, for all its refunds together.']);
+            return end('refused', 'Refused: over the position\'s cap', ['Cap = chargedQuantity × unitPrice of the position, for all its refunds together.']);
          }
          if (t.ask('Would item and delivery refunds together exceed the order\'s total?', p.amount === 'over', 'Refused: over the cap', GO_ON)) {
             return end('refused', 'Refused: over the item and delivery cap', ['Cap = orders.total, for all such refunds together. It leaves out items removed before recording.']);
@@ -2192,11 +2192,11 @@ const PKGS = [
       what: 'Next.js dashboard',
       role: 'Shows orders and sends staff actions to the API. Never writes the database itself.',
       holds: [
-         'Pages: pending orders, needs attention (channels that stopped syncing, refunds to confirm, failures), repository, offers, delivery methods, accounts and windows, test orders when mocked',
+         'Pages: home, pending orders, needs attention (channels that stopped syncing, refunds to confirm, failures), repository, offers, delivery methods, accounts and windows, test orders when mocked',
          'Uses <code>@wae/kernel</code> to show only the buttons that will work: <code>canMoveOrder</code>, <code>refundProblem</code>',
          'Gets API types from <code>@wae/api-types</code>, and checks every answer with the schemas of <code>@wae/contract</code>',
       ],
-      imports: ['@wae/kernel', '@wae/contract', '@wae/lib', '@wae/api-types'],
+      imports: ['@wae/kernel', '@wae/contract', '@wae/lib', '@wae/error', '@wae/api-types', '@wae/offer (types only)'],
       never: ['@wae/order', '@wae/db', 'adapters'],
       status: 'Done in step 6',
    },
@@ -2205,13 +2205,13 @@ const PKGS = [
       what: 'Hono API and the sync job: connects everything',
       role: 'The only place that knows both the core and the adapters. Validates every input with the schemas the packages export, opens transactions, and calls adapters outside them.',
       holds: [
-         '<b>Sync job</b> per channel: <code>ordersToTrack</code> → <code>pullNewOrders</code> + <code>trackOrders</code> → <code>savePulled</code> twice, one transaction per order, then the new cursor',
+         '<b>Sync job</b> per channel: push what is left → <code>pullNewOrders</code> → <code>ordersToTrack</code> → <code>trackOrders</code> → <code>savePulled</code> twice, one transaction per order, then the new cursor',
          '<b>Staff routes</b>: record, cancel, restore, mark numbers, items of a parcel, shipping status, delivered, refund, returns, failures, tracking',
          'After a staff shipping change, in the background, and before every pull: <code>ordersToPush</code> → <code>adapter.pushFulfillment</code> → <code>savePushedOrders</code>',
          'Runs every 5 minutes and on request, one run at a time; makes a channel for every connected account',
          'Creates the database on startup; <code>convert-old-db</code> copies the old one into a new file',
       ],
-      imports: ['@wae/order', '@wae/channel', '@wae/allegro', '@wae/receipt', '@wae/db', '@wae/contract'],
+      imports: ['@wae/order', '@wae/channel', '@wae/offer', '@wae/product', '@wae/receipt', '@wae/invoice', '@wae/analytics', '@wae/allegro', '@wae/wapro', '@wae/kernel', '@wae/contract', '@wae/db', '@wae/error', '@wae/lib'],
       never: [],
       status: 'Done in step 6',
    },
@@ -2223,10 +2223,10 @@ const PKGS = [
          '<code>saveChannelOrders</code>: the one save path for both pulls',
          '<code>settleOrder</code>: order status after refunds, shipping status and dates, the tracked_orders row',
          'Moves: <code>recordOrders</code>, <code>cancelOrders</code>, <code>restoreOrders</code>',
-         'Staff: <code>changeShippingStatus</code>, <code>markTrackingNumbers</code>, <code>setShipmentItems</code>, <code>setDelivered</code>, <code>refundOrder</code>, <code>setReturnedItems</code>, <code>restoreItems</code>',
+         'Staff: <code>changeRequiredDocumentType</code>, <code>changeShippingStatus</code>, <code>markTrackingNumbers</code>, <code>setShipmentItems</code>, <code>setDelivered</code>, <code>refundOrder</code>, <code>setReturnedItems</code>, <code>restoreItems</code>',
          'Tracking: <code>ordersToTrack</code>, <code>setTrackingWindow</code>, <code>setDismissWindow</code>, <code>dismissFailure</code>',
          'Push helpers: <code>ordersToPush</code>, <code>savePushedOrders</code>',
-         'Reading: <code>getOrders</code>, <code>getWorklist</code>, <code>getFinishedOrders</code>',
+         'Reading: <code>getOrders</code>, <code>getWorklist</code>, <code>getFinishedOrders</code>, <code>getOrdersToRefund</code>, <code>getImportFailures</code>',
          'An input schema for every service (<code>refundOrderInputSchema</code>, …). Every service is safe to repeat',
       ],
       imports: ['@wae/kernel', '@wae/contract', '@wae/db', '@wae/lib', '@wae/error'],
@@ -2238,24 +2238,25 @@ const PKGS = [
       what: 'Channels and their delivery methods',
       role: 'Database services for the connected accounts. Knows nothing about orders.',
       holds: [
-         '<code>saveChannel</code>, <code>disableChannel</code>, <code>saveSyncCursor</code>',
+         '<code>connectChannel</code>, <code>saveChannel</code>, <code>disableChannel</code>, <code>saveSyncCursor</code>',
          '<code>changeChannelWindows</code>: how long orders are watched',
          '<code>mapDeliveryMethod</code>: the product a delivery gets on the receipt',
       ],
-      imports: ['@wae/contract', '@wae/db', '@wae/lib', '@wae/error'],
+      imports: ['@wae/kernel', '@wae/contract', '@wae/db', '@wae/lib', '@wae/error'],
       never: ['@wae/order', 'adapters'],
       status: 'Done in step 6',
    },
    {
       id: 'receipt', name: '@wae/receipt', kind: 'docs', x: 540, y: 210,
-      what: 'With @wae/wapro: receipts and invoices in WAPRO Mag',
-      role: 'Creates the documents when staff record orders, inside the same transaction as recordOrders.',
+      what: 'Receipts and invoices in WAPRO Mag',
+      role: 'Creates the receipts when staff record orders, or links ones staff made, inside the same transaction as recordOrders.',
       holds: [
-         'One receipt or invoice per order, with delivery positions',
+         'One receipt per order, with its paid delivery',
+         '<code>@wae/invoice</code>: links an order to an invoice staff issued in WAPRO. It only checks that the number exists there',
          'All our writes happen before WAPRO commits, so an error rolls back both databases',
          '<code>@wae/wapro</code>: direct MSSQL access to WAPRO Mag',
       ],
-      imports: ['@wae/db', '@wae/contract', '@wae/wapro', '@wae/lib', '@wae/error'],
+      imports: ['@wae/kernel', '@wae/contract', '@wae/db', '@wae/wapro', '@wae/lib', '@wae/error'],
       never: ['adapters'],
       status: 'Done in step 5',
    },
@@ -2380,16 +2381,16 @@ const SCENARIOS = [
       name: 'Sync job: getting orders from a channel',
       steps: [
          {
-            title: 'Read what to fetch',
-            actors: ['api', 'order', 'sqlite'],
-            calls: [['api', 'order', 'ordersToTrack()'], ['order', 'sqlite', '']],
-            text: 'The job reads the channel\'s cursor and calls <code>ordersToTrack(tx, channelId)</code>. It returns the rows of <code>tracked_orders</code> whose time didn\'t run out, each with <code>recorded: true|false</code>.',
-         },
-         {
             title: 'Pull new orders',
             actors: ['api', 'allegro', 'allegroApi', 'kernel'],
             calls: [['api', 'allegro', 'pullNewOrders({ cursor })'], ['allegro', 'allegroApi', 'updatedAt ≥ cursor'], ['allegro', 'kernel', 'parseChannelOrders']],
-            text: 'Outside any transaction. The adapter fetches ready orders changed since the cursor, maps them to <code>ChannelOrder</code> and checks them with <code>parseChannelOrders</code>. It returns orders, failures, offers and <code>nextCursor</code>. It doesn\'t know which orders WAE has, so everything gets the full check.',
+            text: 'First the job sends what staff changed (<code>pushFulfillment</code>), so the pull already sees it. Then, outside any transaction, the adapter fetches ready orders changed since the cursor, maps them to <code>ChannelOrder</code> and checks them with <code>parseChannelOrders</code>. It returns orders, failures, offers, <code>nextCursor</code>, and in <code>leftOut</code> why orders are missing, if any are. It doesn\'t know which orders WAE has, so everything gets the full check.',
+         },
+         {
+            title: 'Read what to track',
+            actors: ['api', 'order', 'sqlite'],
+            calls: [['api', 'order', 'ordersToTrack()'], ['order', 'sqlite', '']],
+            text: 'In a short transaction, <code>ordersToTrack(tx, { channelId })</code> returns the rows of <code>tracked_orders</code> whose time didn\'t run out, each with <code>recorded: true|false</code>.',
          },
          {
             title: 'Track known orders',
@@ -2401,7 +2402,7 @@ const SCENARIOS = [
             title: 'Save both pulls, then the cursor',
             actors: ['api', 'order', 'kernel', 'sqlite'],
             calls: [['api', 'order', 'saveChannelOrders ×2'], ['order', 'kernel', 'rules'], ['order', 'sqlite', 'one transaction per order']],
-            text: 'One short transaction per order: the pull first, then the tracking result (the later copy wins). An order that can\'t be saved goes on the failures list with the reason, and the others are saved. The cursor moves last, so if the app dies halfway the next sync pulls the same orders again.',
+            text: 'One short transaction per order: the pull first, then the tracking result (the later copy wins). An order that can\'t be saved goes on the failures list with the reason, and the others are saved. The cursor moves last, and not at all when the channel left orders out. So if the app dies halfway, the next sync pulls the same orders again.',
          },
       ],
    },

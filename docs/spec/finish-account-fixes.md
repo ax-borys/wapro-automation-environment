@@ -1,6 +1,6 @@
 # Finish the account fixes
 
-Status: approved by Alex on 2026-12-24. Changed with Alex during the build, the same day: what counts as connected, and what happens when the page is closed.
+Status: approved by Alex and built on 2026-12-24. Changed with Alex during the build, the same day: what counts as connected, and what happens when the page is closed. How codes are checked, with `checkAuthorization()`, was replaced by `one-check-for-codes.md` the same day.
 
 Words: the web app **loads** from the API, the API **syncs** with the sales channel.
 
