@@ -2,12 +2,12 @@ import type { User } from '../../store/store';
 import { store } from '../../store/store';
 import { badDeviceCode } from '../../error';
 import { requestAuthTokens } from '../api/request-auth-tokens';
-import { isTokenFresh } from '../utils/jwt';
+import { isTokenFresh, loginOfTokens } from '../utils/jwt';
 import { isRefreshTokenRejected } from '../utils/allegro-answer';
 import { canBeApproved } from '../utils/device-code';
 import { saveTokens } from '../utils/save-tokens';
 import type { SellerAccount } from '../utils/seller-account';
-import { userAfterAnswer, userOf } from '../utils/seller-account';
+import { otherSeller, userAfterAnswer, userOf } from '../utils/seller-account';
 
 /** The account has no tokens that work: only its seller can change that. */
 function noAccess(
@@ -69,9 +69,17 @@ export async function obtainAccessToken(
          return stored;
       }
 
+      const renewedFor = loginOfTokens(
+         tokens.access_token,
+         tokens.refresh_token,
+      );
+
+      // Checked before saving, so that another seller's never get into the account.
+      if (renewedFor !== null && renewedFor !== account.allegroLogin) {
+         throw otherSeller(account);
+      }
+
       saveTokens(user.name, tokens);
-      // Fails if Allegro renewed them for another seller.
-      userOf(account);
 
       return tokens.access_token;
    } catch (error) {

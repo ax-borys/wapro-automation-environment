@@ -9,6 +9,12 @@ export type SellerAccount = {
    allegroLogin: string;
 };
 
+export const otherSeller = ({ name }: Pick<SellerAccount, 'name'>) =>
+   errorOccured(
+      'UNPROCESSABLE',
+      `The account "${name}" is connected to another Allegro seller now.`,
+   );
+
 /** The stored account. Fails when it isn't the seller's any more. */
 export function userOf({ name, allegroLogin }: SellerAccount): User {
    const user = store.getState().getUserByName(name);
@@ -18,10 +24,7 @@ export function userOf({ name, allegroLogin }: SellerAccount): User {
    }
 
    if (sellerOf(user) !== allegroLogin) {
-      throw errorOccured(
-         'UNPROCESSABLE',
-         `The account "${name}" is connected to another Allegro seller now.`,
-      );
+      throw otherSeller({ name });
    }
 
    return user;

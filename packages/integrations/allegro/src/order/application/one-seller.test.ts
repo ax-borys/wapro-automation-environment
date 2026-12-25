@@ -245,14 +245,16 @@ describe('an account that stays the seller\'s', () => {
       });
    });
 
-   it('makes no request with a renewed token that is another seller\'s', async () => {
-      store.getState().setUser(toRenew());
+   it('neither uses nor saves renewed tokens that are another seller\'s', async () => {
+      const user = toRenew();
+      store.getState().setUser(user);
       const { requests } = mockFetch(() =>
          tokenResponse(freshToken('seller_b'), freshToken('seller_b')),
       );
 
       await expect(pull()).rejects.toEqual(anotherSellers);
       expect(requests).toHaveLength(1);
+      expect(x()).toEqual(user);
    });
 });
 
