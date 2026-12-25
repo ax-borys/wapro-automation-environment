@@ -27,5 +27,3 @@ export * from './domain/sales-channel-adapter';
 export * from './domain/statuses';
 
 export type { WaproConfig } from './wapro-types.ts';
-
-export type { ApiError, ApiResponse } from './api-contract.ts';

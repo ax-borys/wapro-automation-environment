@@ -1,19 +1,17 @@
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import * as allegro from '@wae/allegro';
-import type { ApiResponse } from '@wae/contract';
 import {
    checkCode,
    connectedChannels,
    updateChannelOf,
 } from '../sync/accounts';
 import { syncInBackground } from '../sync/sync-channels';
+import { ok } from '../helpers/ok';
 import {
    valibotJsonMiddleware,
    valibotParamMiddleware,
 } from '../helpers/valibot-middleware';
-
-type Account = allegro.AllegroAccount;
 
 const accountNameParam = valibotParamMiddleware(
    v.object({ name: allegro.accountNameSchema }),
@@ -32,30 +30,20 @@ const accountNameParam = valibotParamMiddleware(
  *    needs reauthorization.
  */
 export const allegroRoutes = new Hono()
-   .get('/accounts', (c) =>
-      c.json<ApiResponse<Array<Account>>>({
-         data: allegro.getAccounts(),
-         error: null,
-      }),
-   )
+   .get('/accounts', (c) => c.json(ok(allegro.getAccounts())))
    .post(
       '/accounts',
       valibotJsonMiddleware(v.object({ name: allegro.accountNameSchema })),
       async (c) => {
          const { name } = c.req.valid('json');
-         const account = await allegro.connectAccount(name);
 
-         return c.json<ApiResponse<Account>>(
-            { data: account, error: null },
-            201,
-         );
+         return c.json(ok(await allegro.connectAccount(name)), 201);
       },
    )
    .post('/accounts/:name/authorization', accountNameParam, async (c) => {
       const { name } = c.req.valid('param');
-      const account = await allegro.reauthorizeAccount(name);
 
-      return c.json<ApiResponse<Account>>({ data: account, error: null });
+      return c.json(ok(await allegro.reauthorizeAccount(name)));
    })
    .post('/accounts/:name/authorization/check', accountNameParam, async (c) => {
       const { name } = c.req.valid('param');
@@ -68,7 +56,7 @@ export const allegroRoutes = new Hono()
          await connectedChannels();
       }
 
-      return c.json<ApiResponse<Account>>({ data: account, error: null });
+      return c.json(ok(account));
    })
    .delete('/accounts/:name', accountNameParam, async (c) => {
       const { name } = c.req.valid('param');
@@ -79,8 +67,5 @@ export const allegroRoutes = new Hono()
          await updateChannelOf(allegroLogin);
       }
 
-      return c.json<ApiResponse<typeof removed>>({
-         data: removed,
-         error: null,
-      });
+      return c.json(ok(removed));
    });
